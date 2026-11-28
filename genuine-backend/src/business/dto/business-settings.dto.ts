@@ -1,4 +1,4 @@
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 export class UpdateBusinessSettingsDto {
   @IsOptional() @IsString() defaultLocationId?: string | null;
@@ -12,6 +12,7 @@ export class UpdateBusinessSettingsDto {
   @IsOptional() @IsIn(['MONDAY', 'SUNDAY']) weekStartsOn?: string;
   @IsOptional() @IsInt() @Min(0) @Max(100000) lowStockThreshold?: number;
   @IsOptional() @IsIn(['LIGHT', 'DARK', 'SYSTEM']) theme?: string;
+  @IsOptional() @IsObject() paymentInstructions?: Record<string, string | null> | null;
 }
 
 export class TaxRateDto {

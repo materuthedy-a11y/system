@@ -90,3 +90,9 @@ Tutapima hatua moja baada ya nyingine. Kila kipimo kikifaulu, andika `GREEN` pam
 ## Upeo wa channels
 
 Phase hii inatekeleza `EMAIL`, `SMS` na `IN_APP`. `PUSH` haijawekwa kwenye API kwa sababu bado hakuna kifaa/token registry wala provider ya push iliyosanidiwa; kuikubali sasa kungeweza kuonyesha mafanikio ya uongo.
+
+## Collections addendum (customer-facing reminders)
+
+- [x] New event type `COLLECTION_REMINDER` added to `NotificationEventType`; customer debt reminders (EMAIL + SMS) are created through `NotificationsService.createNotification` → durable outbox → worker → provider adapters with retries and `NotificationLog` delivery records.
+- [x] Reminder content is rendered by collections templates (5 stages × sw/en) before enqueue; `ReminderLog` stores the sent body + variables snapshot + notificationId linkage.
+- [ ] Verify end-to-end delivery only with authorized provider credentials; do not send real SMS/email in local acceptance.

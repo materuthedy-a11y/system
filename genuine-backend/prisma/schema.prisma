@@ -83,6 +83,9 @@ model Business {
   emailConfig           EmailConfig?
   smsConfig             SMSConfig?
   insights              Insight[]
+  reminderSchedule      ReminderSchedule?
+  reminderLogs          ReminderLog[]
+  customerReminderPrefs CustomerReminderPreference[]
 
   @@index([name])
   copilotConversations CopilotConversation[]
@@ -126,6 +129,7 @@ model User {
   feedbackSubmissions     FeedbackSubmission[]     @relation("FeedbackSubmittedBy")
   assignedFeedback        FeedbackSubmission[]     @relation("FeedbackAssignedTo")
   feedbackMessages        FeedbackMessage[]        @relation("FeedbackMessageSender")
+  sentReminderLogs        ReminderLog[]            @relation("ReminderSentBy")
 
   @@unique([businessId, email])
   @@index([businessId])
@@ -359,6 +363,8 @@ model Customer {
   salesReturns   SalesReturn[]
   activities     CustomerActivity[]
   payments       Payment[]
+  reminderLogs   ReminderLog[]
+  reminderPreference CustomerReminderPreference?
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
 
@@ -622,6 +628,7 @@ model BusinessSettings {
   weekStartsOn           String   @default("MONDAY")
   lowStockThreshold      Int      @default(0)
   theme                  String   @default("SYSTEM")
+  paymentInstructions    Json?
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
   business               Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
@@ -822,6 +829,7 @@ model SalesInvoice {
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
   payments        Payment[]          @relation("SalesPayments")
+  reminderLogs    ReminderLog[]
   business        Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
   customer        Customer           @relation(fields: [customerId], references: [id])
   location        Location           @relation(fields: [locationId], references: [id])
@@ -1573,6 +1581,87 @@ model CopilotConversation {
   messages   CopilotMessage[]
 
   @@index([businessId, userId, updatedAt])
+}
+
+model ReminderSchedule {
+  id                     String   @id @default(cuid())
+  businessId             String   @unique
+  enabled                Boolean  @default(false)
+  dueSoonDays            Int      @default(3)
+  earlyOverdueDays       Int      @default(7)
+  longOverdueDays        Int      @default(30)
+  overdueIntervalDays    Int      @default(7)
+  maxRemindersPerInvoice Int      @default(6)
+  maxRemindersPerCustomer Int     @default(12)
+  cooldownHours          Int      @default(48)
+  workingHoursOnly       Boolean  @default(true)
+  workStartHour          Int      @default(8)
+  workEndHour            Int      @default(18)
+  skipWeekends           Boolean  @default(true)
+  emailEnabled           Boolean  @default(true)
+  smsEnabled             Boolean  @default(true)
+  defaultLanguage        String   @default("sw")
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+  business               Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([enabled])
+}
+
+model ReminderLog {
+  id             String    @id @default(cuid())
+  businessId     String
+  customerId     String
+  invoiceId      String?
+  stage          String // DUE_SOON, DUE_DATE, EARLY_OVERDUE, OVERDUE, LONG_OVERDUE
+  channel        String // EMAIL, SMS
+  status         String    @default("SCHEDULED") // SCHEDULED, SENT, FAILED, CANCELLED, SKIPPED
+  origin         String    @default("AUTOMATIC") // MANUAL, AUTOMATIC
+  templateKey    String?
+  language       String    @default("sw")
+  body           String    @db.Text
+  variables      Json?
+  scheduledAt    DateTime?
+  sentAt         DateTime?
+  failedAt       DateTime?
+  notificationId String?
+  providerId     String?
+  failureReason  String?
+  balanceAtSend  Float?
+  daysOverdue    Int?
+  sentByUserId   String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  business       Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer       Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  invoice        SalesInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  sentByUser     User?     @relation("ReminderSentBy", fields: [sentByUserId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, customerId, createdAt])
+  @@index([businessId, invoiceId, createdAt])
+  @@index([businessId, status, scheduledAt])
+  @@index([status, scheduledAt])
+}
+
+model CustomerReminderPreference {
+  id               String    @id @default(cuid())
+  businessId       String
+  customerId       String    @unique
+  optedOut         Boolean   @default(false)
+  optedOutAt       DateTime?
+  optOutReason     String?
+  emailEnabled     Boolean   @default(true)
+  smsEnabled       Boolean   @default(true)
+  preferredChannel String    @default("EMAIL") // EMAIL, SMS
+  preferredLanguage String   @default("sw") // sw, en
+  notes            String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  business         Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer         Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, customerId])
+  @@index([businessId])
 }
 
 model CopilotMessage {

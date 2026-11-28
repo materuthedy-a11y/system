@@ -95,3 +95,10 @@ Role and route authorization for these modules is tracked in [Phase 31 — Permi
 - [x] Expense API/UI routes, form, register, detail workflow, payment register/detail, finance options, location access, partial expense payment handling and sidebar entries are implemented in the working tree.
 - [ ] Browser walkthrough and real backend verification are pending by the agreed phase order.
 - [ ] Phase 28 is not GREEN yet.
+
+## Collections addendum (debt reminders — receivables side)
+
+- [x] New `/dashboard/collections` workspace under Finance nav: debtor aging (current/30/60/90/120+), recommendations engine, reminder history, automation settings.
+- [x] Debt source of truth: `DebtCalculationService` recomputes invoice balances from payments + returns + refunds; customer debt = opening balance + open invoice balances.
+- [x] Manual + bulk SMS/email reminders via existing notification outbox; scheduled automation hourly with working-hours/weekend/cap/cooldown safeguards.
+- [ ] Acceptance pending — see `COLLECTIONS-DEBT-REMINDERS-CHECKLIST.md`.

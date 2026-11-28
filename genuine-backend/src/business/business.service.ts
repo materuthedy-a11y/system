@@ -725,6 +725,7 @@ export class BusinessService {
         weekStartsOn: 'MONDAY',
         lowStockThreshold: 0,
         theme: 'SYSTEM',
+        paymentInstructions: null,
       }
     );
   }

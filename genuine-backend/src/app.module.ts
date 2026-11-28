@@ -38,6 +38,7 @@ import { CopilotModule } from './copilot/copilot.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { SupportModule } from './support/support.module';
 import { AuditModule } from './audit/audit.module';
+import { CollectionsModule } from './collections/collections.module';
 import { validateEnv } from './env';
 
 // Controllers
@@ -68,6 +69,7 @@ import { AppController } from './app.controller';
     NotificationsModule,
     SupportModule,
     AuditModule,
+    CollectionsModule,
   ],
   controllers: [AppController],
   providers: [

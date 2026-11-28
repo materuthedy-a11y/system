@@ -192,3 +192,8 @@ Do not check any manual test until its result is observed and evidence/date are 
 - Backend source of truth: `genuine-backend/src/sales/sales.controller.ts`, `sales.service.ts`, `src/sales/dto/**`, `prisma/schema.prisma`
 - Customer balance integration: `genuine-backend/src/suppliers-customers/customer.service.ts`, `src/suppliers-customers/dto/customer-response.dto.ts`
 - Cross-phase source of truth: `genuine-backend/src/payments/payments.service.ts`, `src/analytics/analytics.service.ts`, `src/suppliers-customers/customer.service.ts`, accounting-period guard, inventory movements/costing, audit and notification services.
+
+## Collections addendum (debt reminders)
+
+- [x] Invoice detail page (`app/dashboard/sales/invoices/[id]/page.tsx`) renders `ReminderActions` when invoice status is ISSUED/PARTIALLY_PAID/OVERDUE and `balance > 0`; send is scoped to that invoice via `invoiceId`.
+- [ ] Verify: reminder sends use the invoice's recomputed balance (payments/returns/refunds), not the stored `balance` field. See `COLLECTIONS-DEBT-REMINDERS-CHECKLIST.md` §4/§8.

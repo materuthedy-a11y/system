@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bot, Activity, CalendarDays, Check, ChevronDown, CircleDollarSign, Eye, FileBarChart2, ImagePlus, LayoutDashboard, LifeBuoy, Loader2, LogOut, MapPin, Menu, Package, Receipt, Settings2, ShieldCheck, ShoppingCart, Sparkles, Store, Trash2, Truck, UserRound, UsersRound, Warehouse, X, type LucideIcon } from 'lucide-react';
+import { Bot, Activity, CalendarDays, Check, ChevronDown, CircleDollarSign, Eye, FileBarChart2, ImagePlus, LayoutDashboard, LifeBuoy, Loader2, LogOut, MapPin, Menu, Package, Receipt, Settings2, ShieldCheck, ShoppingCart, Sparkles, Store, Trash2, Truck, UserRound, UsersRound, Warehouse, X, type LucideIcon , HandCoins } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { authAPI, getApiError } from '@/lib/api';
 import { notify } from '@/components/ui/AppToaster';
@@ -485,6 +485,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     ...(has('customers.view', 'customers.create') ? [{ label: 'Customers', href: has('customers.view') ? '/dashboard/customers' : '/dashboard/customers/new', icon: UsersRound, active: pathname.startsWith('/dashboard/customers') }] : []),
     ...(has('suppliers.view', 'suppliers.create') ? [{ label: 'Suppliers', href: has('suppliers.view') ? '/dashboard/suppliers' : '/dashboard/suppliers/new', icon: UserRound, active: pathname.startsWith('/dashboard/suppliers') }] : []),
     ...(has('payments.view') ? [{ label: 'Payments & Finance', href: '/dashboard/finance', icon: CircleDollarSign, active: pathname.startsWith('/dashboard/finance') && searchParams.get('tab') !== 'periods' }] : []),
+    ...(has('collections.view') ? [{ label: 'Collections', href: '/dashboard/collections', icon: HandCoins, active: pathname.startsWith('/dashboard/collections') }] : []),
     ...(has('settings.view', 'settings.edit') ? [{ label: 'Accounting periods', href: '/dashboard/finance?tab=periods', icon: CalendarDays, active: pathname.startsWith('/dashboard/finance') && searchParams.get('tab') === 'periods' }] : []),
     ...(has('expenses.view', 'expenses.create') ? [{ label: 'Expenses', href: has('expenses.view') ? '/dashboard/expenses' : '/dashboard/expenses/new', icon: Receipt, active: pathname.startsWith('/dashboard/expenses') }] : []),
     ...(has('reports.view') ? [{ label: 'Reports & Analytics', href: '/dashboard/reports', icon: FileBarChart2, active: pathname.startsWith('/dashboard/reports') }] : []),
@@ -500,7 +501,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const navGroups = [
     { label: 'Workspace', items: navItems.filter(({ label }) => label === 'Overview') },
     { label: 'Operations', items: navItems.filter(({ label }) => ['Sales', 'Products', 'Inventory', 'Purchases', 'Customers', 'Suppliers'].includes(label)) },
-    { label: 'Finance', items: navItems.filter(({ label }) => ['Payments & Finance', 'Accounting periods', 'Expenses'].includes(label)) },
+    { label: 'Finance', items: navItems.filter(({ label }) => ['Payments & Finance', 'Collections', 'Accounting periods', 'Expenses'].includes(label)) },
     { label: 'Insights', items: navItems.filter(({ label }) => ['Reports & Analytics', 'Intelligence'].includes(label)) },
     { label: 'Account', items: navItems.filter(({ label }) => ['Settings', 'Team access', 'Audit log', 'My activity', 'Password & security', 'Help & feedback'].includes(label)) },
   ];

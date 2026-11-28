@@ -197,3 +197,9 @@ Temporary test account used: `ph22-no-customer-view@example.test` with role `PH2
 - [ ] **22.10.4** No console errors, failed customer requests, 500 responses or Prisma warnings in logs. Current backend smoke start is blocked by PostgreSQL being unreachable (`P1001 localhost:5432`); Windows denied service query/start, so this item is not green yet (2026-11-05).
 - [ ] **22.10.5** Re-run relevant Phase 19–21 sales flows to check for regressions.
 - [ ] **22.10.6** Record evidence and only then mark Phase 22 complete.
+
+## Collections addendum (debt reminders)
+
+- [x] Customer detail page now includes a "Debt reminders" section (`ReminderActions`): send SMS/email reminder, opt-out/opt-in toggle, last-5 reminder history. Gated by `collections.manage` for actions.
+- [x] Backend endpoints consumed: `GET /collections/debtors/:customerId`, `POST/DELETE /collections/customers/:id/opt-out`, `POST /collections/reminders/send`, `GET /collections/reminders`.
+- [ ] Verify on customer detail: section renders, opt-out blocks sends, history populates after a send. See `COLLECTIONS-DEBT-REMINDERS-CHECKLIST.md` §8.

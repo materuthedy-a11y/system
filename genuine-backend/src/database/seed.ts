@@ -151,6 +151,9 @@ async function main() {
     { key: 'settings.edit', category: 'settings', action: 'edit' },
     { key: 'audit.view', category: 'audit', action: 'view' },
     { key: 'audit.export', category: 'audit', action: 'export' },
+    { key: 'collections.view', category: 'collections', action: 'view' },
+    { key: 'collections.manage', category: 'collections', action: 'manage' },
+    { key: 'collections.configure', category: 'collections', action: 'configure' },
   ];
 
   const createdPermissions = [];

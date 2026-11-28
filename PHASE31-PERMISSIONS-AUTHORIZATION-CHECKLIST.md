@@ -76,3 +76,9 @@ Status: permission implementation has been updated; browser/API verification is 
 - [ ] Complete every browser and API check above with the intended roles.
 - [ ] Record any observed mismatch here and fix it before moving to the next phase.
 - [ ] Mark this checklist green only after all applicable checks pass in the active local environment.
+
+## Collections addendum (new permissions)
+
+- [x] Added `collections.view`, `collections.manage`, `collections.configure` to the permission catalog in `auth.service.ts` (auto-provisioned for existing businesses on next login; Owner gets all, Admin gets all except `users.delete`, Manager gets all three explicitly) and `database/seed.ts`.
+- [x] Route guards: all `/collections/*` endpoints use `RequirePermission`; frontend nav/page/actions gated by `collections.view`/`collections.manage`/`collections.configure`.
+- [ ] Verify: role without `collections.view` gets 403 on API and hidden nav; Manager can send reminders; only `collections.configure` can change schedule.

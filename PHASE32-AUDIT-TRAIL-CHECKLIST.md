@@ -47,3 +47,10 @@ Status: implementation is in progress. Browser/API acceptance is pending. Keep P
 - [ ] Run backend and frontend production builds; resolve all errors before commit/deploy.
 - [ ] Complete the role/API/data-safety checks above and mark observed results green only after evidence is confirmed.
 - [ ] Do not treat stored domain events, application log files, notifications or dashboard activity as substitutes for this auditable business history.
+
+## Collections addendum (audit entries)
+
+- [x] `AuditLog` entries written for: reminder sends (`ReminderLog` CREATE with channel/stage/balance/notificationId), opt-out and opt-in (`CustomerReminderPreference` UPDATE), schedule config changes (`ReminderSchedule` UPDATE).
+- [x] `CustomerActivity` NOTE entry per customer-facing reminder sent.
+- [x] `ReminderLog` rows are the durable per-send record (stage, channel, language, templateKey, variables snapshot, balanceAtSend, daysOverdue, sentByUserId, notificationId, providerId, failureReason).
+- [ ] Verify audit entries appear for a manual send, opt-out, and schedule save.

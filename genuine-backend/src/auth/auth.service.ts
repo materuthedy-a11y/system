@@ -891,6 +891,9 @@ export class AuthService {
       { key: 'audit.export', category: 'Audit', action: 'export' },
       { key: 'insights.view', category: 'Insights', action: 'view' },
       { key: 'insights.manage', category: 'Insights', action: 'manage' },
+      { key: 'collections.view', category: 'Collections', action: 'view' },
+      { key: 'collections.manage', category: 'Collections', action: 'manage' },
+      { key: 'collections.configure', category: 'Collections', action: 'configure' },
     ];
 
     const existingPermissions = await client.permission.findMany({
@@ -1037,6 +1040,9 @@ export class AuthService {
           'reports.export',
           'insights.view',
           'insights.manage',
+          'collections.view',
+          'collections.manage',
+          'collections.configure',
         ],
       },
       {

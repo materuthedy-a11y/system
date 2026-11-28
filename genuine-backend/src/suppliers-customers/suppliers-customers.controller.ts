@@ -104,6 +104,27 @@ export class SupplierCustomerController {
   }
 
   /**
+   * GET /suppliers-customers/suppliers/:id/photo
+   * Get supplier photo
+   */
+  @Get('suppliers/:id/photo')
+  @RequirePermission('suppliers.view')
+  @ApiOperation({ summary: 'Get a supplier photo within the authenticated business' })
+  async getSupplierPhoto(
+    @Business() businessId: string,
+    @Param('id') supplierId: string,
+    @Res() response: Response,
+  ) {
+    const photo = await this.supplierService.getSupplierPhoto(businessId, supplierId);
+    response.set({
+      'Content-Type': photo.contentType,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store, max-age=0',
+    });
+    return response.send(Buffer.from(photo.data));
+  }
+
+  /**
    * GET /suppliers-customers/suppliers/:id
    * Get supplier by ID
    */

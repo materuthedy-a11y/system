@@ -111,21 +111,21 @@ export function SessionTimeoutGuard() {
 
   return (
     (typeof document !== 'undefined' ? createPortal(<div role="presentation" className="fixed inset-0 ui-modal-backdrop z-[100] grid place-items-center p-4">
-      <section role="alertdialog" aria-modal="true" aria-labelledby="session-timeout-title" aria-describedby="session-timeout-description" className="w-full max-w-md rounded-2xl border border-[#e5e7e0] bg-white p-5 text-[#20211f] shadow-2xl dark:border-[#343b33] dark:bg-[#171a17] dark:text-[#f0f1ed] sm:p-6">
+      <section role="alertdialog" aria-modal="true" aria-labelledby="session-timeout-title" aria-describedby="session-timeout-description" className="w-full max-w-md rounded-2xl border border-[#e5e7e0] bg-white p-5 text-[var(--text-1)] shadow-2xl dark:border-[var(--border-2)] dark:bg-[#171a17] sm:p-6">
         <span className="grid h-11 w-11 place-items-center rounded-xl bg-[#eef4d7] text-[#5c7000] dark:bg-[#33391d] dark:text-[#e1ec8b]">
           {absoluteWarning ? <ShieldCheck size={20} /> : <Clock3 size={20} />}
         </span>
         <h2 id="session-timeout-title" className="mt-4 text-lg font-semibold">
           {absoluteWarning ? 'Sign-in time limit is near' : 'Your session is about to end'}
         </h2>
-        <p id="session-timeout-description" className="mt-2 text-sm leading-6 text-[#62685d] dark:text-[#afb5ac]">
+        <p id="session-timeout-description" className="mt-2 text-sm leading-6 text-[var(--text-3)]">
           {absoluteWarning
             ? `For your security, you will need to sign in again in about ${minutes} minute${minutes === 1 ? '' : 's'}. Save your work now.`
             : `You have been inactive. Your session will end in about ${minutes} minute${minutes === 1 ? '' : 's'}. Continue to stay signed in.`}
         </p>
         {message ? <p role="alert" className="mt-3 text-sm font-medium text-[#a63832]">{message}</p> : null}
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" disabled={busy} onClick={() => { setBusy(true); void logout().finally(() => router.replace('/login')); }} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[#dfe2da] px-4 text-sm font-semibold text-[#454a42] transition hover:bg-[#f5f6f2] disabled:opacity-60 dark:border-[#41473f] dark:text-[#e1e4dc] dark:hover:bg-[#222622]">
+          <button type="button" disabled={busy} onClick={() => { setBusy(true); void logout().finally(() => router.replace('/login')); }} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[#dfe2da] px-4 text-sm font-semibold text-[var(--text-2)] transition hover:bg-[var(--surface-2)] disabled:opacity-60 dark:border-[var(--border-2)] dark:text-[var(--text-1)]">
             <LogIn size={15} /> Sign out
           </button>
           {!absoluteWarning ? <button type="button" disabled={busy} onClick={() => void continueSession()} className="min-h-10 rounded-xl bg-[#087b59] px-4 text-sm font-semibold text-white transition hover:bg-[#06684b] disabled:opacity-60">

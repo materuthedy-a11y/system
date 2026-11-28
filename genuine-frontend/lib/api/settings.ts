@@ -14,7 +14,7 @@ export interface BusinessSettings {
   invoicePrefix: string; poPrefix: string; grnPrefix: string; receiptPrefix: string;
   dateFormat: string; timeFormat: string; weekStartsOn: string; lowStockThreshold: number; theme: string;
 }
-export interface Location { id: string; name: string; code: string; type: string; address?: string | null; description?: string | null; managerId?: string | null; isActive: boolean; }
+export interface Location { id: string; name: string; code: string; type: string; address?: string | null; description?: string | null; managerId?: string | null; isActive: boolean; photoId?: string | null; photo?: string | null; }
 export interface PaymentMethod { id: string; name: string; description?: string | null; code?: string | null; methodType: string; requiresReference: boolean; bankDetails?: string | null; isActive: boolean; }
 export interface ExpenseCategory { id: string; name: string; code: string; description?: string | null; budgetLimit?: number | null; budgetPeriod?: string | null; isActive: boolean; }
 export interface TaxRate { id: string; name: string; code: string; rate: number; description?: string | null; appliesTo: string; isDefault: boolean; isActive: boolean; }
@@ -37,6 +37,7 @@ export const settingsAPI = {
   async locations() { return unwrap<Location[]>(await apiClient.get('/business/locations?includeInactive=true')); },
   async createLocation(input: Partial<Location>) { return unwrap<Location>(await apiClient.post('/business/locations', input)); },
   async updateLocation(id: string, input: Partial<Location>) { return unwrap<Location>(await apiClient.patch(`/business/locations/${encodeURIComponent(id)}`, input)); },
+  async getLocationPhoto(id: string) { return (await apiClient.get(`/business/locations/${encodeURIComponent(id)}/photo`, { responseType: 'blob' })).data as Blob; },
   async paymentMethods() { return unwrap<PaymentMethod[]>(await apiClient.get('/business/payment-methods?includeInactive=true')); },
   async createPaymentMethod(input: Partial<PaymentMethod>) { return unwrap<PaymentMethod>(await apiClient.post('/business/payment-methods', input)); },
   async updatePaymentMethod(id: string, input: Partial<PaymentMethod>) { return unwrap<PaymentMethod>(await apiClient.patch(`/business/payment-methods/${encodeURIComponent(id)}`, input)); },

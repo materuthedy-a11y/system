@@ -44,6 +44,7 @@ export interface Supplier {
   creditUtilization: number;
   isActive: boolean;
   lastPurchaseDate?: string | null;
+  photoId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -65,6 +66,8 @@ export interface SupplierInput {
   paymentTerms: 'NET-7' | 'NET-14' | 'NET-30' | 'NET-45' | 'NET-60' | 'CASH';
   openingBalance?: number;
   isActive?: boolean;
+  /** Compressed WebP data URL; null removes an existing photo, undefined leaves it unchanged. */
+  photo?: string | null;
 }
 
 export interface SupplierStatement {
@@ -121,6 +124,9 @@ export const suppliersAPI = {
   },
   async get(id: string) {
     return unwrap<Supplier>(await apiClient.get(`${root}/${encodeURIComponent(id)}`));
+  },
+  async getPhoto(id: string) {
+    return (await apiClient.get(`${root}/${encodeURIComponent(id)}/photo`, { responseType: 'blob' })).data as Blob;
   },
   async create(input: SupplierInput) {
     return unwrap<Supplier>(await apiClient.post(root, input));

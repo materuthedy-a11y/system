@@ -7,7 +7,7 @@ import { getApiError } from '@/lib/api';
 import { notify } from '@/components/ui/AppToaster';
 import { formatBusinessDateTime } from '@/lib/format/businessDate';
 
-const card = 'rounded-2xl border border-[#e6e9e1] bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#1d201d]';
+const card = 'rounded-2xl border border-[var(--border-1)] bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[var(--surface-1)]';
 const PERIODS = [7, 30, 90] as const;
 
 function niceDevice(userAgent: string | null) {
@@ -58,19 +58,19 @@ export default function MyActivityPage() {
       <header className={`${card} flex flex-wrap items-end justify-between gap-3`}>
         <div>
           <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-amber-700 dark:text-amber-300">Personal</p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#20231f] dark:text-white">My activity</h1>
-          <p className="mt-1 text-sm text-[#687064] dark:text-white/60">Your sessions, actions and workspace usage over the selected period.</p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[var(--text-1)] dark:text-white">My activity</h1>
+          <p className="mt-1 text-sm text-[var(--text-3)] dark:text-white/60">Your sessions, actions and workspace usage over the selected period.</p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex rounded-xl border border-[#d8ddd4] p-1 dark:border-white/10" role="group" aria-label="Period">
+          <div className="flex rounded-xl border border-[var(--border-1)] p-1 dark:border-white/10" role="group" aria-label="Period">
             {PERIODS.map((p) => (
               <button key={p} type="button" onClick={() => setDays(p)} aria-pressed={days === p}
-                className={`min-h-8 rounded-lg px-3 text-xs font-bold transition ${days === p ? 'bg-amber-500 text-[#2d2200]' : 'text-[#50574d] hover:bg-[#f7f7f1] dark:text-white/70 dark:hover:bg-white/5'}`}>
+                className={`min-h-8 rounded-lg px-3 text-xs font-bold transition ${days === p ? 'bg-amber-500 text-[#2d2200]' : 'text-[var(--text-2)] hover:bg-[var(--surface-2)] dark:text-white/70 dark:hover:bg-white/5'}`}>
                 {p}d
               </button>
             ))}
           </div>
-          <button type="button" onClick={() => void load(days)} disabled={loading} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#d8ddd4] px-3 text-sm font-semibold text-[#41483e] hover:bg-[#f7f7f1] disabled:opacity-60 dark:border-white/10 dark:text-white dark:hover:bg-white/5">
+          <button type="button" onClick={() => void load(days)} disabled={loading} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[var(--border-1)] px-3 text-sm font-semibold text-[var(--text-2)] hover:bg-[var(--surface-2)] disabled:opacity-60 dark:border-white/10 dark:text-white dark:hover:bg-white/5">
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Refresh
           </button>
         </div>
@@ -78,7 +78,7 @@ export default function MyActivityPage() {
 
       {error ? <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm font-medium text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200">{error}</div> : null}
 
-      {loading && !data ? <div className={`${card} flex items-center justify-center gap-2 py-16 text-sm text-[#687064]`}><RefreshCw className="animate-spin" size={18} /> Loading your activity…</div> : null}
+      {loading && !data ? <div className={`${card} flex items-center justify-center gap-2 py-16 text-sm text-[var(--text-3)]`}><RefreshCw className="animate-spin" size={18} /> Loading your activity…</div> : null}
 
       {data ? <>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -89,17 +89,17 @@ export default function MyActivityPage() {
             { label: 'Top module', value: data.summary.topModule ? moduleLabel(data.summary.topModule) : '—', icon: Activity, hint: 'most used area' },
           ] as const).map(({ label, value, icon: Icon, hint }) => (
             <div key={label} className={card}>
-              <div className="flex items-center justify-between"><p className="text-xs font-bold uppercase tracking-wider text-[#8a8d85] dark:text-white/50">{label}</p><Icon size={16} className="text-amber-600 dark:text-amber-400" /></div>
-              <p className="mt-2 truncate text-2xl font-extrabold text-[#20231f] dark:text-white">{value}</p>
-              <p className="mt-1 text-[11px] text-[#8a8d85] dark:text-white/45">{hint}</p>
+              <div className="flex items-center justify-between"><p className="text-xs font-bold uppercase tracking-wider text-[var(--text-3)] dark:text-white/50">{label}</p><Icon size={16} className="text-amber-600 dark:text-amber-400" /></div>
+              <p className="mt-2 truncate text-2xl font-extrabold text-[var(--text-1)] dark:text-white">{value}</p>
+              <p className="mt-1 text-[11px] text-[var(--text-3)] dark:text-white/45">{hint}</p>
             </div>
           ))}
         </div>
 
         <div className="grid gap-5 lg:grid-cols-5">
           <section className={`${card} lg:col-span-3`} aria-labelledby="daily-activity">
-            <h2 id="daily-activity" className="text-sm font-bold text-[#20231f] dark:text-white">Daily activity</h2>
-            <p className="mt-1 text-xs text-[#8a8d85] dark:text-white/50">Audited actions per day</p>
+            <h2 id="daily-activity" className="text-sm font-bold text-[var(--text-1)] dark:text-white">Daily activity</h2>
+            <p className="mt-1 text-xs text-[var(--text-3)] dark:text-white/50">Audited actions per day</p>
             {chart.points.length ? <svg viewBox={`0 0 ${chart.width} ${chart.height}`} preserveAspectRatio="none" role="img" aria-label="Daily activity area chart" className="mt-4 h-48 w-full max-w-full sm:h-56">
               <defs>
                 <linearGradient id="activity-area-fill" x1="0" y1="0" x2="0" y2="1">
@@ -111,47 +111,47 @@ export default function MyActivityPage() {
               {chart.area ? <path className="chart-area-reveal" d={chart.area} fill="url(#activity-area-fill)" /> : null}
               {chart.line ? <path pathLength={1} className="chart-line-draw" d={chart.line} fill="none" stroke="#d97706" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /> : null}
               {chart.points.map((p, i) => p.count > 0 ? <circle key={p.date} className="chart-point-appear" style={{ animationDelay: `${300 + i * 40}ms` }} cx={p.x} cy={p.y} r={data && data.daily.length <= 14 ? 4 : 2.5} fill="#fff" stroke="#d97706" strokeWidth="2"><title>{`${p.date}: ${p.count} actions`}</title></circle> : null)}
-            </svg> : <p className="mt-8 text-center text-sm text-[#8a8d85] dark:text-white/45">No activity recorded in this period.</p>}
-            <div className="mt-2 flex justify-between text-[10px] text-[#8a8d85] dark:text-white/40">
+            </svg> : <p className="mt-8 text-center text-sm text-[var(--text-3)] dark:text-white/45">No activity recorded in this period.</p>}
+            <div className="mt-2 flex justify-between text-[10px] text-[var(--text-3)] dark:text-white/40">
               <span>{data.daily[0]?.date}</span><span>{data.daily[Math.floor(data.daily.length / 2)]?.date}</span><span>{data.daily[data.daily.length - 1]?.date}</span>
             </div>
           </section>
 
           <section className={`${card} lg:col-span-2`} aria-labelledby="top-modules">
-            <h2 id="top-modules" className="text-sm font-bold text-[#20231f] dark:text-white">Most used modules</h2>
-            <p className="mt-1 text-xs text-[#8a8d85] dark:text-white/50">By audited actions</p>
+            <h2 id="top-modules" className="text-sm font-bold text-[var(--text-1)] dark:text-white">Most used modules</h2>
+            <p className="mt-1 text-xs text-[var(--text-3)] dark:text-white/50">By audited actions</p>
             {data.modules.length ? <ul className="mt-4 space-y-3">
               {data.modules.map((m, i) => (
                 <li key={m.module}>
-                  <div className="flex items-center justify-between text-xs"><span className="font-semibold text-[#41483e] dark:text-white/75">{moduleLabel(m.module)}</span><span className="text-[#8a8d85] dark:text-white/45">{m.count} · {totalModuleActions ? Math.round((m.count / totalModuleActions) * 100) : 0}%</span></div>
-                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#eef0ea] dark:bg-white/10">
+                  <div className="flex items-center justify-between text-xs"><span className="font-semibold text-[var(--text-2)] dark:text-white/75">{moduleLabel(m.module)}</span><span className="text-[var(--text-3)] dark:text-white/45">{m.count} · {totalModuleActions ? Math.round((m.count / totalModuleActions) * 100) : 0}%</span></div>
+                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-[var(--surface-2)] dark:bg-white/10">
                     <div className="chart-bar-grow h-full rounded-full bg-gradient-to-r from-amber-600 to-amber-400" style={{ width: `${(m.count / maxModule) * 100}%`, animationDelay: `${i * 90}ms` }} />
                   </div>
                 </li>
               ))}
-            </ul> : <p className="mt-6 text-sm text-[#8a8d85] dark:text-white/45">No module activity in this period.</p>}
+            </ul> : <p className="mt-6 text-sm text-[var(--text-3)] dark:text-white/45">No module activity in this period.</p>}
           </section>
         </div>
 
         <section className={card} aria-labelledby="recent-sessions">
-          <h2 id="recent-sessions" className="text-sm font-bold text-[#20231f] dark:text-white">Recent sessions</h2>
-          <p className="mt-1 text-xs text-[#8a8d85] dark:text-white/50">Last sign-ins within the period</p>
+          <h2 id="recent-sessions" className="text-sm font-bold text-[var(--text-1)] dark:text-white">Recent sessions</h2>
+          <p className="mt-1 text-xs text-[var(--text-3)] dark:text-white/50">Last sign-ins within the period</p>
           {data.sessions.length ? <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead><tr className="border-b border-[#eceee9] text-[11px] uppercase tracking-wider text-[#8a8d85] dark:border-white/10 dark:text-white/45">
+              <thead><tr className="border-b border-[var(--border-1)] text-[11px] uppercase tracking-wider text-[var(--text-3)] dark:border-white/10 dark:text-white/45">
                 <th className="pb-2 pr-4 font-bold">Started</th><th className="pb-2 pr-4 font-bold">Device</th><th className="pb-2 font-bold">IP address</th>
               </tr></thead>
               <tbody>
                 {data.sessions.slice(0, 10).map((s) => (
-                  <tr key={s.id} className="border-b border-[#f2f4ef] last:border-0 dark:border-white/5">
-                    <td className="py-2.5 pr-4 text-[#41483e] dark:text-white/75">{formatBusinessDateTime(s.startedAt)}</td>
-                    <td className="py-2.5 pr-4 text-[#41483e] dark:text-white/75">{niceDevice(s.userAgent)}</td>
-                    <td className="py-2.5 font-mono text-xs text-[#8a8d85] dark:text-white/45">{s.ipAddress || '—'}</td>
+                  <tr key={s.id} className="border-b border-[var(--border-1)] last:border-0 dark:border-white/5">
+                    <td className="py-2.5 pr-4 text-[var(--text-2)] dark:text-white/75">{formatBusinessDateTime(s.startedAt)}</td>
+                    <td className="py-2.5 pr-4 text-[var(--text-2)] dark:text-white/75">{niceDevice(s.userAgent)}</td>
+                    <td className="py-2.5 font-mono text-xs text-[var(--text-3)] dark:text-white/45">{s.ipAddress || '—'}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div> : <p className="mt-6 text-sm text-[#8a8d85] dark:text-white/45">No sessions recorded in this period.</p>}
+          </div> : <p className="mt-6 text-sm text-[var(--text-3)] dark:text-white/45">No sessions recorded in this period.</p>}
         </section>
       </> : null}
     </div>

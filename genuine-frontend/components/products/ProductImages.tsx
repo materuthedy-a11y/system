@@ -45,7 +45,7 @@ export function ProductPhoto({
   }, [productId, imageId]);
   return (
     <div
-      className={`relative grid place-items-center overflow-hidden bg-[#f4f7e9] text-[#c24e00] ${className}`}
+      className={`relative grid place-items-center overflow-hidden bg-[#f4f7e9] text-[var(--accent-strong)] ${className}`}
     >
       {url ? (
         <Image
@@ -149,25 +149,25 @@ export function ProductImagePicker({
   }
   return (
     <section
-      className="rounded-2xl border border-[#e6e9e1] bg-white p-4 shadow-sm sm:p-6"
+      className="rounded-2xl border border-[var(--border-1)] bg-white p-4 shadow-sm sm:p-6"
       aria-labelledby="product-images-heading"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2
             id="product-images-heading"
-            className="flex items-center gap-2 text-base font-bold text-[#292d27]"
+            className="flex items-center gap-2 text-base font-bold text-[var(--text-1)]"
           >
-            <ImagePlus size={18} className="text-[#c24e00]" />
+            <ImagePlus size={18} className="text-[var(--accent-strong)]" />
             Product photos
           </h2>
-          <p className="mt-1 text-sm text-[#73766f]">
+          <p className="mt-1 text-sm text-[var(--text-3)]">
             Add up to five JPG, PNG or WebP photos. We compress them to WebP; the first photo is the
             catalog cover.
           </p>
         </div>
         <label
-          className={`inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-[#dfe5d3] px-3.5 text-sm font-semibold text-[#46523a] hover:bg-[#f4f8e7] ${disabled || busy || images.length >= MAX_IMAGES ? 'pointer-events-none opacity-50' : ''}`}
+          className={`inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-2)] px-3.5 text-sm font-semibold text-[#46523a] hover:bg-[#f4f8e7] ${disabled || busy || images.length >= MAX_IMAGES ? 'pointer-events-none opacity-50' : ''}`}
         >
           <Upload size={16} />
           {busy ? 'Preparing…' : 'Add photos'}
@@ -197,7 +197,7 @@ export function ProductImagePicker({
           {images.map((image, index) => (
             <article
               key={`${index}-${image.slice(-20)}`}
-              className="overflow-hidden rounded-xl border border-[#e6e9e1] bg-[#f8f9f6]"
+              className="overflow-hidden rounded-xl border border-[var(--border-1)] bg-[#f8f9f6]"
             >
               <div className="relative aspect-square">
                 <Image
@@ -210,7 +210,7 @@ export function ProductImagePicker({
                 />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-1 p-2">
-                <span className="text-xs font-semibold text-[#545850]">
+                <span className="text-xs font-semibold text-[var(--text-2)]">
                   {index === 0 ? 'Cover photo' : `Photo ${index + 1}`}
                 </span>
                 <div className="flex gap-1">
@@ -219,7 +219,7 @@ export function ProductImagePicker({
                     disabled={disabled || index === 0}
                     aria-label="Move photo left"
                     onClick={() => move(index, -1)}
-                    className="grid h-8 w-8 place-items-center rounded-lg border border-[#dfe5d3] text-xs disabled:opacity-40"
+                    className="grid h-8 w-8 place-items-center rounded-lg border border-[var(--border-2)] text-xs disabled:opacity-40"
                   >
                     ←
                   </button>
@@ -228,7 +228,7 @@ export function ProductImagePicker({
                     disabled={disabled || index === images.length - 1}
                     aria-label="Move photo right"
                     onClick={() => move(index, 1)}
-                    className="grid h-8 w-8 place-items-center rounded-lg border border-[#dfe5d3] text-xs disabled:opacity-40"
+                    className="grid h-8 w-8 place-items-center rounded-lg border border-[var(--border-2)] text-xs disabled:opacity-40"
                   >
                     →
                   </button>
@@ -247,7 +247,7 @@ export function ProductImagePicker({
           ))}
         </div>
       ) : (
-        <div className="mt-4 rounded-xl border border-dashed border-[#dfe5d3] bg-[#fbfcf9] px-4 py-8 text-center text-sm text-[#73766f]">
+        <div className="mt-4 rounded-xl border border-dashed border-[var(--border-2)] bg-[#fbfcf9] px-4 py-8 text-center text-sm text-[var(--text-3)]">
           No photos added. Products without a photo use the catalog placeholder.
         </div>
       )}

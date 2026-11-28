@@ -117,6 +117,20 @@ export class SupplierService {
       });
     }
 
+    // 6. Create photo
+    const photo = this.decodeSupplierPhoto(dto.photo);
+    if (photo) {
+      await this.prisma.supplierPhoto.create({
+        data: {
+          id: uuid(),
+          businessId,
+          supplierId: supplier.id,
+          data: photo,
+          contentType: 'image/webp',
+        },
+      });
+    }
+
     this.logger.log(`[SUPPLIERS] Supplier created: ${supplier.id} (Code: ${supplierCode})`);
 
     return this.getSupplierById(businessId, supplier.id);
@@ -134,6 +148,7 @@ export class SupplierService {
       include: {
         contacts: true,
         address: true,
+        photo: { select: { id: true } },
       },
     });
 
@@ -203,6 +218,7 @@ export class SupplierService {
         include: {
           contacts: true,
           address: true,
+          photo: { select: { id: true } },
         },
         orderBy,
         ...(fullSort ? {} : { skip, take: limit }),
@@ -452,6 +468,7 @@ export class SupplierService {
       include: {
         contacts: true,
         address: true,
+        photo: { select: { id: true } },
       },
     });
 
@@ -461,6 +478,7 @@ export class SupplierService {
 
     // Supplier and child records must update atomically so a failed contact/address
     // write cannot leave the account half-saved.
+    const photo = this.decodeSupplierPhoto(dto.photo);
     await this.prisma.$transaction(async (tx) => {
       await tx.supplier.update({
         where: { id: supplierId },
@@ -526,6 +544,16 @@ export class SupplierService {
             },
           });
         }
+      }
+
+      if (dto.photo === null) {
+        await tx.supplierPhoto.deleteMany({ where: { businessId, supplierId } });
+      } else if (photo) {
+        await tx.supplierPhoto.upsert({
+          where: { businessId_supplierId: { businessId, supplierId } },
+          create: { id: uuid(), businessId, supplierId, data: photo, contentType: 'image/webp' },
+          update: { id: uuid(), data: photo, contentType: 'image/webp' },
+        });
       }
     });
 
@@ -897,9 +925,38 @@ export class SupplierService {
       creditUtilization: Math.round(creditUtilization * 100) / 100,
       isActive: supplier.isActive,
       lastPurchaseDate: financials?.lastPurchaseDate || undefined,
+      photoId: supplier.photo?.id,
       createdAt: supplier.createdAt,
       updatedAt: supplier.updatedAt,
     };
+  }
+
+  async getSupplierPhoto(businessId: string, supplierId: string) {
+    const photo = await this.prisma.supplierPhoto.findFirst({
+      where: { businessId, supplierId },
+    });
+    if (!photo) throw new NotFoundException('Supplier photo not found');
+    return photo;
+  }
+
+  private decodeSupplierPhoto(value?: string | null): Buffer | undefined {
+    if (value === undefined || value === null || value === '') return undefined;
+    const match = /^data:image\/webp;base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+    if (!match) throw new BadRequestException('Supplier photo must be a valid WebP image');
+    const data = Buffer.from(match[1], 'base64');
+    if (
+      data.length < 16 ||
+      data.length > 128 * 1024 ||
+      data.toString('ascii', 0, 4) !== 'RIFF' ||
+      data.readUInt32LE(4) !== data.length - 8 ||
+      data.toString('ascii', 8, 12) !== 'WEBP' ||
+      !['VP8 ', 'VP8L', 'VP8X'].includes(data.toString('ascii', 12, 16))
+    ) {
+      throw new BadRequestException(
+        'Supplier photo is invalid or exceeds 128 KB after compression',
+      );
+    }
+    return data;
   }
 
   private async _getLastPurchaseDate(businessId: string, supplierId: string): Promise<Date | null> {

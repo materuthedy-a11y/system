@@ -36,7 +36,7 @@ export function CustomerAvatar({
     };
   }, [customerId, photoId]);
 
-  return <div role="img" aria-label={url ? 'Customer photo' : 'Customer photo placeholder'} className={`relative grid shrink-0 place-items-center overflow-hidden rounded-full border border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-[#17231c] dark:text-emerald-300 ${className}`}>
+  return <div role="img" aria-label={url ? 'Customer photo' : 'Customer photo placeholder'} className={`relative grid shrink-0 place-items-center overflow-hidden rounded-full border border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-[var(--success-soft)] dark:text-emerald-300 ${className}`}>
     {url ? <Image unoptimized fill sizes="64px" src={url} alt="Customer" className="object-cover" /> : <UserRound aria-hidden="true" size={21} />}
   </div>;
 }
@@ -123,15 +123,15 @@ export function CustomerPhotoField({
     finally { setBusy(false); }
   }
 
-  return <section className="rounded-2xl border border-[#cde9d9] bg-emerald-50/65 p-4 dark:border-emerald-950 dark:bg-[#141a16]" aria-labelledby="customer-photo-heading" aria-busy={busy}>
+  return <section className="rounded-2xl border border-[#cde9d9] bg-emerald-50/65 p-4 dark:border-emerald-950 dark:bg-[var(--surface-1)]" aria-labelledby="customer-photo-heading" aria-busy={busy}>
     <div className="flex flex-wrap items-center gap-4">
-      <div className="relative grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-2xl border border-emerald-200 bg-white text-emerald-800 shadow-sm dark:border-emerald-900 dark:bg-[#111411] dark:text-emerald-300">
+      <div className="relative grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-2xl border border-emerald-200 bg-white text-emerald-800 shadow-sm dark:border-emerald-900 dark:bg-[var(--surface-0)] dark:text-emerald-300">
         {preview ? <Image unoptimized fill sizes="96px" src={preview} alt="Customer photo preview" className="object-cover" /> : <UserRound aria-hidden="true" size={32} />}
         {busy ? <div className="absolute inset-0 grid place-items-center bg-black/45 text-white"><Loader2 size={22} className="animate-spin" /><span className="sr-only" role="status">Inaandaa picha ya customer…</span></div> : null}
       </div>
       <div className="min-w-0 flex-1">
         <h2 id="customer-photo-heading" className="flex items-center gap-2 text-sm font-bold text-[#08784f] dark:text-emerald-300"><ImagePlus size={17}/>Picha ya customer</h2>
-        <p className="mt-1 max-w-xl text-xs leading-5 text-[#606b60] dark:text-white/60">Hiari. Chagua JPG, PNG au WebP; tutapunguza ukubwa na kuihifadhi ili ionekane kwenye orodha na profile.</p>
+        <p className="mt-1 max-w-xl text-xs leading-5 text-[var(--text-3)] dark:text-white/60">Hiari. Chagua JPG, PNG au WebP; tutapunguza ukubwa na kuihifadhi ili ionekane kwenye orodha na profile.</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <label className={`inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white transition hover:bg-emerald-800 focus-within:outline-none focus-within:ring-2 focus-within:ring-emerald-500 ${disabled || busy ? 'pointer-events-none opacity-60' : ''}`}>
             <Upload size={14}/>{busy ? 'Inaandaa…' : preview ? 'Badilisha picha' : 'Chagua picha'}

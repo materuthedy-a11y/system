@@ -106,7 +106,7 @@ export function InventoryCreateForm({ kind }: { kind: Kind }) {
     return (
       <Panel className="mx-auto max-w-2xl p-7 text-center">
         <h1 className="text-xl font-semibold">Inventory action access required</h1>
-        <p className="mt-2 text-sm text-[#73766f]">
+        <p className="mt-2 text-sm text-[var(--text-3)]">
           Your account is not allowed to create this inventory record.
         </p>
       </Panel>
@@ -281,10 +281,10 @@ export function InventoryCreateForm({ kind }: { kind: Kind }) {
           </label>
         </Panel>
         <Panel className="overflow-hidden">
-          <div className="flex items-center justify-between gap-3 border-b border-[#eceee8] p-4 dark:border-white/[0.08]">
+          <div className="flex items-center justify-between gap-3 border-b border-[var(--border-1)] p-4 dark:border-white/[0.08]">
             <div>
-              <h2 className="font-semibold text-[#242622] dark:text-[#f0f1ed]">Items</h2>
-              <p className="mt-1 text-xs text-[#73766f] dark:text-[#afb5ac]">
+              <h2 className="font-semibold text-[var(--text-1)]">Items</h2>
+              <p className="mt-1 text-xs text-[var(--text-3)]">
                 {kind === 'adjustments'
                   ? 'Adjustment quantities are deltas, not target stock totals. For expiry-tracked stock, select its batch and expiry date.'
                   : kind === 'counts'
@@ -303,15 +303,15 @@ export function InventoryCreateForm({ kind }: { kind: Kind }) {
             </button>
           </div>
           {loading ? (
-            <div className="p-8 text-center text-sm text-[#73766f]">
+            <div className="p-8 text-center text-sm text-[var(--text-3)]">
               Loading active products and locations…
             </div>
           ) : !products.length ? (
-            <div className="p-8 text-center text-sm text-[#73766f]">
+            <div className="p-8 text-center text-sm text-[var(--text-3)]">
               No active products found. Add or activate products first.
             </div>
           ) : (
-            <div className="divide-y divide-[#eceee8] dark:divide-white/[0.07]">
+            <div className="divide-y divide-[var(--border-1)] dark:divide-white/[0.07]">
               {lines.map((line, index) => {
                 const selectedProduct = products.find((product) => product.id === line.productId);
                 const unit =
@@ -344,7 +344,7 @@ export function InventoryCreateForm({ kind }: { kind: Kind }) {
                         : kind === 'counts'
                           ? 'Physical quantity'
                           : 'Quantity'}{' '}
-                      <span className="text-xs font-medium text-[#73766f] dark:text-[#afb5ac]">
+                      <span className="text-xs font-medium text-[var(--text-3)]">
                         ({selectedProduct ? unit : 'unit after product selection'})
                       </span>
                       <Input
@@ -454,13 +454,13 @@ export function InventoryCreateForm({ kind }: { kind: Kind }) {
         <div className="flex flex-wrap justify-end gap-2">
           <Link
             href={`/dashboard/inventory/${kind}`}
-            className="inline-flex min-h-10 items-center rounded-xl border border-[#dfe2da] px-4 text-sm font-semibold text-[#555a52] hover:bg-white dark:border-white/10 dark:text-[#e1e4dc] dark:hover:bg-white/5"
+            className="inline-flex min-h-10 items-center rounded-xl border border-[var(--border-2)] px-4 text-sm font-semibold text-[var(--text-2)] hover:bg-white dark:border-white/10 dark:text-[var(--text-1)] dark:hover:bg-white/5"
           >
             Cancel
           </Link>
           <button
             disabled={saving || loading || !products.length}
-            className="min-h-10 rounded-xl bg-[#20211f] px-5 text-sm font-semibold text-white hover:bg-[#3c3522] disabled:cursor-wait disabled:opacity-60 dark:border dark:border-[#8b702d] dark:bg-[#11120f]"
+            className="min-h-10 rounded-xl bg-[var(--brand-charcoal)] px-5 text-sm font-semibold text-white hover:bg-[#3c3522] disabled:cursor-wait disabled:opacity-60 dark:border dark:border-[#8b702d] dark:bg-[var(--surface-0)]"
           >
             {saving
               ? 'Saving…'

@@ -1599,7 +1599,9 @@ export class BusinessService {
       );
     }
 
+    let createdPhotoId: string | undefined;
     const location = await this.prisma.$transaction(async (tx) => {
+      const photo = this.decodeLocationPhoto(dto.photo);
       const created = await tx.location.create({
         data: {
           id: uuid(),
@@ -1613,6 +1615,18 @@ export class BusinessService {
           isActive: true,
         },
       });
+      if (photo) {
+        const photoRow = await tx.locationPhoto.create({
+          data: {
+            id: uuid(),
+            businessId,
+            locationId: created.id,
+            data: photo,
+            contentType: 'image/webp',
+          },
+        });
+        createdPhotoId = photoRow.id;
+      }
       await tx.auditLog.create({
         data: {
           businessId,
@@ -1637,6 +1651,7 @@ export class BusinessService {
       description: location.description,
       managerId: location.managerId,
       isActive: location.isActive,
+      photoId: createdPhotoId,
       createdAt: location.createdAt,
       updatedAt: location.updatedAt,
     };
@@ -1654,6 +1669,7 @@ export class BusinessService {
         ...(allowedLocationIds ? { id: { in: allowedLocationIds } } : {}),
         ...(includeInactive ? {} : { isActive: true }),
       },
+      include: { photo: { select: { id: true } } },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -1667,6 +1683,7 @@ export class BusinessService {
       description: loc.description,
       managerId: loc.managerId,
       isActive: loc.isActive,
+      photoId: loc.photo?.id,
       createdAt: loc.createdAt,
       updatedAt: loc.updatedAt,
     }));
@@ -1713,6 +1730,7 @@ export class BusinessService {
         id: locationId,
         businessId,
       },
+      include: { photo: { select: { id: true } } },
     });
 
     if (!location) {
@@ -1744,17 +1762,31 @@ export class BusinessService {
       }
     }
 
-    const updated = await this.prisma.location.update({
-      where: { id: locationId },
-      data: {
-        ...(dto.name && { name: dto.name }),
-        ...(dto.code && { code: dto.code }),
-        ...(dto.type && { type: dto.type }),
-        ...(dto.address !== undefined && { address: dto.address || null }),
-        ...(dto.description !== undefined && { description: dto.description }),
-        ...(dto.isActive !== undefined && { isActive: dto.isActive }),
-        ...(dto.managerId !== undefined && { managerId: dto.managerId || null }),
-      },
+    const photo = this.decodeLocationPhoto(dto.photo);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.location.update({
+        where: { id: locationId },
+        data: {
+          ...(dto.name && { name: dto.name }),
+          ...(dto.code && { code: dto.code }),
+          ...(dto.type && { type: dto.type }),
+          ...(dto.address !== undefined && { address: dto.address || null }),
+          ...(dto.description !== undefined && { description: dto.description }),
+          ...(dto.isActive !== undefined && { isActive: dto.isActive }),
+          ...(dto.managerId !== undefined && { managerId: dto.managerId || null }),
+        },
+      });
+
+      if (dto.photo === null) {
+        await tx.locationPhoto.deleteMany({ where: { businessId, locationId } });
+      } else if (photo) {
+        await tx.locationPhoto.upsert({
+          where: { businessId_locationId: { businessId, locationId } },
+          create: { id: uuid(), businessId, locationId, data: photo, contentType: 'image/webp' },
+          update: { id: uuid(), data: photo, contentType: 'image/webp' },
+        });
+      }
+      return result;
     });
 
     await this.prisma.auditLog.create({
@@ -1770,6 +1802,11 @@ export class BusinessService {
       },
     });
 
+    const photoRow = await this.prisma.locationPhoto.findFirst({
+      where: { businessId, locationId },
+      select: { id: true },
+    });
+
     return {
       id: updated.id,
       businessId: updated.businessId,
@@ -1780,9 +1817,38 @@ export class BusinessService {
       description: updated.description,
       managerId: updated.managerId,
       isActive: updated.isActive,
+      photoId: photoRow?.id,
       createdAt: updated.createdAt,
       updatedAt: updated.updatedAt,
     };
+  }
+
+  async getLocationPhoto(businessId: string, locationId: string) {
+    const photo = await this.prisma.locationPhoto.findFirst({
+      where: { businessId, locationId },
+    });
+    if (!photo) throw new NotFoundException('Location photo not found');
+    return photo;
+  }
+
+  private decodeLocationPhoto(value?: string | null): Buffer | undefined {
+    if (value === undefined || value === null || value === '') return undefined;
+    const match = /^data:image\/webp;base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+    if (!match) throw new BadRequestException('Location photo must be a valid WebP image');
+    const data = Buffer.from(match[1], 'base64');
+    if (
+      data.length < 16 ||
+      data.length > 128 * 1024 ||
+      data.toString('ascii', 0, 4) !== 'RIFF' ||
+      data.readUInt32LE(4) !== data.length - 8 ||
+      data.toString('ascii', 8, 12) !== 'WEBP' ||
+      !['VP8 ', 'VP8L', 'VP8X'].includes(data.toString('ascii', 12, 16))
+    ) {
+      throw new BadRequestException(
+        'Location photo is invalid or exceeds 128 KB after compression',
+      );
+    }
+    return data;
   }
 
   async createPaymentMethod(

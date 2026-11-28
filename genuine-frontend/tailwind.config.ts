@@ -18,50 +18,54 @@ const config: Config = {
     },
     extend: {
       colors: {
-        border: 'hsl(var(--border))',
-        input: 'hsl(var(--input))',
-        ring: 'hsl(var(--ring))',
-        background: 'hsl(var(--background))',
-        foreground: 'hsl(var(--foreground))',
+        // Semantic colors resolve to the CSS custom properties defined in
+        // app/globals.css (:root = light, html.dark = dark, photo-glass
+        // inherits dark). Prefer these utilities or var(--token) in new code
+        // over hardcoded hex so all three themes stay correct.
+        border: 'var(--border-2)',
+        input: 'var(--border-2)',
+        ring: 'var(--accent)',
+        background: 'var(--surface-0)',
+        foreground: 'var(--text-1)',
         primary: {
-          DEFAULT: '#1A1A1A',
+          DEFAULT: 'var(--brand-charcoal)',
           foreground: '#FFFFFF',
-          dark: '#0F0F0F',
-          light: '#2A2A2A',
+          dark: 'var(--surface-3)',
+          light: 'var(--surface-2)',
         },
         accent: {
-          DEFAULT: '#FF7600',
-          foreground: '#1A1A1A',
-          light: '#FFF0E3',
-          dark: '#789100',
+          DEFAULT: 'var(--accent)',
+          foreground: 'var(--on-accent)',
+          light: 'var(--accent-soft)',
+          dark: 'var(--accent-strong)',
         },
         success: {
-          DEFAULT: '#22C55E',
+          DEFAULT: 'var(--success)',
           foreground: '#FFFFFF',
-          light: '#86EFAC',
-          dark: '#15803D',
+          light: 'var(--success)',
+          dark: 'var(--success)',
         },
         warning: {
-          DEFAULT: '#F97316',
+          DEFAULT: 'var(--warning)',
           foreground: '#FFFFFF',
-          light: '#FED7AA',
-          dark: '#C2410C',
+          light: 'var(--warning)',
+          dark: 'var(--warning)',
         },
         destructive: {
-          DEFAULT: '#EF4444',
+          DEFAULT: 'var(--danger)',
           foreground: '#FFFFFF',
         },
         muted: {
-          DEFAULT: '#F9FAFB',
-          foreground: '#6B7280',
+          DEFAULT: 'var(--surface-2)',
+          foreground: 'var(--text-3)',
         },
         card: {
-          DEFAULT: '#FFFFFF',
-          foreground: '#1A1A1A',
+          DEFAULT: 'var(--surface-1)',
+          foreground: 'var(--text-1)',
         },
         secondary: {
-          DEFAULT: '#6B7280',
-          foreground: '#FFFFFF',
+          DEFAULT: 'var(--surface-3)',
+          foreground: 'var(--text-1)',
         },
       },
       borderRadius: {

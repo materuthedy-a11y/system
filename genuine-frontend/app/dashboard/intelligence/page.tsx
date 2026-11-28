@@ -44,7 +44,7 @@ import { money } from '@/components/sales/SalesPrimitives';
 import { formatBusinessDateTime } from '@/lib/format/businessDate';
 
 const surface =
-  'min-w-0 rounded-2xl border border-[#e1e6dd] bg-white shadow-sm dark:border-white/10 dark:bg-[#191c19]';
+  'min-w-0 rounded-2xl border border-[var(--border-1)] bg-white shadow-sm dark:border-white/10 dark:bg-[var(--surface-1)]';
 
 const SEVERITY_META: Record<InsightSeverity, { label: string; chip: string; dot: string; ring: string; accent: string; soft: string }> = {
   CRITICAL: {
@@ -53,7 +53,7 @@ const SEVERITY_META: Record<InsightSeverity, { label: string; chip: string; dot:
     dot: 'bg-red-500',
     ring: 'border-red-500',
     accent: 'border-l-red-600 dark:border-l-red-400',
-    soft: 'bg-gradient-to-br from-rose-100 via-rose-50 to-white border-rose-200 text-rose-800 dark:from-rose-950/60 dark:via-rose-950/30 dark:to-[#191c19] dark:border-rose-900/50 dark:text-rose-200',
+    soft: 'bg-gradient-to-br from-rose-100 via-rose-50 to-white border-rose-200 text-rose-800 dark:from-rose-950/60 dark:via-rose-950/30 dark:to-[var(--surface-1)] dark:border-rose-900/50 dark:text-rose-200',
   },
   HIGH: {
     label: 'High',
@@ -61,7 +61,7 @@ const SEVERITY_META: Record<InsightSeverity, { label: string; chip: string; dot:
     dot: 'bg-orange-500',
     ring: 'border-orange-500',
     accent: 'border-l-orange-500 dark:border-l-orange-400',
-    soft: 'bg-gradient-to-br from-orange-100 via-orange-50 to-white border-orange-200 text-orange-800 dark:from-orange-950/60 dark:via-orange-950/30 dark:to-[#191c19] dark:border-orange-900/50 dark:text-orange-200',
+    soft: 'bg-gradient-to-br from-orange-100 via-orange-50 to-white border-orange-200 text-orange-800 dark:from-orange-950/60 dark:via-orange-950/30 dark:to-[var(--surface-1)] dark:border-orange-900/50 dark:text-orange-200',
   },
   MEDIUM: {
     label: 'Medium',
@@ -69,7 +69,7 @@ const SEVERITY_META: Record<InsightSeverity, { label: string; chip: string; dot:
     dot: 'bg-amber-500',
     ring: 'border-amber-500',
     accent: 'border-l-amber-500 dark:border-l-amber-400',
-    soft: 'bg-gradient-to-br from-amber-100 via-amber-50 to-white border-amber-200 text-amber-800 dark:from-amber-950/60 dark:via-amber-950/30 dark:to-[#191c19] dark:border-amber-900/50 dark:text-amber-200',
+    soft: 'bg-gradient-to-br from-amber-100 via-amber-50 to-white border-amber-200 text-amber-800 dark:from-amber-950/60 dark:via-amber-950/30 dark:to-[var(--surface-1)] dark:border-amber-900/50 dark:text-amber-200',
   },
   LOW: {
     label: 'Low',
@@ -77,7 +77,7 @@ const SEVERITY_META: Record<InsightSeverity, { label: string; chip: string; dot:
     dot: 'bg-sky-500',
     ring: 'border-sky-500',
     accent: 'border-l-sky-600 dark:border-l-sky-400',
-    soft: 'bg-gradient-to-br from-sky-100 via-sky-50 to-white border-sky-200 text-sky-800 dark:from-sky-950/60 dark:via-sky-950/30 dark:to-[#191c19] dark:border-sky-900/50 dark:text-sky-200',
+    soft: 'bg-gradient-to-br from-sky-100 via-sky-50 to-white border-sky-200 text-sky-800 dark:from-sky-950/60 dark:via-sky-950/30 dark:to-[var(--surface-1)] dark:border-sky-900/50 dark:text-sky-200',
   },
   INFO: {
     label: 'Info',
@@ -85,7 +85,7 @@ const SEVERITY_META: Record<InsightSeverity, { label: string; chip: string; dot:
     dot: 'bg-slate-400',
     ring: 'border-slate-400',
     accent: 'border-l-slate-400 dark:border-l-slate-300',
-    soft: 'bg-gradient-to-br from-slate-100 via-slate-50 to-white border-slate-200 text-slate-700 dark:from-white/10 dark:via-white/[0.06] dark:to-[#191c19] dark:border-white/15 dark:text-slate-300',
+    soft: 'bg-gradient-to-br from-slate-100 via-slate-50 to-white border-slate-200 text-slate-700 dark:from-white/10 dark:via-white/[0.06] dark:to-[var(--surface-1)] dark:border-white/15 dark:text-slate-300',
   },
 };
 
@@ -162,7 +162,7 @@ function InsightCard({
   };
 
   return (
-    <article className={`min-w-0 rounded-2xl border border-l-4 border-[#e1e6dd] bg-white p-4 shadow-sm transition hover:shadow-md dark:border-white/10 dark:bg-[#191c19] ${SEVERITY_META[insight.severity]?.accent || 'border-l-emerald-700'}`}>
+    <article className={`min-w-0 rounded-2xl border border-l-4 border-[var(--border-1)] bg-white p-4 shadow-sm transition hover:shadow-md dark:border-white/10 dark:bg-[var(--surface-1)] ${SEVERITY_META[insight.severity]?.accent || 'border-l-emerald-700'}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-300">
@@ -171,19 +171,19 @@ function InsightCard({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <SeverityBadge severity={insight.severity} />
-              <span className="rounded-full bg-[#eef2ec] px-2 py-0.5 text-[11px] font-medium text-[#53604f] dark:bg-white/10 dark:text-white/65">
+              <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-2)] dark:bg-white/10 dark:text-white/65">
                 {meta.label}
               </span>
               {insight.status !== 'ACTIVE' && (
-                <span className="rounded-full bg-[#f1f3ef] px-2 py-0.5 text-[11px] font-medium text-[#606b5f] dark:bg-white/10 dark:text-white/55">
+                <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-3)] dark:bg-white/10 dark:text-white/55">
                   {STATUS_LABEL[insight.status]}
                 </span>
               )}
             </div>
-            <h3 className="mt-1.5 break-words text-[15px] font-semibold leading-snug text-[#20231f] dark:text-white">
+            <h3 className="mt-1.5 break-words text-[15px] font-semibold leading-snug text-[var(--text-1)] dark:text-white">
               {insight.title}
             </h3>
-            <p className="mt-1 break-words text-sm leading-relaxed text-[#606b5f] dark:text-white/65">
+            <p className="mt-1 break-words text-sm leading-relaxed text-[var(--text-3)] dark:text-white/65">
               {insight.summary}
             </p>
           </div>
@@ -192,7 +192,7 @@ function InsightCard({
           {href && (
             <Link
               href={href}
-              className="min-h-9 rounded-lg border border-[#d9dfd5] px-2.5 py-1.5 text-xs font-semibold text-[#465342] transition hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 dark:border-white/15 dark:text-white/80 dark:hover:bg-white/10"
+              className="min-h-9 rounded-lg border border-[var(--border-1)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-2)] transition hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 dark:border-white/15 dark:text-white/80 dark:hover:bg-white/10"
             >
               View record
             </Link>
@@ -200,7 +200,7 @@ function InsightCard({
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="min-h-9 min-w-9 rounded-lg border border-[#d9dfd5] p-1.5 text-[#53604f] transition hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 dark:border-white/15 dark:text-white/60 dark:hover:bg-white/10"
+            className="min-h-9 min-w-9 rounded-lg border border-[var(--border-1)] p-1.5 text-[var(--text-2)] transition hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 dark:border-white/15 dark:text-white/60 dark:hover:bg-white/10"
             aria-label={expanded ? 'Collapse details' : 'Expand details'}
           >
             {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
@@ -209,9 +209,9 @@ function InsightCard({
       </div>
 
       {expanded && (
-        <div className="mt-4 space-y-3 border-t border-[#e8ece6] pt-4 dark:border-white/10">
+        <div className="mt-4 space-y-3 border-t border-[var(--border-1)] pt-4 dark:border-white/10">
           {insight.detail && (
-            <p className="text-xs leading-relaxed text-[#606b5f] dark:text-white/60">{insight.detail}</p>
+            <p className="text-xs leading-relaxed text-[var(--text-3)] dark:text-white/60">{insight.detail}</p>
           )}
           {evidenceEntries.length > 0 && (
             <div>
@@ -221,8 +221,8 @@ function InsightCard({
               <dl className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
                 {evidenceEntries.slice(0, 12).map(([key, value]) => (
                   <div key={key} className="flex items-baseline justify-between gap-3 text-xs">
-                    <dt className="text-[#687064] dark:text-white/55">{key.replace(/([A-Z])/g, ' $1')}</dt>
-                    <dd className="min-w-0 break-words text-right font-medium text-[#303a30] dark:text-white/85">
+                    <dt className="text-[var(--text-3)] dark:text-white/55">{key.replace(/([A-Z])/g, ' $1')}</dt>
+                    <dd className="min-w-0 break-words text-right font-medium text-[var(--text-1)] dark:text-white/85">
                       {typeof value === 'object' ? JSON.stringify(value) : String(value)}
                     </dd>
                   </div>
@@ -235,10 +235,10 @@ function InsightCard({
               <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
                 Recommended action
               </p>
-              <p className="mt-0.5 text-sm text-[#465342] dark:text-white/80">{insight.recommendation}</p>
+              <p className="mt-0.5 text-sm text-[var(--text-2)] dark:text-white/80">{insight.recommendation}</p>
             </div>
           )}
-          <p className="break-words text-[11px] text-[#687064] dark:text-white/45">
+          <p className="break-words text-[11px] text-[var(--text-3)] dark:text-white/45">
             Detected {formatBusinessDateTime(insight.detectedAt)} · Last seen{' '}
             {formatBusinessDateTime(insight.lastSeenAt)}
             {insight.periodEnd ? ` · Period ends ${formatBusinessDateTime(insight.periodEnd)}` : ''}
@@ -247,12 +247,12 @@ function InsightCard({
       )}
 
       {canManage && insight.status === 'ACTIVE' && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#e8ece6] pt-3 dark:border-white/10">
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--border-1)] pt-3 dark:border-white/10">
           <button
             type="button"
             disabled={busy !== null}
             onClick={() => act('acknowledge')}
-            className="min-h-9 rounded-lg bg-[#eef2ec] px-3 py-1.5 text-xs font-semibold text-[#465342] transition hover:bg-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-50 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
+            className="min-h-9 rounded-lg bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--text-2)] transition hover:bg-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-50 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
           >
             {busy === 'acknowledge' ? <Loader2 size={13} className="animate-spin" /> : 'Acknowledge'}
           </button>
@@ -268,7 +268,7 @@ function InsightCard({
             type="button"
             disabled={busy !== null}
             onClick={() => act('dismiss')}
-            className="ml-auto min-h-9 rounded-lg px-3 py-1.5 text-xs font-semibold text-[#687064] transition hover:bg-[#f1f3ef] focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-50 dark:text-white/55 dark:hover:bg-white/10"
+            className="ml-auto min-h-9 rounded-lg px-3 py-1.5 text-xs font-semibold text-[var(--text-3)] transition hover:bg-[var(--surface-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-50 dark:text-white/55 dark:hover:bg-white/10"
           >
             {busy === 'dismiss' ? <Loader2 size={13} className="animate-spin" /> : 'Dismiss'}
           </button>
@@ -304,8 +304,8 @@ function ReorderTable({
     );
   return (
     <div className={`${surface} overflow-hidden`}>
-      <div className="flex flex-col items-start justify-between gap-3 border-b border-[#e8ece6] px-4 py-3 sm:flex-row sm:items-center dark:border-white/10">
-        <p className="text-sm text-[#606b5f] dark:text-white/60">
+      <div className="flex flex-col items-start justify-between gap-3 border-b border-[var(--border-1)] px-4 py-3 sm:flex-row sm:items-center dark:border-white/10">
+        <p className="text-sm text-[var(--text-3)] dark:text-white/60">
           {rows.length} product{rows.length === 1 ? '' : 's'} may need replenishment. Quantities are suggestions — review before ordering.
         </p>
         <button
@@ -320,7 +320,7 @@ function ReorderTable({
       </div>
       <div className="overflow-x-auto overscroll-x-contain">
         <table className="w-full min-w-[860px] text-left text-sm">
-          <thead className="bg-[#f5f7f3] text-[11px] uppercase tracking-wide text-[#687064] dark:bg-white/[0.04] dark:text-white/50">
+          <thead className="bg-[var(--surface-2)] text-[11px] uppercase tracking-wide text-[var(--text-3)] dark:bg-white/[0.04] dark:text-white/50">
             <tr>
               <th className="px-4 py-3">Product</th>
               <th className="px-4 py-3">Location</th>
@@ -334,7 +334,7 @@ function ReorderTable({
               <th className="px-4 py-3">Why</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#e8ece6] dark:divide-white/10">
+          <tbody className="divide-y divide-[var(--border-1)] dark:divide-white/10">
             {rows.map((row) => {
               const key = `${row.productId}:${row.locationId}`;
               const isSelected = selected.has(key);
@@ -349,15 +349,15 @@ function ReorderTable({
                         className="h-4 w-4 rounded border-emerald-300 accent-emerald-800"
                       />
                       <div>
-                        <p className="font-medium text-[#20231f] dark:text-white">{row.productName}</p>
-                        <p className="text-xs text-[#687064] dark:text-white/45">{row.sku}</p>
+                        <p className="font-medium text-[var(--text-1)] dark:text-white">{row.productName}</p>
+                        <p className="text-xs text-[var(--text-3)] dark:text-white/45">{row.sku}</p>
                       </div>
                     </label>
                   </td>
-                  <td className="px-4 py-3 text-[#465342] dark:text-white/75">{row.locationName}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-[#465342] dark:text-white/75">{row.available}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-[#465342] dark:text-white/75">{row.incoming}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-[#465342] dark:text-white/75">{row.dailyVelocity}</td>
+                  <td className="px-4 py-3 text-[var(--text-2)] dark:text-white/75">{row.locationName}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-[var(--text-2)] dark:text-white/75">{row.available}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-[var(--text-2)] dark:text-white/75">{row.incoming}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-[var(--text-2)] dark:text-white/75">{row.dailyVelocity}</td>
                   <td className="px-4 py-3 text-right">
                     <span
                       className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold text-white ${
@@ -373,7 +373,7 @@ function ReorderTable({
                       {row.daysOfStock === null ? '—' : `${row.daysOfStock}d`}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-right font-semibold tabular-nums text-[#20231f] dark:text-white">
+                  <td className="px-4 py-3 text-right font-semibold tabular-nums text-[var(--text-1)] dark:text-white">
                     {isSelected ? (
                       <input
                         type="number"
@@ -381,24 +381,24 @@ function ReorderTable({
                         step={0.0001}
                         value={quantities[key] ?? row.suggestedQuantity}
                         onChange={(e) => onQuantity(key, Number(e.target.value))}
-                        className="w-24 rounded-lg border border-[#d9dfd5] bg-white px-2 py-1 text-right text-sm font-semibold tabular-nums text-[#20231f] focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 dark:border-white/15 dark:bg-white/[0.06] dark:text-white dark:focus:border-emerald-400"
+                        className="w-24 rounded-lg border border-[var(--border-1)] bg-white px-2 py-1 text-right text-sm font-semibold tabular-nums text-[var(--text-1)] focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 dark:border-white/15 dark:bg-white/[0.06] dark:text-white dark:focus:border-emerald-400"
                       />
                     ) : (
                       row.suggestedQuantity
                     )}
                   </td>
-                  <td className="px-4 py-3 text-[#465342] dark:text-white/75">
-                    {row.supplierName || <span className="text-[#687064] dark:text-white/45">No supplier</span>}
+                  <td className="px-4 py-3 text-[var(--text-2)] dark:text-white/75">
+                    {row.supplierName || <span className="text-[var(--text-3)] dark:text-white/45">No supplier</span>}
                     {row.leadTimeDays !== 7 && (
-                      <span className="ml-1 text-[11px] text-[#687064] dark:text-white/45">({row.leadTimeDays}d lead)</span>
+                      <span className="ml-1 text-[11px] text-[var(--text-3)] dark:text-white/45">({row.leadTimeDays}d lead)</span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums text-[#465342] dark:text-white/75">
+                  <td className="px-4 py-3 text-right tabular-nums text-[var(--text-2)] dark:text-white/75">
                     {row.estimatedOrderCost !== null ? money(row.estimatedOrderCost) : '—'}
                   </td>
-                  <td className="max-w-[220px] px-4 py-3 text-xs leading-relaxed text-[#687064] dark:text-white/55">
+                  <td className="max-w-[220px] px-4 py-3 text-xs leading-relaxed text-[var(--text-3)] dark:text-white/55">
                     {row.reason}
-                    <span className="mt-0.5 block text-[10px] uppercase tracking-wide text-[#687064] dark:text-white/45">
+                    <span className="mt-0.5 block text-[10px] uppercase tracking-wide text-[var(--text-3)] dark:text-white/45">
                       Confidence: {row.confidence}
                     </span>
                   </td>
@@ -608,8 +608,8 @@ export default function IntelligencePage() {
             </div>
             <div className="min-w-0">
               <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-emerald-800 dark:text-emerald-300">Business insights</p>
-              <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#20231f] dark:text-white sm:text-3xl">Intelligence</h1>
-              <p className="mt-1 max-w-3xl text-sm text-[#606b5f] dark:text-white/65">
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-[var(--text-1)] dark:text-white sm:text-3xl">Intelligence</h1>
+              <p className="mt-1 max-w-3xl text-sm text-[var(--text-3)] dark:text-white/65">
                 What is happening in your business and what needs attention today.
               </p>
             </div>
@@ -639,12 +639,12 @@ export default function IntelligencePage() {
               aria-label={`${SEVERITY_META[sev].label}: ${count} insights`}
               onClick={() => setFilters((f) => ({ ...f, severity: f.severity === sev ? '' : sev, page: 1 }))}
               className={`flex min-h-[76px] min-w-0 items-center justify-between gap-2 rounded-xl border p-2.5 text-left transition hover:shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 sm:min-h-[112px] sm:p-3 ${SEVERITY_META[sev].soft} ${
-                filters.severity === sev ? 'ring-2 ring-offset-1 ' + SEVERITY_META[sev].ring + ' dark:ring-offset-[#191c19]' : 'hover:brightness-[0.98] dark:hover:brightness-110'
+                filters.severity === sev ? 'ring-2 ring-offset-1 ' + SEVERITY_META[sev].ring + ' dark:ring-offset-[var(--surface-1)]' : 'hover:brightness-[0.98] dark:hover:brightness-110'
               }`}
             >
               <span className="flex min-w-0 items-center gap-1.5 sm:gap-2">
                 <span className={`h-2 w-2 shrink-0 rounded-full ${SEVERITY_META[sev].dot}`} />
-                <span className="truncate text-[10px] font-semibold uppercase tracking-wide text-[#687064] dark:text-white/55 sm:text-xs">
+                <span className="truncate text-[10px] font-semibold uppercase tracking-wide text-[var(--text-3)] dark:text-white/55 sm:text-xs">
                   {SEVERITY_META[sev].label}
                 </span>
               </span>
@@ -660,7 +660,7 @@ export default function IntelligencePage() {
       </section>
 
       {/* Tabs */}
-      <nav className="flex min-w-0 gap-1 rounded-2xl border border-[#e1e6dd] bg-white p-1.5 shadow-sm dark:border-white/10 dark:bg-[#191c19]" role="tablist" aria-label="Intelligence sections">
+      <nav className="flex min-w-0 gap-1 rounded-2xl border border-[var(--border-1)] bg-white p-1.5 shadow-sm dark:border-white/10 dark:bg-[var(--surface-1)]" role="tablist" aria-label="Intelligence sections">
         {(
           [
             ['insights', `Insights${activeTotal ? ` (${activeTotal})` : ''}`, AlertTriangle],
@@ -677,7 +677,7 @@ export default function IntelligencePage() {
             className={`flex min-h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-2 py-2 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 sm:px-4 sm:text-sm ${
               tab === key
                 ? 'bg-emerald-800 text-white shadow-sm dark:bg-emerald-700'
-                : 'text-[#53604f] hover:bg-emerald-50 dark:text-white/65 dark:hover:bg-white/[0.06]'
+                : 'text-[var(--text-2)] hover:bg-emerald-50 dark:text-white/65 dark:hover:bg-white/[0.06]'
             }`}
           >
             <Icon size={15} />
@@ -691,24 +691,24 @@ export default function IntelligencePage() {
           <section className={`${surface} ui-filter-surface p-4 sm:p-5`} aria-label="Insight filters">
             <div className="mb-3 flex items-center gap-2">
               <Search size={16} className="text-emerald-700 dark:text-emerald-300" />
-              <h2 className="text-sm font-bold text-[#303a30] dark:text-white">Find an insight</h2>
+              <h2 className="text-sm font-bold text-[var(--text-1)] dark:text-white">Find an insight</h2>
             </div>
             <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(240px,1fr)_minmax(160px,auto)_minmax(160px,auto)]">
               <div className="relative min-w-0 sm:col-span-2 lg:col-span-1">
-                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#748071]" />
+                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-3)]" />
                 <input
                   value={filters.q}
                   onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value, page: 1 }))}
                   placeholder="Search insights…"
                   aria-label="Search insights"
-                  className="min-h-10 w-full rounded-xl border border-[#d9dfd5] bg-white py-2 pl-9 pr-3 text-sm text-[#252a24] shadow-sm outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/20 dark:border-white/10 dark:bg-[#111310] dark:text-white dark:focus:border-emerald-400"
+                  className="min-h-10 w-full rounded-xl border border-[var(--border-1)] bg-white py-2 pl-9 pr-3 text-sm text-[var(--text-1)] shadow-sm outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/20 dark:border-white/10 dark:bg-[var(--surface-0)] dark:text-white dark:focus:border-emerald-400"
                 />
               </div>
               <select
                 value={filters.category}
                 onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value, page: 1 }))}
                 aria-label="Filter by category"
-                className="min-h-10 w-full min-w-0 rounded-xl border border-[#d9dfd5] bg-white px-3 py-2 text-sm text-[#303a30] shadow-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/20 dark:border-white/10 dark:bg-[#111310] dark:text-white/85 dark:focus:border-emerald-400"
+                className="min-h-10 w-full min-w-0 rounded-xl border border-[var(--border-1)] bg-white px-3 py-2 text-sm text-[var(--text-1)] shadow-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/20 dark:border-white/10 dark:bg-[var(--surface-0)] dark:text-white/85 dark:focus:border-emerald-400"
               >
                 <option value="">All categories</option>
                 {Object.entries(CATEGORY_META).map(([key, meta]) => (
@@ -719,7 +719,7 @@ export default function IntelligencePage() {
                 value={filters.status}
                 onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value, page: 1 }))}
                 aria-label="Filter by status"
-                className="min-h-10 w-full min-w-0 rounded-xl border border-[#d9dfd5] bg-white px-3 py-2 text-sm text-[#303a30] shadow-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/20 dark:border-white/10 dark:bg-[#111310] dark:text-white/85 dark:focus:border-emerald-400"
+                className="min-h-10 w-full min-w-0 rounded-xl border border-[var(--border-1)] bg-white px-3 py-2 text-sm text-[var(--text-1)] shadow-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/20 dark:border-white/10 dark:bg-[var(--surface-0)] dark:text-white/85 dark:focus:border-emerald-400"
               >
                 <option value="">All statuses</option>
                 {Object.entries(STATUS_LABEL).map(([key, label]) => (
@@ -740,7 +740,7 @@ export default function IntelligencePage() {
 
           {/* List */}
           {loading ? (
-            <div className="flex items-center justify-center gap-2 py-16 text-[#687064] dark:text-white/55">
+            <div className="flex items-center justify-center gap-2 py-16 text-[var(--text-3)] dark:text-white/55">
               <Loader2 size={18} className="animate-spin" />
               <span className="text-sm">Analyzing your business…</span>
             </div>
@@ -765,18 +765,18 @@ export default function IntelligencePage() {
                 type="button"
                 disabled={filters.page <= 1}
                 onClick={() => setFilters((f) => ({ ...f, page: f.page - 1 }))}
-                className="min-h-10 rounded-xl border border-[#d9dfd5] px-3 py-1.5 text-sm font-semibold text-[#465342] transition hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-40 dark:border-white/15 dark:text-white/80 dark:hover:bg-white/10"
+                className="min-h-10 rounded-xl border border-[var(--border-1)] px-3 py-1.5 text-sm font-semibold text-[var(--text-2)] transition hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-40 dark:border-white/15 dark:text-white/80 dark:hover:bg-white/10"
               >
                 Previous
               </button>
-              <span className="text-center text-sm text-[#687064] dark:text-white/55">
+              <span className="text-center text-sm text-[var(--text-3)] dark:text-white/55">
                 Page {filters.page} · {total} insights
               </span>
               <button
                 type="button"
                 disabled={filters.page * 25 >= total}
                 onClick={() => setFilters((f) => ({ ...f, page: f.page + 1 }))}
-                className="min-h-10 rounded-xl border border-[#d9dfd5] px-3 py-1.5 text-sm font-semibold text-[#465342] transition hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-40 dark:border-white/15 dark:text-white/80 dark:hover:bg-white/10"
+                className="min-h-10 rounded-xl border border-[var(--border-1)] px-3 py-1.5 text-sm font-semibold text-[var(--text-2)] transition hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-40 dark:border-white/15 dark:text-white/80 dark:hover:bg-white/10"
               >
                 Next
               </button>
@@ -790,24 +790,24 @@ export default function IntelligencePage() {
           <section className={`${surface} ui-filter-surface p-4 sm:p-5`} aria-label="Reorder filters">
             <div className="mb-3 flex items-center gap-2">
               <PackagePlus size={16} className="text-emerald-700 dark:text-emerald-300" />
-              <h2 className="text-sm font-bold text-[#303a30] dark:text-white">Refine suggestions</h2>
+              <h2 className="text-sm font-bold text-[var(--text-1)] dark:text-white">Refine suggestions</h2>
             </div>
             <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <div className="relative min-w-0">
-                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#748071]" />
+                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-3)]" />
                 <input
                   value={reorderFilters.q}
                   onChange={(e) => setReorderFilters((f) => ({ ...f, q: e.target.value }))}
                   placeholder="Search product, SKU, location…"
                   aria-label="Search products, SKUs, locations, and suppliers"
-                  className="min-h-10 w-full rounded-xl border border-[#d9dfd5] bg-white py-2 pl-9 pr-3 text-sm shadow-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/20 dark:border-white/10 dark:bg-[#111310] dark:text-white dark:focus:border-emerald-400"
+                  className="min-h-10 w-full rounded-xl border border-[var(--border-1)] bg-white py-2 pl-9 pr-3 text-sm shadow-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/20 dark:border-white/10 dark:bg-[var(--surface-0)] dark:text-white dark:focus:border-emerald-400"
                 />
               </div>
               <select
                 value={reorderFilters.urgency}
                 onChange={(e) => setReorderFilters((f) => ({ ...f, urgency: e.target.value }))}
                 aria-label="Filter by stock urgency"
-                className="min-h-10 w-full min-w-0 rounded-xl border border-[#d9dfd5] bg-white px-3 py-2 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/20 dark:border-white/10 dark:bg-[#111310] dark:text-white/85 dark:focus:border-emerald-400"
+                className="min-h-10 w-full min-w-0 rounded-xl border border-[var(--border-1)] bg-white px-3 py-2 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/20 dark:border-white/10 dark:bg-[var(--surface-0)] dark:text-white/85 dark:focus:border-emerald-400"
               >
                 <option value="">All urgency</option>
                 <option value="CRITICAL">Critical (≤3 days)</option>
@@ -818,7 +818,7 @@ export default function IntelligencePage() {
                 value={reorderFilters.confidence}
                 onChange={(e) => setReorderFilters((f) => ({ ...f, confidence: e.target.value }))}
                 aria-label="Filter by suggestion confidence"
-                className="min-h-10 w-full min-w-0 rounded-xl border border-[#d9dfd5] bg-white px-3 py-2 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/20 dark:border-white/10 dark:bg-[#111310] dark:text-white/85 dark:focus:border-emerald-400"
+                className="min-h-10 w-full min-w-0 rounded-xl border border-[var(--border-1)] bg-white px-3 py-2 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/20 dark:border-white/10 dark:bg-[var(--surface-0)] dark:text-white/85 dark:focus:border-emerald-400"
               >
                 <option value="">All confidence</option>
                 <option value="HIGH">High confidence</option>
@@ -829,7 +829,7 @@ export default function IntelligencePage() {
                 value={reorderFilters.supplier}
                 onChange={(e) => setReorderFilters((f) => ({ ...f, supplier: e.target.value }))}
                 aria-label="Filter by supplier"
-                className="min-h-10 w-full min-w-0 rounded-xl border border-[#d9dfd5] bg-white px-3 py-2 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/20 dark:border-white/10 dark:bg-[#111310] dark:text-white/85 dark:focus:border-emerald-400"
+                className="min-h-10 w-full min-w-0 rounded-xl border border-[var(--border-1)] bg-white px-3 py-2 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/20 dark:border-white/10 dark:bg-[var(--surface-0)] dark:text-white/85 dark:focus:border-emerald-400"
               >
                 <option value="">All suppliers</option>
                 {supplierOptions.map((s) => (
@@ -840,7 +840,7 @@ export default function IntelligencePage() {
             </div>
           </section>
           <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-            <p className="flex min-w-0 items-start gap-1.5 break-words text-xs text-[#687064] dark:text-white/55">
+            <p className="flex min-w-0 items-start gap-1.5 break-words text-xs text-[var(--text-3)] dark:text-white/55">
               <Clock size={13} />
               {reorderGeneratedAt
                 ? `Generated ${formatBusinessDateTime(reorderGeneratedAt)} from the last 30 days of sales`
@@ -850,14 +850,14 @@ export default function IntelligencePage() {
               type="button"
               onClick={loadReorder}
               disabled={reorderLoading}
-              className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[#d9dfd5] px-3 py-1.5 text-xs font-semibold text-[#465342] transition hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-50 sm:w-auto dark:border-white/15 dark:text-white/75 dark:hover:bg-white/10"
+              className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-1)] px-3 py-1.5 text-xs font-semibold text-[var(--text-2)] transition hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-50 sm:w-auto dark:border-white/15 dark:text-white/75 dark:hover:bg-white/10"
             >
               {reorderLoading ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
               Refresh
             </button>
           </div>
           {reorderLoading ? (
-            <div className="flex items-center justify-center gap-2 py-16 text-[#687064] dark:text-white/55">
+            <div className="flex items-center justify-center gap-2 py-16 text-[var(--text-3)] dark:text-white/55">
               <Loader2 size={18} className="animate-spin" />
               <span className="text-sm">Calculating reorder suggestions…</span>
             </div>
@@ -878,8 +878,8 @@ export default function IntelligencePage() {
         <>
           <section className={`${surface} ui-filter-surface flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5`}>
             <div>
-              <h2 className="text-sm font-bold text-[#303a30] dark:text-white">Demand &amp; cash forecasts</h2>
-              <p className="mt-0.5 text-xs text-[#687064] dark:text-white/55">Predictions from your own sales, stock and payment history. Estimates, not guarantees.</p>
+              <h2 className="text-sm font-bold text-[var(--text-1)] dark:text-white">Demand &amp; cash forecasts</h2>
+              <p className="mt-0.5 text-xs text-[var(--text-3)] dark:text-white/55">Predictions from your own sales, stock and payment history. Estimates, not guarantees.</p>
             </div>
             <div className="flex items-center gap-2">
               {[7, 14, 30].map((d) => (
@@ -895,24 +895,24 @@ export default function IntelligencePage() {
           </section>
 
           {forecastLoading || !forecastData ? (
-            <div className="flex items-center justify-center gap-2 py-16 text-[#687064] dark:text-white/55">
+            <div className="flex items-center justify-center gap-2 py-16 text-[var(--text-3)] dark:text-white/55">
               <Loader2 size={18} className="animate-spin" /><span className="text-sm">Computing forecasts…</span>
             </div>
           ) : (
             <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
               <section className={`${surface} min-w-0 overflow-hidden`}>
-                <header className="border-b border-[#e6e9e2] px-4 py-3 dark:border-white/10">
-                  <h3 className="flex items-center gap-2 text-sm font-bold text-[#303a30] dark:text-white"><AlertTriangle size={15} className="text-amber-600" /> Predicted stockouts</h3>
+                <header className="border-b border-[var(--border-1)] px-4 py-3 dark:border-white/10">
+                  <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--text-1)] dark:text-white"><AlertTriangle size={15} className="text-amber-600" /> Predicted stockouts</h3>
                 </header>
-                {forecastData.stockout.length === 0 ? <p className="px-4 py-6 text-sm text-[#687064]">No stockout risk detected.</p> : (
+                {forecastData.stockout.length === 0 ? <p className="px-4 py-6 text-sm text-[var(--text-3)]">No stockout risk detected.</p> : (
                   <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
-                    <thead><tr className="text-left text-[11px] uppercase tracking-wide text-[#748071]">
+                    <thead><tr className="text-left text-[11px] uppercase tracking-wide text-[var(--text-3)]">
                       <th className="px-4 py-2">Product</th><th className="px-2 py-2">Location</th><th className="px-2 py-2">Avail</th><th className="px-2 py-2">Incoming</th><th className="px-2 py-2">Days left</th><th className="px-4 py-2">Risk</th>
                     </tr></thead>
                     <tbody>{forecastData.stockout.slice(0, 12).map((r) => (
-                      <tr key={`${r.productId}:${r.locationId}`} className="border-t border-[#eef1ec] dark:border-white/5">
-                        <td className="px-4 py-2.5"><div className="font-medium text-[#303a30] dark:text-white">{r.productName}</div><div className="text-[11px] text-[#748071]">{r.sku}</div></td>
-                        <td className="px-2 py-2.5 text-[#53604f] dark:text-white/70">{r.locationName}</td>
+                      <tr key={`${r.productId}:${r.locationId}`} className="border-t border-[var(--border-1)] dark:border-white/5">
+                        <td className="px-4 py-2.5"><div className="font-medium text-[var(--text-1)] dark:text-white">{r.productName}</div><div className="text-[11px] text-[var(--text-3)]">{r.sku}</div></td>
+                        <td className="px-2 py-2.5 text-[var(--text-2)] dark:text-white/70">{r.locationName}</td>
                         <td className="px-2 py-2.5 tabular-nums">{r.available}</td>
                         <td className="px-2 py-2.5 tabular-nums">{r.incoming}</td>
                         <td className="px-2 py-2.5 tabular-nums">{r.daysRemaining ?? '—'}</td>
@@ -924,18 +924,18 @@ export default function IntelligencePage() {
               </section>
 
               <section className={`${surface} min-w-0 overflow-hidden`}>
-                <header className="border-b border-[#e6e9e2] px-4 py-3 dark:border-white/10">
-                  <h3 className="flex items-center gap-2 text-sm font-bold text-[#303a30] dark:text-white"><Warehouse size={15} className="text-sky-600" /> Overstock risk</h3>
+                <header className="border-b border-[var(--border-1)] px-4 py-3 dark:border-white/10">
+                  <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--text-1)] dark:text-white"><Warehouse size={15} className="text-sky-600" /> Overstock risk</h3>
                 </header>
-                {forecastData.overstock.length === 0 ? <p className="px-4 py-6 text-sm text-[#687064]">No overstock detected.</p> : (
+                {forecastData.overstock.length === 0 ? <p className="px-4 py-6 text-sm text-[var(--text-3)]">No overstock detected.</p> : (
                   <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-sm">
-                    <thead><tr className="text-left text-[11px] uppercase tracking-wide text-[#748071]">
+                    <thead><tr className="text-left text-[11px] uppercase tracking-wide text-[var(--text-3)]">
                       <th className="px-4 py-2">Product</th><th className="px-2 py-2">Location</th><th className="px-2 py-2">Excess units</th><th className="px-2 py-2">Est. value</th><th className="px-4 py-2">Risk</th>
                     </tr></thead>
                     <tbody>{forecastData.overstock.slice(0, 12).map((r) => (
-                      <tr key={`${r.productId}:${r.locationId}`} className="border-t border-[#eef1ec] dark:border-white/5">
-                        <td className="px-4 py-2.5"><div className="font-medium text-[#303a30] dark:text-white">{r.productName}</div><div className="text-[11px] text-[#748071]">{r.sku}</div></td>
-                        <td className="px-2 py-2.5 text-[#53604f] dark:text-white/70">{r.locationName}</td>
+                      <tr key={`${r.productId}:${r.locationId}`} className="border-t border-[var(--border-1)] dark:border-white/5">
+                        <td className="px-4 py-2.5"><div className="font-medium text-[var(--text-1)] dark:text-white">{r.productName}</div><div className="text-[11px] text-[var(--text-3)]">{r.sku}</div></td>
+                        <td className="px-2 py-2.5 text-[var(--text-2)] dark:text-white/70">{r.locationName}</td>
                         <td className="px-2 py-2.5 tabular-nums">{r.excessUnits}</td>
                         <td className="px-2 py-2.5 tabular-nums">{r.excessValue !== null ? money(r.excessValue) : '—'}</td>
                         <td className="px-4 py-2.5"><RiskBadge risk={r.risk} /></td>
@@ -946,17 +946,17 @@ export default function IntelligencePage() {
               </section>
 
               <section className={`${surface} min-w-0 overflow-hidden`}>
-                <header className="border-b border-[#e6e9e2] px-4 py-3 dark:border-white/10">
-                  <h3 className="flex items-center gap-2 text-sm font-bold text-[#303a30] dark:text-white"><Users size={15} className="text-rose-600" /> Churn risk</h3>
+                <header className="border-b border-[var(--border-1)] px-4 py-3 dark:border-white/10">
+                  <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--text-1)] dark:text-white"><Users size={15} className="text-rose-600" /> Churn risk</h3>
                 </header>
-                {forecastData.churn.length === 0 ? <p className="px-4 py-6 text-sm text-[#687064]">No at-risk customers.</p> : (
+                {forecastData.churn.length === 0 ? <p className="px-4 py-6 text-sm text-[var(--text-3)]">No at-risk customers.</p> : (
                   <div className="overflow-x-auto"><table className="w-full min-w-[480px] text-sm">
-                    <thead><tr className="text-left text-[11px] uppercase tracking-wide text-[#748071]">
+                    <thead><tr className="text-left text-[11px] uppercase tracking-wide text-[var(--text-3)]">
                       <th className="px-4 py-2">Customer</th><th className="px-2 py-2">Invoices</th><th className="px-2 py-2">Days since</th><th className="px-4 py-2">Risk</th>
                     </tr></thead>
                     <tbody>{forecastData.churn.slice(0, 12).map((r) => (
-                      <tr key={r.customerId} className="border-t border-[#eef1ec] dark:border-white/5">
-                        <td className="px-4 py-2.5"><div className="font-medium text-[#303a30] dark:text-white">{r.name}</div><div className="text-[11px] text-[#748071]">{r.customerCode} · {r.factors[0]}</div></td>
+                      <tr key={r.customerId} className="border-t border-[var(--border-1)] dark:border-white/5">
+                        <td className="px-4 py-2.5"><div className="font-medium text-[var(--text-1)] dark:text-white">{r.name}</div><div className="text-[11px] text-[var(--text-3)]">{r.customerCode} · {r.factors[0]}</div></td>
                         <td className="px-2 py-2.5 tabular-nums">{r.invoiceCount}</td>
                         <td className="px-2 py-2.5 tabular-nums">{r.daysSinceLastPurchase ?? '—'}</td>
                         <td className="px-4 py-2.5"><RiskBadge risk={r.risk} /></td>
@@ -967,7 +967,7 @@ export default function IntelligencePage() {
               </section>
 
               <section className={`${surface} min-w-0 p-4 sm:p-5`}>
-                <h3 className="flex items-center gap-2 text-sm font-bold text-[#303a30] dark:text-white"><CircleDollarSign size={15} className="text-emerald-600" /> Cash flow — next {forecastDays} days</h3>
+                <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--text-1)] dark:text-white"><CircleDollarSign size={15} className="text-emerald-600" /> Cash flow — next {forecastDays} days</h3>
                 {forecastData.cashflow && (
                   <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
                     <div className="rounded-xl bg-emerald-50 p-3 dark:bg-emerald-950/30"><div className="text-[11px] font-semibold uppercase text-emerald-700 dark:text-emerald-300">Actual net (30d)</div><div className="mt-1 text-lg font-bold tabular-nums text-emerald-800 dark:text-emerald-200">{money(forecastData.cashflow.actuals.netLast30Days)}</div></div>
@@ -975,7 +975,7 @@ export default function IntelligencePage() {
                     <div className="rounded-xl bg-sky-50 p-3 dark:bg-sky-950/30"><div className="text-[11px] font-semibold uppercase text-sky-700 dark:text-sky-300">Due within {forecastDays}d</div><div className="mt-1 text-lg font-bold tabular-nums text-sky-800 dark:text-sky-200">{money(forecastData.cashflow.expected.dueWithinHorizon.amount)}</div><div className="text-[11px] text-sky-700/80 dark:text-sky-300/80">{forecastData.cashflow.expected.dueWithinHorizon.count} invoices expected</div></div>
                   </div>
                 )}
-                <ul className="mt-3 space-y-1 text-[11px] leading-relaxed text-[#687064] dark:text-white/55">
+                <ul className="mt-3 space-y-1 text-[11px] leading-relaxed text-[var(--text-3)] dark:text-white/55">
                   {(forecastData.cashflow?.assumptions ?? []).map((a, i) => <li key={i}>• {a}</li>)}
                 </ul>
               </section>

@@ -110,7 +110,7 @@ export default function LoginPage() {
           onChange={setPassword}
           disabled={isSubmitting}
           maxLength={128}
-          suffix={<button type="button" onClick={() => setShowPassword((shown) => !shown)} aria-label={showPassword ? 'Hide password' : 'Show password'} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#777b73] hover:text-[#20231f]">{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button>}
+          suffix={<button type="button" onClick={() => setShowPassword((shown) => !shown)} aria-label={showPassword ? 'Hide password' : 'Show password'} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-[var(--text-3)] hover:text-[var(--text-1)]">{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button>}
         />
         <div className="-mt-2 flex justify-end">
           <Link href="/forgot-password" className="text-sm font-semibold text-[#ffad66] hover:text-white">Forgot password?</Link>

@@ -42,6 +42,7 @@ export class SupplierResponseDto {
   creditUtilization: number; // percentage
   isActive: boolean;
   lastPurchaseDate?: Date;
+  photoId?: string;
   createdAt: Date;
   updatedAt: Date;
 }

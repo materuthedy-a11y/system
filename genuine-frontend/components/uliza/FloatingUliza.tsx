@@ -69,7 +69,7 @@ export function FloatingUliza() {
         {!open && (
           <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-60" />
-            <span className="relative inline-flex h-4 w-4 rounded-full border-2 border-white bg-amber-500 dark:border-[#191c19]" />
+            <span className="relative inline-flex h-4 w-4 rounded-full border-2 border-white bg-amber-500 dark:border-[var(--border-2)]" />
           </span>
         )}
       </button>
@@ -79,14 +79,14 @@ export function FloatingUliza() {
         <div
           role="dialog"
           aria-label="Ask assistant"
-          className="fixed bottom-20 right-4 z-50 flex h-[min(640px,75vh)] w-[min(400px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-[#e1e6dd] bg-white shadow-2xl dark:border-white/10 dark:bg-[#191c19] sm:bottom-20 sm:right-5"
+          className="fixed bottom-20 right-4 z-50 flex h-[min(640px,75vh)] w-[min(400px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-[#e1e6dd] bg-white shadow-2xl dark:border-white/10 dark:bg-[var(--surface-1)] sm:bottom-20 sm:right-5"
         >
-          <header className="flex items-center justify-between gap-2 border-b border-[#e6e9e2] px-4 py-3 dark:border-white/10">
+          <header className="flex items-center justify-between gap-2 border-b border-[var(--border-1)] px-4 py-3 dark:border-white/10">
             <div className="flex items-center gap-2.5">
               <AskAvatar logoUrl={brand?.logoUrl} name={brand?.name} size={18} logoFailed={logoFailed} onError={() => setLogoFailed(true)} />
               <div>
-                <p className="text-sm font-bold text-[#1d241d] dark:text-white">Ask</p>
-                <p className="text-[11px] text-[#687064] dark:text-white/55">
+                <p className="text-sm font-bold text-[var(--text-1)] dark:text-white">Ask</p>
+                <p className="text-[11px] text-[var(--text-3)] dark:text-white/55">
                   {provider === 'rules-engine' ? 'Offline mode' : 'AI mode'} · data-grounded
                 </p>
               </div>
@@ -95,7 +95,7 @@ export function FloatingUliza() {
               {messages.length > 0 && (
                 <button type="button" title="New chat" aria-label="Start a new chat"
                   onClick={() => { setMessages([]); setInput(''); setFiles([]); setConvId(undefined); }}
-                  className="rounded-lg px-2 py-1 text-[11px] font-semibold text-[#687064] hover:bg-[#f1f4ee] dark:text-white/55 dark:hover:bg-white/10">
+                  className="rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--text-3)] hover:bg-[var(--surface-2)] dark:text-white/55 dark:hover:bg-white/10">
                   New
                 </button>
               )}
@@ -110,8 +110,8 @@ export function FloatingUliza() {
             {messages.length === 0 && (
               <div className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center">
                 <AskAvatar logoUrl={brand?.logoUrl} name={brand?.name} size={40} />
-                <p className="text-sm font-semibold text-[#303a30] dark:text-white">Hello!</p>
-                <p className="text-xs text-[#687064] dark:text-white/55">Ask me anything about your sales, stock, expenses or customers.</p>
+                <p className="text-sm font-semibold text-[var(--text-1)] dark:text-white">Hello!</p>
+                <p className="text-xs text-[var(--text-3)] dark:text-white/55">Ask me anything about your sales, stock, expenses or customers.</p>
                 <div className="flex flex-wrap justify-center gap-1.5">
                   {suggestions.slice(0, 4).map((s) => (
                     <button key={s} type="button" onClick={() => void send(s)}
@@ -127,7 +127,7 @@ export function FloatingUliza() {
                 <div className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed sm:max-w-[85%] ${
                   m.role === 'user'
                     ? 'whitespace-pre-wrap bg-emerald-800 text-white dark:bg-emerald-700'
-                    : 'border border-[#e6e9e2] bg-[#f7f8f5] text-[#2b332b] dark:border-white/10 dark:bg-white/[0.05] dark:text-white/90'
+                    : 'border border-[var(--border-1)] bg-[var(--surface-2)] text-[var(--text-1)] dark:border-white/10 dark:bg-white/[0.05] dark:text-white/90'
                 }`}>
                   {m.role === 'assistant' ? (
                     <AssistantResponse
@@ -144,7 +144,7 @@ export function FloatingUliza() {
             ))}
             {loading && (
               <div className="flex justify-start">
-                <div className="flex items-center gap-2 rounded-2xl border border-[#e6e9e2] bg-[#f7f8f5] px-3.5 py-2 text-[13px] text-[#687064] dark:border-white/10 dark:bg-white/[0.05] dark:text-white/55">
+                <div className="flex items-center gap-2 rounded-2xl border border-[var(--border-1)] bg-[var(--surface-2)] px-3.5 py-2 text-[13px] text-[var(--text-3)] dark:border-white/10 dark:bg-white/[0.05] dark:text-white/55">
                   <Loader2 size={14} className="animate-spin" /> Looking up your data…
                 </div>
               </div>
@@ -152,7 +152,7 @@ export function FloatingUliza() {
             <div ref={bottomRef} />
           </div>
 
-          <form onSubmit={(e) => { e.preventDefault(); void send(); }} className="space-y-1.5 border-t border-[#e6e9e2] p-2.5 dark:border-white/10">
+          <form onSubmit={(e) => { e.preventDefault(); void send(); }} className="space-y-1.5 border-t border-[var(--border-1)] p-2.5 dark:border-white/10">
             <AskAttachmentPicker files={files} onChange={setFiles} disabled={loading} />
             <div className="flex items-center gap-2">
               <input

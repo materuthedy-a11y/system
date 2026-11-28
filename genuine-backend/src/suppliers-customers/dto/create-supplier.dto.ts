@@ -109,4 +109,8 @@ export class CreateSupplierDto {
 
   @IsBoolean()
   isActive: boolean;
+
+  @IsOptional()
+  @IsString()
+  photo?: string;
 }

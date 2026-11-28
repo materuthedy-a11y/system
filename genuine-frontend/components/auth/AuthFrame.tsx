@@ -22,7 +22,7 @@ export function AuthFrame({
   children: React.ReactNode;
 }) {
   return (
-    <main className="min-h-screen min-h-[100dvh] min-w-0 bg-[#f7f7f4] md:grid md:grid-cols-2">
+    <main className="min-h-screen min-h-[100dvh] min-w-0 bg-[var(--surface-0)] md:grid md:grid-cols-2">
       <AuthLeftPanel />
 
       <section className="auth-form-backdrop relative isolate flex min-h-screen min-h-[100dvh] min-w-0 flex-col overflow-hidden px-4 py-4 [padding-bottom:max(1rem,env(safe-area-inset-bottom))] [padding-top:max(1rem,env(safe-area-inset-top))] sm:px-8 sm:py-6 md:px-8 lg:px-20">

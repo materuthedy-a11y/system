@@ -10,7 +10,8 @@
     "start": "next start",
     "lint": "next lint --fix",
     "format": "prettier --write \"**/*.{js,jsx,ts,tsx,json,md}\"",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "theme-check": "node scripts/check-theme-colors.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.1",

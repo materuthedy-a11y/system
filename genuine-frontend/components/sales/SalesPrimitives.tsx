@@ -60,11 +60,11 @@ export function SalesHeading({ title, description, action }: {
   title: string; description: string; action?: { href: string; label: string };
 }) {
   return <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-    <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#c24e00]">Sales</p><h1 className="mt-1 text-2xl font-semibold text-[#292d27]">{title}</h1><p className="mt-1 text-sm text-[#747a68]">{description}</p></div>
+    <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--accent-strong)]">Sales</p><h1 className="mt-1 text-2xl font-semibold text-[var(--text-1)]">{title}</h1><p className="mt-1 text-sm text-[var(--text-3)]">{description}</p></div>
     {action ? <Link href={action.href} className="inline-flex min-h-10 items-center rounded-lg bg-[#ff7600] px-4 text-sm font-semibold text-white transition hover:bg-[#e96d00] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff7600]">{action.label}</Link> : null}
   </div>;
 }
 
 export function SalesNotice({ children, kind = 'error' }: { children: React.ReactNode; kind?: 'error' | 'info' }) {
-  return <div role={kind === 'error' ? 'alert' : 'status'} aria-live={kind === 'error' ? 'assertive' : 'polite'} className={`mb-4 rounded-lg border px-4 py-3 text-sm ${kind === 'error' ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-[#dce8a2] bg-[#f6f9e8] text-[#48580d]'}`}>{children}</div>;
+  return <div role={kind === 'error' ? 'alert' : 'status'} aria-live={kind === 'error' ? 'assertive' : 'polite'} className={`mb-4 rounded-lg border px-4 py-3 text-sm ${kind === 'error' ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-[var(--border-1)] bg-[var(--surface-2)] text-[#48580d]'}`}>{children}</div>;
 }

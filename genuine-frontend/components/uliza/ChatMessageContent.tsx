@@ -132,7 +132,7 @@ function inlineContent(text: string): ReactNode[] {
     const token = match[0];
     if (token.startsWith('**') || token.startsWith('__')) {
       nodes.push(
-        <strong key={key++} className="font-semibold text-[#20231f] dark:text-white">
+        <strong key={key++} className="font-semibold text-[var(--text-1)] dark:text-white">
           {token.slice(2, -2)}
         </strong>
       );
@@ -163,7 +163,7 @@ export function ChatMessageContent({ content }: { content: string }) {
           return (
             <h3
               key={index}
-              className="text-sm font-bold leading-snug text-[#20231f] dark:text-white"
+              className="text-sm font-bold leading-snug text-[var(--text-1)] dark:text-white"
             >
               {inlineContent(block.text)}
             </h3>
@@ -188,11 +188,11 @@ export function ChatMessageContent({ content }: { content: string }) {
           return (
             <div
               key={index}
-              className="overflow-hidden rounded-xl border border-[#e6e9e2] dark:border-white/10"
+              className="overflow-hidden rounded-xl border border-[var(--border-1)] dark:border-white/10"
             >
               <div className="hidden overflow-x-auto sm:block">
                 <table className="w-full min-w-[520px] text-left text-xs">
-                  <thead className="bg-[#f3f6f1] text-[10px] uppercase tracking-wide text-[#526052] dark:bg-white/[0.06] dark:text-white/65">
+                  <thead className="bg-[var(--surface-2)] text-[10px] uppercase tracking-wide text-[var(--text-2)] dark:bg-white/[0.06] dark:text-white/65">
                     <tr>
                       {block.headers.map((header, column) => (
                         <th key={column} scope="col" className="px-3 py-2.5 font-bold">
@@ -201,11 +201,11 @@ export function ChatMessageContent({ content }: { content: string }) {
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#e6e9e2] dark:divide-white/10">
+                  <tbody className="divide-y divide-[var(--border-1)] dark:divide-white/10">
                     {block.rows.map((row, rowIndex) => (
                       <tr
                         key={rowIndex}
-                        className="odd:bg-white even:bg-[#f8faf7] dark:odd:bg-transparent dark:even:bg-white/[0.03]"
+                        className="odd:bg-white even:bg-[var(--surface-2)] dark:odd:bg-transparent dark:even:bg-white/[0.03]"
                       >
                         {row.map((cell, column) => (
                           <td key={column} className="px-3 py-2.5 align-top">
@@ -217,12 +217,12 @@ export function ChatMessageContent({ content }: { content: string }) {
                   </tbody>
                 </table>
               </div>
-              <div className="divide-y divide-[#e6e9e2] sm:hidden dark:divide-white/10">
+              <div className="divide-y divide-[var(--border-1)] sm:hidden dark:divide-white/10">
                 {block.rows.map((row, rowIndex) => (
                   <dl key={rowIndex} className="grid gap-2 bg-white p-3 dark:bg-transparent">
                     {row.map((cell, column) => (
                       <div key={column} className="flex items-start justify-between gap-3">
-                        <dt className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-[#687064] dark:text-white/55">
+                        <dt className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-3)] dark:text-white/55">
                           {block.headers[column] || 'Details'}
                         </dt>
                         <dd className="min-w-0 text-right font-medium">{inlineContent(cell)}</dd>
@@ -238,7 +238,7 @@ export function ChatMessageContent({ content }: { content: string }) {
           return (
             <pre
               key={index}
-              className="overflow-x-auto rounded-lg bg-[#20231f] p-3 text-xs leading-relaxed text-white"
+              className="overflow-x-auto rounded-lg bg-[var(--brand-charcoal)] p-3 text-xs leading-relaxed text-white"
             >
               <code>{block.text}</code>
             </pre>
@@ -298,7 +298,7 @@ export function AssistantResponse({
               key={fact.label}
               className="min-w-0 rounded-xl border border-emerald-100 bg-white/80 px-3 py-2 dark:border-emerald-900/40 dark:bg-white/[0.04]"
             >
-              <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-[#687064] dark:text-white/55">
+              <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-[var(--text-3)] dark:text-white/55">
                 {fact.label}
               </p>
               <p className="mt-1 break-words text-base font-bold tabular-nums text-emerald-900 dark:text-emerald-200">
@@ -312,7 +312,7 @@ export function AssistantResponse({
       <ChatMessageContent content={answer} />
 
       {(sourceLabels.length > 0 || dataPeriod) && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-[#e6e9e2] pt-2 text-[10px] text-[#687064] dark:border-white/10 dark:text-white/55">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-[var(--border-1)] pt-2 text-[10px] text-[var(--text-3)] dark:border-white/10 dark:text-white/55">
           {sourceLabels.length > 0 && (
             <span className="inline-flex min-w-0 items-center gap-1">
               <Database size={12} className="shrink-0 text-emerald-700 dark:text-emerald-300" />
@@ -330,7 +330,7 @@ export function AssistantResponse({
 
       {followUps.length > 0 && (
         <div className="space-y-1.5">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#687064] dark:text-white/55">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-3)] dark:text-white/55">
             Continue with
           </p>
           <div className="flex flex-wrap gap-1.5">

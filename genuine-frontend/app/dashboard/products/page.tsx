@@ -248,8 +248,8 @@ export default function ProductsPage() {
         <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-[#fff0ed] text-[#a63832]">
           <AlertCircle />
         </span>
-        <h1 className="mt-4 text-xl font-bold text-[#292d27]">Products access required</h1>
-        <p className="mt-2 text-sm text-[#73766f]">
+        <h1 className="mt-4 text-xl font-bold text-[var(--text-1)]">Products access required</h1>
+        <p className="mt-2 text-sm text-[var(--text-3)]">
           Your account does not have the `products.view` permission. Ask a business administrator to
           grant access.
         </p>
@@ -261,10 +261,10 @@ export default function ProductsPage() {
       <header className="flex min-w-0 flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#c24e00]">Products</p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#20231f] sm:text-3xl">
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[var(--text-1)] sm:text-3xl">
             Product catalog
           </h1>
-          <p className="mt-1 text-sm text-[#73766f]">
+          <p className="mt-1 text-sm text-[var(--text-3)]">
             Manage items, pricing, units and reorder thresholds for this workspace.
           </p>
         </div>
@@ -272,7 +272,7 @@ export default function ProductsPage() {
           {canEdit ? (
             <Link
               href="/dashboard/products/catalogs"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#dfe5d3] bg-white px-3.5 text-sm font-semibold text-[#46523a] hover:bg-[#f4f8e7]"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-2)]] bg-white px-3.5 text-sm font-semibold text-[#46523a] hover:bg-[#f4f8e7]"
             >
               <Settings2 size={16} />
               Catalogs
@@ -282,7 +282,7 @@ export default function ProductsPage() {
             <button
               type="button"
               onClick={() => setImportOpen(true)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#dfe5d3] bg-white px-3.5 text-sm font-semibold text-[#46523a] hover:bg-[#f4f8e7]"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-2)]] bg-white px-3.5 text-sm font-semibold text-[#46523a] hover:bg-[#f4f8e7]"
             >
               <FileUp size={16} />
               Import CSV
@@ -301,49 +301,49 @@ export default function ProductsPage() {
       </header>
 
       <section className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-[#e6e9e1] bg-white p-4">
+        <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-[var(--border-1)]] bg-white p-4">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#fff0e3] text-[#c24e00]">
             <Package size={18} />
           </span>
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#858880]">
+            <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-3)]">
               Matching products
             </p>
-            <p className="mt-0.5 text-xl font-bold text-[#292d27]">{total.toLocaleString()}</p>
+            <p className="mt-0.5 text-xl font-bold text-[var(--text-1)]">{total.toLocaleString()}</p>
           </div>
         </div>
-        <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-[#e6e9e1] bg-white p-4">
+        <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-[var(--border-1)]] bg-white p-4">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eaf2ff] text-[#3468a8]">
             <Boxes size={18} />
           </span>
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#858880]">
+            <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-3)]">
               Current page
             </p>
-            <p className="mt-0.5 text-xl font-bold text-[#292d27]">
+            <p className="mt-0.5 text-xl font-bold text-[var(--text-1)]">
               {products.length}{' '}
-              <span className="text-sm font-medium text-[#73766f]">of {limit}</span>
+              <span className="text-sm font-medium text-[var(--text-3)]">of {limit}</span>
             </p>
           </div>
         </div>
       </section>
 
       <section
-        className="min-w-0 rounded-2xl border border-[#e6e9e1] bg-white p-3 shadow-sm sm:p-5"
+        className="min-w-0 rounded-2xl border border-[var(--border-1)]] bg-white p-3 shadow-sm sm:p-5"
         aria-label="Product filters"
       >
         <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
           <label className="relative block min-w-0">
             <span className="sr-only">Search products</span>
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#8c9185]"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-3)]]"
               size={17}
             />
             <Input
               value={searchDraft}
               onChange={(e) => setSearchDraft(e.target.value)}
               placeholder="Search name, SKU or barcode"
-              className="min-h-11 w-full min-w-0 rounded-xl border border-[#e0e5d8] bg-white pl-10 pr-3 text-sm outline-none focus:border-[#c24e00] focus:ring-4 focus:ring-[#ff7600]/20"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)]] bg-white pl-10 pr-3 text-sm outline-none focus:border-[var(--accent-strong)] focus:ring-4 focus:ring-[#ff7600]/20"
             />
           </label>
           <label className="min-w-0">
@@ -355,7 +355,7 @@ export default function ProductsPage() {
                 setBrandId(e.target.value);
                 setPage(1);
               }}
-              className="min-h-11 w-full min-w-0 rounded-xl border border-[#e0e5d8] bg-white px-3 text-sm text-[#454a41] outline-none focus:border-[#c24e00]"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)]] bg-white px-3 text-sm text-[var(--text-1)]] outline-none focus:border-[var(--accent-strong)]"
             >
               <option value="">All brands</option>
               {brands.map((brand) => (
@@ -374,7 +374,7 @@ export default function ProductsPage() {
                 setSupplierId(e.target.value);
                 setPage(1);
               }}
-              className="min-h-11 w-full min-w-0 rounded-xl border border-[#e0e5d8] bg-white px-3 text-sm text-[#454a41] outline-none focus:border-[#c24e00]"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)]] bg-white px-3 text-sm text-[var(--text-1)]] outline-none focus:border-[var(--accent-strong)]"
             >
               <option value="">All suppliers</option>
               {suppliers.map((supplier) => (
@@ -392,7 +392,7 @@ export default function ProductsPage() {
                 setCategoryId(e.target.value);
                 setPage(1);
               }}
-              className="min-h-11 w-full min-w-0 rounded-xl border border-[#e0e5d8] bg-white px-3 text-sm text-[#454a41] outline-none focus:border-[#c24e00]"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)]] bg-white px-3 text-sm text-[var(--text-1)]] outline-none focus:border-[var(--accent-strong)]"
             >
               <option value="">All categories</option>
               {categories.map((category) => (
@@ -418,7 +418,7 @@ export default function ProductsPage() {
                 setPage(1);
               }}
               placeholder="Min selling price"
-              className="min-h-11 w-full min-w-0 rounded-xl border border-[#e0e5d8] bg-white px-3 text-sm text-[#454a41] outline-none focus:border-[#c24e00]"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)]] bg-white px-3 text-sm text-[var(--text-1)]] outline-none focus:border-[var(--accent-strong)]"
             />
           </label>
           <label className="min-w-0">
@@ -437,7 +437,7 @@ export default function ProductsPage() {
                 setPage(1);
               }}
               placeholder="Max selling price"
-              className="min-h-11 w-full min-w-0 rounded-xl border border-[#e0e5d8] bg-white px-3 text-sm text-[#454a41] outline-none focus:border-[#c24e00]"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)]] bg-white px-3 text-sm text-[var(--text-1)]] outline-none focus:border-[var(--accent-strong)]"
             />
           </label>
           <label className="min-w-0">
@@ -449,7 +449,7 @@ export default function ProductsPage() {
                 setStockStatus(e.target.value);
                 setPage(1);
               }}
-              className="min-h-11 w-full min-w-0 rounded-xl border border-[#e0e5d8] bg-white px-3 text-sm text-[#454a41] outline-none focus:border-[#c24e00]"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)]] bg-white px-3 text-sm text-[var(--text-1)]] outline-none focus:border-[var(--accent-strong)]"
             >
               <option value="">All stock levels</option>
               <option value="BELOW_MINIMUM">Below minimum</option>
@@ -466,7 +466,7 @@ export default function ProductsPage() {
                 setStatus(e.target.value);
                 setPage(1);
               }}
-              className="min-h-11 w-full min-w-0 rounded-xl border border-[#e0e5d8] bg-white px-3 text-sm text-[#454a41] outline-none focus:border-[#c24e00]"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)]] bg-white px-3 text-sm text-[var(--text-1)]] outline-none focus:border-[var(--accent-strong)]"
             >
               <option value="">All statuses</option>
               <option value="ACTIVE">Active</option>
@@ -486,7 +486,7 @@ export default function ProductsPage() {
                 setSort(nextSort);
                 setSortOrder(nextOrder);
               }}
-              className="min-h-11 w-full min-w-0 rounded-xl border border-[#e0e5d8] bg-white px-3 text-sm text-[#454a41] outline-none focus:border-[#c24e00]"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)]] bg-white px-3 text-sm text-[var(--text-1)]] outline-none focus:border-[var(--accent-strong)]"
             >
               <option value="createdAt:desc">Newest first</option>
               <option value="createdAt:asc">Oldest first</option>
@@ -500,7 +500,7 @@ export default function ProductsPage() {
             type="button"
             onClick={() => void load()}
             disabled={isLoading}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#dfe5d3] px-3.5 text-sm font-semibold text-[#46523a] hover:bg-[#f4f8e7] disabled:opacity-60"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--border-2)]] px-3.5 text-sm font-semibold text-[#46523a] hover:bg-[#f4f8e7] disabled:opacity-60"
           >
             <ArrowDownUp size={16} />
             Refresh
@@ -508,7 +508,7 @@ export default function ProductsPage() {
         </div>
         {selected.length && canEdit ? (
           <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-[#f4f8e7] p-3">
-            <span className="mr-1 text-sm font-semibold text-[#48552a]">
+            <span className="mr-1 text-sm font-semibold text-[var(--text-1)]]">
               {selected.length} selected
             </span>
             <button
@@ -538,7 +538,7 @@ export default function ProductsPage() {
             <button
               type="button"
               onClick={() => setSelected([])}
-              className="min-h-9 px-2 text-xs font-semibold text-[#65705c]"
+              className="min-h-9 px-2 text-xs font-semibold text-[var(--text-3)]]"
             >
               Clear selection
             </button>
@@ -562,11 +562,11 @@ export default function ProductsPage() {
       ) : null}
 
       <section
-        className="min-w-0 overflow-hidden rounded-2xl border border-[#e6e9e1] bg-white shadow-sm"
+        className="min-w-0 overflow-hidden rounded-2xl border border-[var(--border-1)]] bg-white shadow-sm"
         aria-label="Products"
       >
         {isLoading ? (
-          <div className="grid min-h-64 place-items-center text-sm text-[#73766f]">
+          <div className="grid min-h-64 place-items-center text-sm text-[var(--text-3)]">
             <span className="flex items-center gap-2">
               <Loader2 className="animate-spin" size={18} />
               Loading products…
@@ -584,14 +584,14 @@ export default function ProductsPage() {
           <>
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[760px] border-collapse text-left">
-                <thead className="bg-[#f8f9f6] text-[11px] uppercase tracking-[0.12em] text-[#73766f]">
+                <thead className="bg-[var(--surface-2)]] text-[11px] uppercase tracking-[0.12em] text-[var(--text-3)]">
                   <tr>
                     <th className="w-10 px-4 py-3">
                       <Checkbox
                         aria-label="Select all products on this page"
                         checked={allSelected}
                         onChange={toggleAll}
-                        className="h-4 w-4 accent-[#c24e00]"
+                        className="h-4 w-4 accent-[var(--accent-strong)]"
                       />
                     </th>
                     <th className="px-4 py-3">Product</th>
@@ -603,9 +603,9 @@ export default function ProductsPage() {
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#eef0eb]">
+                <tbody className="divide-y divide-[var(--border-1)]">
                   {products.map((product) => (
-                    <tr key={product.id} className="hover:bg-[#fbfcf9]">
+                    <tr key={product.id} className="hover:bg-[var(--surface-2)]]">
                       <td className="px-4 py-3">
                         <Checkbox
                           aria-label={`Select ${product.name}`}
@@ -617,7 +617,7 @@ export default function ProductsPage() {
                                 : [...current, product.id]
                             )
                           }
-                          className="h-4 w-4 accent-[#c24e00]"
+                          className="h-4 w-4 accent-[var(--accent-strong)]"
                         />
                       </td>
                       <td className="px-4 py-3">
@@ -633,27 +633,27 @@ export default function ProductsPage() {
                           <div className="min-w-0">
                             <Link
                               href={`/dashboard/products/${product.id}`}
-                              className="block font-semibold text-[#292d27] hover:text-[#547000]"
+                              className="block font-semibold text-[var(--text-1)] hover:text-[var(--accent-strong)]]"
                             >
                               {product.name}
                             </Link>
-                            <p className="mt-0.5 text-xs text-[#858880]">
+                            <p className="mt-0.5 text-xs text-[var(--text-3)]">
                               {product.sku}
                               {product.barcode ? ` · ${product.barcode}` : ''}
                             </p>
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-sm text-[#545850]">
+                      <td className="px-4 py-3 text-sm text-[var(--text-2)]">
                         {product.categoryName || '—'}
                       </td>
-                      <td className="px-4 py-3 text-right text-sm tabular-nums text-[#545850]">
+                      <td className="px-4 py-3 text-right text-sm tabular-nums text-[var(--text-2)]">
                         {formatProductMoney(product.buyingPrice, product.currency)}
                       </td>
-                      <td className="px-4 py-3 text-right text-sm font-semibold tabular-nums text-[#292d27]">
+                      <td className="px-4 py-3 text-right text-sm font-semibold tabular-nums text-[var(--text-1)]">
                         {formatProductMoney(product.sellingPrice, product.currency)}
                       </td>
-                      <td className="px-4 py-3 text-right text-sm tabular-nums text-[#545850]">
+                      <td className="px-4 py-3 text-right text-sm tabular-nums text-[var(--text-2)]">
                         {product.currentStock ?? '—'} {product.defaultUnit}
                       </td>
                       <td className="px-4 py-3">
@@ -669,7 +669,7 @@ export default function ProductsPage() {
                             aria-label={`View ${product.name}`}
                             title="View"
                             href={`/dashboard/products/${product.id}`}
-                            className="rounded-lg p-2 text-[#171a17] transition hover:bg-[#e8ece6] hover:text-black"
+                            className="rounded-lg p-2 text-[var(--text-1)] transition hover:bg-[var(--surface-2)] hover:text-[var(--text-1)]"
                           >
                             <Eye size={16} />
                           </Link>
@@ -678,7 +678,7 @@ export default function ProductsPage() {
                               aria-label={`Edit ${product.name}`}
                               title="Edit"
                               href={`/dashboard/products/${product.id}/edit`}
-                              className="rounded-lg p-2 text-[#171a17] transition hover:bg-[#e8ece6] hover:text-black"
+                              className="rounded-lg p-2 text-[var(--text-1)] transition hover:bg-[var(--surface-2)] hover:text-[var(--text-1)]"
                             >
                               <Settings2 size={16} />
                             </Link>
@@ -714,7 +714,7 @@ export default function ProductsPage() {
                 </tbody>
               </table>
             </div>
-            <div className="divide-y divide-[#eef0eb] md:hidden">
+            <div className="divide-y divide-[var(--border-1)] md:hidden">
               {products.map((product) => (
                 <article key={product.id} className="min-w-0 p-4">
                   <div className="flex min-w-0 items-start gap-3">
@@ -736,14 +736,14 @@ export default function ProductsPage() {
                               : [...current, product.id]
                           )
                         }
-                        className="mt-1 h-4 w-4 shrink-0 accent-[#c24e00]"
+                        className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent-strong)]"
                       />
                     ) : null}
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
                           href={`/dashboard/products/${product.id}`}
-                          className="break-words font-bold text-[#292d27]"
+                          className="break-words font-bold text-[var(--text-1)]"
                         >
                           {product.name}
                         </Link>
@@ -753,39 +753,39 @@ export default function ProductsPage() {
                           {statusLabels[product.status]}
                         </span>
                       </div>
-                      <p className="mt-1 break-all text-xs text-[#858880]">
+                      <p className="mt-1 break-all text-xs text-[var(--text-3)]">
                         {product.sku}
                         {product.barcode ? ` · ${product.barcode}` : ''}
                       </p>
                       <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                        <span className="text-[#858880]">Category</span>
-                        <span className="truncate text-right font-medium text-[#545850]">
+                        <span className="text-[var(--text-3)]">Category</span>
+                        <span className="truncate text-right font-medium text-[var(--text-2)]">
                           {product.categoryName || '—'}
                         </span>
-                        <span className="text-[#858880]">Selling price</span>
-                        <span className="text-right font-semibold tabular-nums text-[#292d27]">
+                        <span className="text-[var(--text-3)]">Selling price</span>
+                        <span className="text-right font-semibold tabular-nums text-[var(--text-1)]">
                           {formatProductMoney(product.sellingPrice, product.currency)}
                         </span>
-                        <span className="text-[#858880]">Buying price</span>
-                        <span className="text-right tabular-nums text-[#545850]">
+                        <span className="text-[var(--text-3)]">Buying price</span>
+                        <span className="text-right tabular-nums text-[var(--text-2)]">
                           {formatProductMoney(product.buyingPrice, product.currency)}
                         </span>
-                        <span className="text-[#858880]">On hand</span>
-                        <span className="text-right tabular-nums text-[#545850]">
+                        <span className="text-[var(--text-3)]">On hand</span>
+                        <span className="text-right tabular-nums text-[var(--text-2)]">
                           {product.currentStock ?? '—'} {product.defaultUnit}
                         </span>
                       </div>
                       <div className="mt-3 flex flex-wrap gap-2">
                         <Link
                           href={`/dashboard/products/${product.id}`}
-                          className="min-h-9 rounded-lg border border-[#dfe5d3] px-3 py-2 text-xs font-semibold text-[#46523a]"
+                          className="min-h-9 rounded-lg border border-[var(--border-2)]] px-3 py-2 text-xs font-semibold text-[#46523a]"
                         >
                           Details
                         </Link>
                         {canEdit ? (
                           <Link
                             href={`/dashboard/products/${product.id}/edit`}
-                            className="min-h-9 rounded-lg border border-[#dfe5d3] px-3 py-2 text-xs font-semibold text-[#46523a]"
+                            className="min-h-9 rounded-lg border border-[var(--border-2)]] px-3 py-2 text-xs font-semibold text-[#46523a]"
                           >
                             Edit
                           </Link>
@@ -816,7 +816,7 @@ export default function ProductsPage() {
             </div>
           </>
         )}
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eef0eb] px-4 py-3 text-xs text-[#73766f]">
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-1)] px-4 py-3 text-xs text-[var(--text-3)]">
           <span>
             {total
               ? `Showing ${(page - 1) * limit + 1}–${Math.min(page * limit, total)} of ${total}`
@@ -828,7 +828,7 @@ export default function ProductsPage() {
               disabled={page <= 1 || isLoading}
               onClick={() => setPage((value) => Math.max(1, value - 1))}
               aria-label="Previous page"
-              className="grid h-9 w-9 place-items-center rounded-lg border border-[#e0e5d8] hover:bg-[#f4f8e7] disabled:opacity-40"
+              className="grid h-9 w-9 place-items-center rounded-lg border border-[var(--border-2)]] hover:bg-[#f4f8e7] disabled:opacity-40"
             >
               <ChevronLeft size={16} />
             </button>
@@ -840,7 +840,7 @@ export default function ProductsPage() {
               disabled={page >= totalPages || isLoading}
               onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
               aria-label="Next page"
-              className="grid h-9 w-9 place-items-center rounded-lg border border-[#e0e5d8] hover:bg-[#f4f8e7] disabled:opacity-40"
+              className="grid h-9 w-9 place-items-center rounded-lg border border-[var(--border-2)]] hover:bg-[#f4f8e7] disabled:opacity-40"
             >
               <ChevronRight size={16} />
             </button>
@@ -860,12 +860,12 @@ export default function ProductsPage() {
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="delete-product-title"
-            className="w-full max-w-md rounded-2xl border border-[#e6e9e1] bg-white p-5 shadow-2xl"
+            className="w-full max-w-md rounded-2xl border border-[var(--border-1)]] bg-white p-5 shadow-2xl"
           >
-            <h2 id="delete-product-title" className="text-lg font-bold text-[#292d27]">
+            <h2 id="delete-product-title" className="text-lg font-bold text-[var(--text-1)]">
               Delete {deleting.name}?
             </h2>
-            <p className="mt-2 text-sm leading-6 text-[#73766f]">
+            <p className="mt-2 text-sm leading-6 text-[var(--text-3)]">
               A product can only be deleted when it has no operational history. Products referenced
               by stock movements, purchases, sales or counts must be discontinued to preserve
               records.
@@ -875,7 +875,7 @@ export default function ProductsPage() {
                 type="button"
                 disabled={busyAction}
                 onClick={() => setDeleting(null)}
-                className="min-h-10 rounded-xl border border-[#dfe5d3] px-4 text-sm font-semibold text-[#545850]"
+                className="min-h-10 rounded-xl border border-[var(--border-2)]] px-4 text-sm font-semibold text-[var(--text-2)]"
               >
                 Keep product
               </button>

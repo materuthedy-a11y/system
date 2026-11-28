@@ -10,7 +10,9 @@ import {
   HttpCode,
   HttpStatus,
   Query,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiBearerAuth, ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { PermissionGuard } from '../common/guards/permission.guard';
@@ -341,6 +343,23 @@ export class BusinessController {
   @ApiResponse({ status: 200 })
   async getLocationOptions(@Business() businessId: string, @UserId() userId: string) {
     return this.businessService.getLocationOptions(businessId, userId);
+  }
+
+  @Get('locations/:id/photo')
+  @RequirePermission('settings.view')
+  @ApiOperation({ summary: 'Get a location photo within the authenticated business' })
+  async getLocationPhoto(
+    @Business() businessId: string,
+    @Param('id') locationId: string,
+    @Res() response: Response,
+  ) {
+    const photo = await this.businessService.getLocationPhoto(businessId, locationId);
+    response.set({
+      'Content-Type': photo.contentType,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store, max-age=0',
+    });
+    return response.send(Buffer.from(photo.data));
   }
 
   @Patch('locations/:id')

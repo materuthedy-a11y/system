@@ -1,7 +1,7 @@
 /* Mizania app shell worker. Business/API responses and mutations are never cached or replayed. */
 const CACHE_PREFIX = 'mizania-shell-';
 const LEGACY_CACHE_PREFIXES = ['genuine-shell-'];
-const CACHE_NAME = `${CACHE_PREFIX}v3`;
+const CACHE_NAME = `${CACHE_PREFIX}v4`;
 // Keep the fallback as a self-contained static document. The Next.js /offline
 // page depends on hashed CSS and image assets that may not be cached yet.
 const OFFLINE_URL = '/offline.html';
@@ -24,6 +24,9 @@ self.addEventListener('activate', (event) => {
     await Promise.all(names
       .filter((name) => (name.startsWith(CACHE_PREFIX) || LEGACY_CACHE_PREFIXES.some((prefix) => name.startsWith(prefix))) && name !== CACHE_NAME)
       .map((name) => caches.delete(name)));
+    if (self.registration.navigationPreload) {
+      await self.registration.navigationPreload.enable();
+    }
     await self.clients.claim();
   })());
 });
@@ -44,7 +47,7 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
       try {
-        return await fetch(request);
+        return await (event.preloadResponse || fetch(request));
       } catch {
         return (await caches.match(OFFLINE_URL)) || new Response('You are offline. Reconnect and try again.', {
           status: 503,

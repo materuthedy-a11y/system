@@ -25,6 +25,10 @@ export class CreateLocationDto {
   @IsOptional()
   @IsString()
   managerId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  photo?: string;
 }
 
 export class UpdateLocationDto {
@@ -55,6 +59,10 @@ export class UpdateLocationDto {
   @IsOptional()
   @IsString()
   managerId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  photo?: string | null;
 }
 
 export class LocationResponseDto {
@@ -67,6 +75,7 @@ export class LocationResponseDto {
   description?: string;
   managerId?: string | null;
   isActive: boolean;
+  photoId?: string;
   createdAt: Date;
   updatedAt: Date;
 }

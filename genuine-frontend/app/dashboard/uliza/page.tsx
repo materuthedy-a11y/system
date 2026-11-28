@@ -10,7 +10,7 @@ import { notify } from '@/components/ui/AppToaster';
 import { AssistantResponse } from '@/components/uliza/ChatMessageContent';
 import { AskAttachmentPicker } from '@/components/uliza/AskAttachmentPicker';
 
-const surface = 'rounded-2xl border border-[#e1e6dd] bg-white shadow-sm dark:border-white/10 dark:bg-[#191c19]';
+const surface = 'rounded-2xl border border-[var(--border-1)] bg-white shadow-sm dark:border-white/10 dark:bg-[var(--surface-1)]';
 type UiMessage = ChatMessage & Partial<Pick<ChatResult, 'sources' | 'followUps' | 'dataPeriod' | 'facts'>>;
 
 export default function UlizaPage() {
@@ -94,19 +94,19 @@ export default function UlizaPage() {
         <div className="flex items-center gap-3">
           <AskAvatar logoUrl={brand?.logoUrl} name={brand?.name} size={22} logoFailed={logoFailed} onError={() => setLogoFailed(true)} />
           <div>
-            <h1 className="text-lg font-bold text-[#1d241d] dark:text-white">Ask</h1>
-            <p className="text-xs text-[#687064] dark:text-white/55">
+            <h1 className="text-lg font-bold text-[var(--text-1)] dark:text-white">Ask</h1>
+            <p className="text-xs text-[var(--text-3)] dark:text-white/55">
               Ask · your business assistant · {provider === 'rules-engine' ? 'offline mode' : 'AI mode'}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
           <button type="button" onClick={newChat} title="New chat"
-            className="grid h-9 w-9 place-items-center rounded-xl border border-[#d9dfd5] text-[#4c554c] transition hover:bg-[#f1f4ee] dark:border-white/10 dark:text-white/70 dark:hover:bg-white/5">
+            className="grid h-9 w-9 place-items-center rounded-xl border border-[var(--border-1)] text-[var(--text-2)] transition hover:bg-[var(--surface-2)] dark:border-white/10 dark:text-white/70 dark:hover:bg-white/5">
             <MessageSquarePlus size={16} />
           </button>
           <button type="button" onClick={() => setShowHistory((v) => !v)} title="Chat history"
-            className={`grid h-9 w-9 place-items-center rounded-xl border transition ${showHistory ? 'border-emerald-700 bg-emerald-800 text-white dark:bg-emerald-700' : 'border-[#d9dfd5] text-[#4c554c] hover:bg-[#f1f4ee] dark:border-white/10 dark:text-white/70 dark:hover:bg-white/5'}`}>
+            className={`grid h-9 w-9 place-items-center rounded-xl border transition ${showHistory ? 'border-emerald-700 bg-emerald-800 text-white dark:bg-emerald-700' : 'border-[var(--border-1)] text-[var(--text-2)] hover:bg-[var(--surface-2)] dark:border-white/10 dark:text-white/70 dark:hover:bg-white/5'}`}>
             <History size={16} />
           </button>
         </div>
@@ -115,27 +115,27 @@ export default function UlizaPage() {
       <div className="flex flex-1 gap-4">
       {showHistory && (
         <aside className={`${surface} flex w-full max-w-xs shrink-0 flex-col overflow-hidden`} aria-label="Chat history">
-          <div className="flex items-center justify-between border-b border-[#e6e9e2] px-4 py-3 dark:border-white/10">
-            <span className="text-sm font-semibold text-[#303a30] dark:text-white">Chats</span>
+          <div className="flex items-center justify-between border-b border-[var(--border-1)] px-4 py-3 dark:border-white/10">
+            <span className="text-sm font-semibold text-[var(--text-1)] dark:text-white">Chats</span>
             <button type="button" onClick={() => setShowHistory(false)} aria-label="Close history"
-              className="grid h-7 w-7 place-items-center rounded-lg text-[#687064] hover:bg-[#f1f4ee] dark:text-white/55 dark:hover:bg-white/5">
+              className="grid h-7 w-7 place-items-center rounded-lg text-[var(--text-3)] hover:bg-[var(--surface-2)] dark:text-white/55 dark:hover:bg-white/5">
               <X size={15} />
             </button>
           </div>
           <div className="flex-1 space-y-1 overflow-y-auto p-2">
             {conversations.length === 0 && (
-              <p className="px-3 py-6 text-center text-xs text-[#687064] dark:text-white/45">
+              <p className="px-3 py-6 text-center text-xs text-[var(--text-3)] dark:text-white/45">
                 No saved chats yet — send a message and it will appear here.
               </p>
             )}
             {conversations.map((c) => (
               <div key={c.id}
-                className={`group flex items-center gap-1 rounded-xl px-2 py-2 text-sm transition ${c.id === activeConvId ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100' : 'text-[#4c554c] hover:bg-[#f1f4ee] dark:text-white/70 dark:hover:bg-white/5'}`}>
+                className={`group flex items-center gap-1 rounded-xl px-2 py-2 text-sm transition ${c.id === activeConvId ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100' : 'text-[var(--text-2)] hover:bg-[var(--surface-2)] dark:text-white/70 dark:hover:bg-white/5'}`}>
                 <button type="button" onClick={() => void openConversation(c.id)} className="min-w-0 flex-1 truncate text-left">
                   {c.title}
                 </button>
                 <button type="button" onClick={() => void removeConversation(c.id)} aria-label={`Delete ${c.title}`}
-                  className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-[#687064] opacity-0 transition hover:bg-red-50 hover:text-red-600 group-hover:opacity-100 dark:text-white/45 dark:hover:bg-red-950/40">
+                  className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-[var(--text-3)] opacity-0 transition hover:bg-red-50 hover:text-red-600 group-hover:opacity-100 dark:text-white/45 dark:hover:bg-red-950/40">
                   <Trash2 size={13} />
                 </button>
               </div>
@@ -150,8 +150,8 @@ export default function UlizaPage() {
             <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
               <AskAvatar logoUrl={brand?.logoUrl} name={brand?.name} size={40} />
               <div>
-                <p className="font-semibold text-[#303a30] dark:text-white">Hello!</p>
-                <p className="mt-1 max-w-sm text-sm text-[#687064] dark:text-white/55">
+                <p className="font-semibold text-[var(--text-1)] dark:text-white">Hello!</p>
+                <p className="mt-1 max-w-sm text-sm text-[var(--text-3)] dark:text-white/55">
                   Ask me anything about your sales, stock, expenses, customers or cash flow — I answer from your real business data.
                 </p>
               </div>
@@ -170,7 +170,7 @@ export default function UlizaPage() {
               <div className={`max-w-[92%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[85%] ${
                 m.role === 'user'
                   ? 'whitespace-pre-wrap bg-emerald-800 text-white dark:bg-emerald-700'
-                  : 'border border-[#e6e9e2] bg-[#f7f8f5] text-[#2b332b] dark:border-white/10 dark:bg-white/[0.05] dark:text-white/90'
+                  : 'border border-[var(--border-1)] bg-[var(--surface-2)] text-[var(--text-1)] dark:border-white/10 dark:bg-white/[0.05] dark:text-white/90'
               }`}>
                 {m.role === 'assistant' ? (
                   <AssistantResponse
@@ -187,7 +187,7 @@ export default function UlizaPage() {
           ))}
           {loading && (
             <div className="flex justify-start">
-              <div className="flex items-center gap-2 rounded-2xl border border-[#e6e9e2] bg-[#f7f8f5] px-4 py-2.5 text-sm text-[#687064] dark:border-white/10 dark:bg-white/[0.05] dark:text-white/55">
+              <div className="flex items-center gap-2 rounded-2xl border border-[var(--border-1)] bg-[var(--surface-2)] px-4 py-2.5 text-sm text-[var(--text-3)] dark:border-white/10 dark:bg-white/[0.05] dark:text-white/55">
                 <Loader2 size={15} className="animate-spin" /> Ask is looking up your data…
               </div>
             </div>
@@ -197,7 +197,7 @@ export default function UlizaPage() {
 
         <form
           onSubmit={(e) => { e.preventDefault(); void send(); }}
-          className="space-y-2 border-t border-[#e6e9e2] p-3 dark:border-white/10"
+          className="space-y-2 border-t border-[var(--border-1)] p-3 dark:border-white/10"
         >
           <AskAttachmentPicker files={files} onChange={setFiles} disabled={loading} />
           <div className="flex items-center gap-2">
@@ -207,7 +207,7 @@ export default function UlizaPage() {
               placeholder="Ask anything about your business…"
               aria-label="Message Ask"
               maxLength={2000}
-              className="min-h-11 flex-1 rounded-xl border border-[#d9dfd5] bg-white px-4 text-sm outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/20 dark:border-white/10 dark:bg-[#111310] dark:text-white"
+              className="min-h-11 flex-1 rounded-xl border border-[var(--border-1)] bg-white px-4 text-sm outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/20 dark:border-white/10 dark:bg-[var(--surface-0)] dark:text-white"
             />
             <button type="submit" disabled={loading || (!input.trim() && !files.length)} aria-label="Send"
               className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-emerald-800 text-white transition hover:bg-emerald-700 disabled:opacity-40 dark:bg-emerald-700">

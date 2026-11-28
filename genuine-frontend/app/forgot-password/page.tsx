@@ -32,10 +32,10 @@ export default function ForgotPasswordPage() {
     <>
     <AuthFrame eyebrow="Account recovery" title={sent ? 'Check your inbox' : 'Reset your password'} description={sent ? 'For privacy, we cannot confirm whether an account uses this email. If it does, a reset link will arrive shortly.' : 'Enter the email address linked to your account and we will send a secure reset link.'}>
       {sent ? (
-        <div className="rounded-2xl border border-[#dce8df] bg-[#f0f7f2] p-5">
+        <div className="rounded-2xl border border-[var(--border-1)] bg-[#f0f7f2] p-5">
           <div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#dcefe1] text-[#236244]"><MailCheck size={20} /></span><div><p className="font-semibold text-[#214a32]">Request received</p><p className="mt-1 break-all text-sm text-[#5b7261]">{email}</p></div></div>
           <p className="mt-4 text-xs leading-5 text-[#627568]">If no link arrives after a few minutes, check spam or junk, verify the address, or contact your workspace administrator. For privacy, we cannot confirm whether an account exists.</p>
-          <button type="button" onClick={() => setSent(false)} className="mt-4 text-sm font-semibold text-[#20211f] hover:underline">Try another email</button>
+          <button type="button" onClick={() => setSent(false)} className="mt-4 text-sm font-semibold text-[var(--text-1)] hover:underline">Try another email</button>
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-5" noValidate>

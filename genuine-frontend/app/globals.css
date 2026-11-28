@@ -43,6 +43,32 @@
   --brand-charcoal: #20211f;
   --light-sand: #f0f2ee;
   --app-canvas: #f0f2ee;
+
+  /* Semantic theme tokens — the single source of truth for surfaces, text,
+     borders, accent and status colors. Components should prefer these (via
+     var() or the shared .ui-* utilities) over hardcoded hex values. */
+  --surface-0: #f0f2ee;            /* page canvas */
+  --surface-1: #fbf7eb;            /* primary card (cream brand card) */
+  --surface-2: #f4f6ef;            /* inset / subtle raised */
+  --surface-3: #eceee8;            /* deeper inset / field-adjacent */
+  --text-1: #151713;               /* primary text */
+  --text-2: #454a41;               /* secondary text */
+  --text-3: #6b6e66;               /* muted / helper text — ≥4.5:1 on light surfaces */
+  --border-1: #e8e9e5;             /* hairline borders */
+  --border-2: #dfe2da;             /* control borders */
+  --accent: #ff7600;               /* brand orange */
+  --accent-strong: #c24e00;        /* orange safe for text on light */
+  --accent-soft: #fff0e3;          /* orange tinted surface */
+  --on-accent: #20211f;            /* text/icons on accent fills */
+  --success: #15803d;
+  --success-soft: #dcfce7;
+  --warning: #b45309;
+  --warning-soft: #fef3c7;
+  --danger: #b42318;
+  --danger-soft: #fee2e2;
+  --info: #1d5db5;
+  --info-soft: #dbeafe;
+  --radius: 0.75rem;
 }
 
 * { box-sizing: border-box; }
@@ -69,19 +95,18 @@ html:not(.dark) [class*="bg-[#f7f7f4"] {
 
 /* Unify the muted olive brand labels with the emerald workspace icon in
    light mode, while leaving dark-mode accents and semantic status colors alone. */
+html:not(.dark) [class*="text-[#647500"] {
+  color: #047857 !important;
+}
+
+/* Brand orange labels keep the Mizania accent instead of being flattened
+   to emerald; tokenized classes already use var(--accent-strong). */
 html:not(.dark) [class*="text-[#a54100"],
 html:not(.dark) [class*="text-[#bd4b00"],
 html:not(.dark) [class*="text-[#c24e00"],
 html:not(.dark) [class*="text-[#A54100"],
-html:not(.dark) [class*="text-[#647500"],
-html:not(.dark) [class*="text-[#bd4b00"],
-html:not(.dark) [class*="text-[#bd4b00"],
-html:not(.dark) [class*="text-[#bd4b00"],
-html:not(.dark) [class*="text-[#bd4b00"],
-html:not(.dark) [class*="text-[#A54100"],
-html:not(.dark) [class*="text-[#c24e00"],
 html:not(.dark) [class*="text-[#A24C0F"] {
-  color: #047857 !important;
+  color: var(--accent-strong) !important;
 }
 
 button, input, select { font: inherit; }
@@ -96,7 +121,7 @@ html:not(.dark) textarea {
 html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 html.dark select,
 html.dark textarea {
-  color: #e1e5de !important;
+  color: var(--text-1) !important;
   font-weight: 500 !important;
 }
 html:not(.dark) input::placeholder,
@@ -107,7 +132,7 @@ html:not(.dark) textarea::placeholder {
 }
 html.dark input::placeholder,
 html.dark textarea::placeholder {
-  color: #aab2a6 !important;
+  color: var(--text-3) !important;
   font-weight: 400 !important;
   opacity: 1;
 }
@@ -323,18 +348,44 @@ html.dark .dashboard-sidebar-scrollbar::-webkit-scrollbar-thumb:hover { backgrou
    persists this class through next-themes on every route, including auth. */
 html.dark {
   color-scheme: dark;
-  --ink: #e1e5de;
-  --muted: #aab2a6;
-  --line: #343b33;
-  --accent-orange: #ffad66;
-  --brand-charcoal: #111719;
-  --app-canvas: #111719;
+  /* Retuned neutral charcoal palette: surfaces are near-neutral with a faint
+     warm cast instead of the old green-teal tint, and the brand orange is
+     the single accent. Photo-glass inherits these tokens and adds frosted
+     glazes on top. */
+  --ink: #e8eaee;
+  --muted: #9aa1ab;
+  --line: #2e333b;
+  --accent-orange: #ff9a52;
+  --brand-charcoal: #141519;
+  --app-canvas: #141519;
   background: var(--app-canvas);
+
+  --surface-0: #141519;            /* page canvas */
+  --surface-1: #1c1f24;            /* primary card */
+  --surface-2: #24282e;            /* raised / hover */
+  --surface-3: #2d323a;            /* inset / field-adjacent */
+  --text-1: #e8eaee;
+  --text-2: #b6bcc6;
+  --text-3: #9aa1ab;
+  --border-1: #2a2f37;
+  --border-2: #3a404a;
+  --accent: #ff8a3d;
+  --accent-strong: #ffad66;        /* orange safe for text on dark */
+  --accent-soft: rgb(255 138 61 / 0.14);
+  --on-accent: #1c130c;
+  --success: #4ade80;
+  --success-soft: rgb(34 197 94 / 0.14);
+  --warning: #fbbf24;
+  --warning-soft: rgb(245 158 11 / 0.14);
+  --danger: #f87171;
+  --danger-soft: rgb(239 68 68 / 0.14);
+  --info: #60a5fa;
+  --info-soft: rgb(29 93 181 / 0.25);
 }
 
 html.dark body {
   background: var(--app-canvas);
-  color: #e1e5de;
+  color: var(--ink);
 }
 
 html.dark button:not(:disabled):hover {
@@ -376,7 +427,23 @@ html.dark ::-webkit-scrollbar-thumb { background: #454d43; }
 html.dark[data-photo-theme="true"] body {
   position: relative;
   isolation: isolate;
-  background: #111719;
+  background: #0b0d10;
+}
+
+/* Ambient layer: a blurred, saturated copy of the user's photo. Its colors
+   wash the whole scene so glass surfaces inherit the image's intensity
+   through backdrop-filter instead of reading as flat charcoal. */
+html.dark[data-photo-theme="true"] body::after {
+  position: fixed;
+  z-index: -1;
+  inset: -12%;
+  content: "";
+  pointer-events: none;
+  background-image: var(--photo-background-image, radial-gradient(ellipse at 30% 20%, #3a3f4a 0%, transparent 55%), radial-gradient(ellipse at 75% 80%, #4a4038 0%, transparent 50%), linear-gradient(135deg, #14161c, #1c1e26));
+  background-position: center;
+  background-size: cover;
+  filter: blur(48px) saturate(1.6) brightness(0.62);
+  opacity: 0.6;
 }
 
 html.dark[data-photo-theme="true"] body::before {
@@ -386,60 +453,106 @@ html.dark[data-photo-theme="true"] body::before {
   content: "";
   pointer-events: none;
   background-image:
-    linear-gradient(120deg, rgb(7 14 16 / 65%), rgb(7 14 16 / 48%) 48%, rgb(7 14 16 / 68%)),
-    var(--photo-background-image, radial-gradient(ellipse at 18% 20%, #315b4b 0%, transparent 47%), radial-gradient(ellipse at 82% 76%, #554827 0%, transparent 42%), linear-gradient(135deg, #172224, #253b36 52%, #172124));
+    linear-gradient(120deg, rgb(5 6 9 / 82%), rgb(5 6 9 / 66%) 48%, rgb(5 6 9 / 84%)),
+    var(--photo-background-image, radial-gradient(ellipse at 30% 20%, #3a3f4a 0%, transparent 55%), radial-gradient(ellipse at 75% 80%, #4a4038 0%, transparent 50%), linear-gradient(135deg, #14161c, #1c1e26));
   background-position: center;
   background-size: cover;
 }
 
 html.dark[data-photo-theme="true"] [class*="bg-[#f5f6f2"],
-html.dark[data-photo-theme="true"] [class*="bg-[#f7f7f4"] {
+html.dark[data-photo-theme="true"] [class*="bg-[#f7f7f4"],
+html.dark[data-photo-theme="true"] [class*="bg-[var(--surface-0)"],
+html.dark[data-photo-theme="true"] [class*="bg-[var(--app-canvas)"],
+html.dark[data-photo-theme="true"] [class*="min-h-screen"][class*="bg-[var(--surface"] {
   background-color: transparent !important;
 }
 
-html.dark[data-photo-theme="true"] [class*="rounded-2xl"]:not([role="dialog"]):not(button):not(input):not(select):not(textarea):is(
-  [class~="bg-white"], [class~="bg-white/90"], [class*="bg-[#191d19"], [class*="bg-[#171a17"],
+html.dark[data-photo-theme="true"] [class*="rounded-"]:not([role="dialog"]):not(button):not(input):not(select):not(textarea):is(
+  [class~="bg-white"], [class~="bg-white/90"], .ui-card,
+  [class*="bg-[#191d19"], [class*="bg-[#171a17"],
   [class*="bg-[#1a1d1a"], [class*="bg-[#111310"], [class*="dark:bg-[#17"], [class*="dark:bg-[#19"],
-  [class*="dark:bg-[#1b"], [class*="dark:bg-[#20"]
+  [class*="dark:bg-[#1b"], [class*="dark:bg-[#20"],
+  [class*="bg-[var(--surface"], [class*="dark:bg-[var(--surface"]
 ) {
-  background-color: rgb(24 37 40 / var(--photo-glass-opacity, 0.68)) !important;
-  border-color: rgb(226 242 235 / 24%) !important;
+  background-color: rgb(28 31 36 / var(--photo-glass-opacity, 0.68)) !important;
+  border-color: rgb(235 238 242 / 24%) !important;
   box-shadow: 0 12px 36px rgb(1 8 10 / 18%), inset 0 1px rgb(255 255 255 / 5%);
-  -webkit-backdrop-filter: blur(18px) saturate(125%);
-  backdrop-filter: blur(18px) saturate(125%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
 }
 
 html.dark[data-photo-theme="true"] aside {
-  background-color: rgb(19 29 31 / var(--photo-glass-opacity, 0.82)) !important;
-  border-color: rgb(226 242 235 / 12%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(125%);
-  backdrop-filter: blur(22px) saturate(125%);
+  background-color: rgb(20 23 27 / var(--photo-glass-opacity, 0.82)) !important;
+  border-color: rgb(235 238 242 / 12%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  backdrop-filter: blur(22px) saturate(145%);
 }
 
 html.dark[data-photo-theme="true"] header {
-  background-color: rgb(25 37 39 / var(--photo-glass-opacity, 0.82)) !important;
-  border-color: rgb(226 242 235 / 14%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(130%);
-  backdrop-filter: blur(20px) saturate(130%);
+  background-color: rgb(26 29 34 / var(--photo-glass-opacity, 0.82)) !important;
+  border-color: rgb(235 238 242 / 14%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
+  backdrop-filter: blur(20px) saturate(155%);
 }
 
 html.dark[data-photo-theme="true"] [role="dialog"] {
-  background-color: rgb(20 30 33 / var(--photo-glass-opacity, 0.82)) !important;
-  border-color: rgb(226 242 235 / 24%) !important;
+  background-color: rgb(24 27 32 / var(--photo-glass-opacity, 0.82)) !important;
+  border-color: rgb(235 238 242 / 24%) !important;
   box-shadow: 0 24px 72px rgb(0 7 9 / 52%), inset 0 1px rgb(255 255 255 / 8%);
-  -webkit-backdrop-filter: blur(34px) saturate(135%);
-  backdrop-filter: blur(34px) saturate(135%);
+  -webkit-backdrop-filter: blur(34px) saturate(160%);
+  backdrop-filter: blur(34px) saturate(160%);
+}
+
+/* Floating UI (menus, popovers, toasts) gets the same glass recipe at a
+   higher opacity floor so dropdown text stays legible over busy photos. */
+html.dark[data-photo-theme="true"] [role="menu"],
+html.dark[data-photo-theme="true"] [role="listbox"],
+html.dark[data-photo-theme="true"] [data-radix-popper-content-wrapper] > *,
+html.dark[data-photo-theme="true"] [data-sonner-toast],
+html.dark[data-photo-theme="true"] [class*="toast"]:is([class*="rounded-"], [class*="bg-"]) {
+  background-color: rgb(24 27 32 / max(var(--photo-glass-opacity, 0.82), 0.88)) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  backdrop-filter: blur(24px) saturate(150%);
+}
+
+/* Table header strips inside glass cards: translucent instead of the opaque
+   surface-0/2 the dark remaps would otherwise paint. */
+html.dark[data-photo-theme="true"] thead,
+html.dark[data-photo-theme="true"] thead tr,
+html.dark[data-photo-theme="true"] thead th {
+  background-color: rgb(28 31 36 / 0.55) !important;
+}
+
+/* Accessibility: users who ask for reduced transparency get near-opaque
+   surfaces with no backdrop blur. */
+@media (prefers-reduced-transparency: reduce) {
+  html.dark[data-photo-theme="true"] body::after { display: none; }
+  html.dark[data-photo-theme="true"] [class*="rounded-"]:is(
+    [class~="bg-white"], [class~="bg-white/90"], .ui-card,
+    [class*="bg-[#191d19"], [class*="bg-[#171a17"], [class*="bg-[#1a1d1a"], [class*="bg-[#111310"],
+    [class*="dark:bg-[#17"], [class*="dark:bg-[#19"], [class*="dark:bg-[#1b"], [class*="dark:bg-[#20"],
+    [class*="bg-[var(--surface"], [class*="dark:bg-[var(--surface"]
+  ),
+  html.dark[data-photo-theme="true"] aside,
+  html.dark[data-photo-theme="true"] header,
+  html.dark[data-photo-theme="true"] [role="dialog"],
+  html.dark[data-photo-theme="true"] [role="menu"],
+  html.dark[data-photo-theme="true"] [role="listbox"] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background-color: rgb(24 27 32 / 0.97) !important;
+  }
 }
 
 /* Existing screens use utility classes with literal light colors. Remap
    their neutral surfaces centrally so the theme covers current and future
    modules without changing each page's data or behavior. */
 html.dark [class~="bg-white"] {
-  background-color: #1a2427 !important;
+  background-color: var(--surface-1) !important;
 }
 
 html.dark [class~="bg-white/90"] {
-  background-color: rgb(26 36 39 / 96%) !important;
+  background-color: rgb(28 31 36 / 96%) !important;
 }
 
 /* Give neutral white card surfaces one shared cream treatment in light mode.
@@ -447,7 +560,7 @@ html.dark [class~="bg-white/90"] {
    rose states, and all dark/photo themes keep their own colors. */
 html:not(.dark) [class~="bg-white"]:is([class~="rounded-2xl"], [class~="rounded-xl"], [class~="rounded-lg"]):not(button):not(input):not(select):not(textarea):not([class*="bg-red-"]):not([class*="bg-rose-"]):not([class*="bg-amber-"]):not([class*="bg-yellow-"]):not([class*="bg-orange-"]):not([class*="bg-green-"]):not([class*="bg-emerald-"]):not([class*="bg-lime-"]):not([class*="bg-teal-"]):not([class*="bg-cyan-"]):not([class*="bg-sky-"]):not([class*="bg-blue-"]):not([class*="bg-indigo-"]):not([class*="bg-violet-"]):not([class*="bg-purple-"]):not([class*="bg-fuchsia-"]):not([class*="bg-pink-"]) {
   background-color: #fbf7eb !important;
-  border-color: #dfbd55;
+  border-color: var(--border-2);
 }
 
 html.dark [class*="bg-[#f"],
@@ -464,18 +577,18 @@ html.dark [class*="bg-[#f3f"],
 html.dark [class*="bg-[#f4f"],
 html.dark [class*="bg-[#f5f"],
 html.dark [class*="bg-[#f7f"] {
-  background-color: #111719 !important;
+  background-color: var(--surface-0) !important;
 }
 
 html.dark [class*="bg-[#fbfc"],
 html.dark [class*="bg-[#f8f9"],
 html.dark [class*="bg-[#f4f6"] {
-  background-color: #202a2c !important;
+  background-color: var(--surface-2) !important;
 }
 
 html.dark [class*="bg-[#f0f1"],
 html.dark [class*="bg-[#f1f2"] {
-  background-color: #2b3739 !important;
+  background-color: var(--surface-3) !important;
 }
 
 html.dark [class*="bg-[#e9f7"],
@@ -506,11 +619,11 @@ html.dark [class*="bg-[#fff8f6"] {
 html.dark [class*="border-[#e"],
 html.dark [class*="border-[#d"],
 html.dark [class*="border-[#c"] {
-  border-color: #303c3e !important;
+  border-color: var(--border-2) !important;
 }
 
 html.dark [class*="text-[#"] {
-  color: #d3d8d0 !important;
+  color: var(--text-1) !important;
 }
 
 /* Keep the sidebar section labels gold against its dark surface. */
@@ -596,7 +709,7 @@ html.dark [class*="text-[#9ba094"],
 html.dark [class*="text-[#a0a39b"],
 html.dark [class*="text-[#a4a69f"],
 html.dark [class*="text-[#9a9f92"] {
-  color: #aab2a6 !important;
+  color: var(--text-3) !important;
 }
 
 html.dark [class*="bg-[#ffad66"][class*="text-[#20211f"],
@@ -613,10 +726,10 @@ html.dark textarea {
 
 html.dark input::placeholder,
 html.dark textarea::placeholder {
-  color: #8c9588;
+  color: var(--text-3);
 }
 
-html.dark svg circle[fill="white"] { fill: #191d19; }
+html.dark svg circle[fill="white"] { fill: var(--surface-1); }
 
 /* Keep soft status fills dark enough for their text, including the selected
    Purchases tab that uses a pale orange fill in light mode. */
@@ -679,8 +792,8 @@ html.dark [class*="bg-[#eaf2ff"] {
   color: #a8ccff !important;
 }
 
-html.dark svg text[fill="#858880"] { fill: #aab2a6; }
-html.dark svg text[fill="#30342e"] { fill: #d3d8d0; }
+html.dark svg text[fill="#858880"] { fill: var(--text-3); }
+html.dark svg text[fill="#30342e"] { fill: var(--text-1); }
 
 /* Keep danger/error states easy to spot across the app in both themes. */
 html:not(.dark) [class~="bg-rose-50"],
@@ -831,11 +944,11 @@ html.dark [data-theme-tab-active="true"] {
   --surface-sand-border: #ebddb9;
 }
 html.dark {
-  --surface-mint: #18231c;
-  --surface-mint-border: #354b3b;
-  --surface-mint-row: #1d2921;
-  --surface-sand: #242116;
-  --surface-sand-border: #51472d;
+  --surface-mint: #1b211f;
+  --surface-mint-border: #33413a;
+  --surface-mint-row: #202724;
+  --surface-sand: #26251c;
+  --surface-sand-border: #4a4430;
 }
 .ui-filter-surface,
 .ui-form-mint {
@@ -991,7 +1104,7 @@ html:not(.dark) [class*="rounded-"]:is([class~="border"], [class*="border-"]):no
   border-color: #e8dfcc !important;
 }
 html.dark [class*="rounded-"]:is([class~="border"], [class*="border-"]):not(button):not(input):not(select):not(textarea) {
-  border-color: #3d4941 !important;
+  border-color: var(--border-2) !important;
 }
 
 html:not(.dark) [class*="rounded-"]:not(button):not(input):not(select):not(textarea):is([class*="border-red-"], [class*="border-rose-"], [class*="bg-red-"], [class*="bg-rose-"]) { border-color: #efc5c5 !important; }
@@ -1033,19 +1146,19 @@ html.dark [class*="rounded-"]:not(button):not(input):not(select):not(textarea):i
   --field-font-size: 0.875rem;
 }
 html.dark {
-  --field-bg: #1a2427;
-  --field-bg-disabled: #141a1c;
-  --field-text: #e1e5de;
-  --field-placeholder: #8c9588;
-  --field-border: #3d4941;
-  --field-border-hover: #4a5750;
+  --field-bg: var(--surface-1);
+  --field-bg-disabled: #171a1e;
+  --field-text: var(--text-1);
+  --field-placeholder: var(--text-3);
+  --field-border: var(--border-2);
+  --field-border-hover: #4a505a;
   --field-border-focus: #d8b454;
   --field-ring: rgb(216 180 84 / 0.3);
   --field-error-border: #f87171;
   --field-error-text: #fca5a5;
-  --field-label: #d3d8d0;
-  --field-helper: #aab2a6;
-  --field-accent: #ffad66;
+  --field-label: var(--text-1);
+  --field-helper: var(--text-3);
+  --field-accent: var(--accent-strong);
 }
 /* Photo theme intentionally inherits the dark field tokens: glass
    surfaces are dark-tinted, so dark field values stay correct. */
@@ -1368,4 +1481,44 @@ html.dark .ui-field--auth:-webkit-autofill:focus {
 .avatar-photo-frame { background: conic-gradient(from 0deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5, #feda75); }
 @media (prefers-reduced-motion: reduce) {
   .avatar-viewer-backdrop, .avatar-viewer-panel, .avatar-story-ring { animation: none !important; }
+}
+
+/* ------------------------------------------------------------------
+   Phase 0 — theme-aware surface & text primitives.
+   Built on the semantic tokens so they render correctly in light,
+   dark and photo-glass themes. Use these for new UI instead of
+   hardcoded hex Tailwind classes.
+------------------------------------------------------------------- */
+/* Unified refresh action: every button containing the RefreshCw icon uses
+   the Mizania accent in light, dark and photo-glass themes. */
+button:has(.lucide-refresh-cw):not(:disabled) {
+  background-color: var(--accent) !important;
+  color: #20211f !important;
+  border-color: transparent !important;
+}
+button:has(.lucide-refresh-cw):not(:disabled):hover {
+  background-color: #ff8a26 !important;
+}
+button:has(.lucide-refresh-cw):disabled {
+  opacity: 0.6;
+}
+
+@layer components {
+  .ui-page {
+    background: var(--surface-0);
+    color: var(--text-1);
+  }
+  .ui-card {
+    background: var(--surface-1);
+    border: 1px solid var(--border-1);
+    border-radius: var(--radius);
+    color: var(--text-1);
+  }
+  .ui-surface-2 { background: var(--surface-2); }
+  .ui-surface-3 { background: var(--surface-3); }
+  .ui-text-1 { color: var(--text-1); }
+  .ui-text-2 { color: var(--text-2); }
+  .ui-text-3 { color: var(--text-3); }
+  .ui-border-1 { border-color: var(--border-1); }
+  .ui-border-2 { border-color: var(--border-2); }
 }

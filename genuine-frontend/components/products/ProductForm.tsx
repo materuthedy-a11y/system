@@ -70,8 +70,8 @@ const blank: FormState = {
 };
 
 const fieldClass =
-  'mt-1.5 min-h-11 w-full min-w-0 rounded-xl border border-[#e0e5d8] bg-white px-3.5 text-sm text-[#292d27] outline-none transition placeholder:text-[#9a9f92] focus:border-[#c24e00] focus:ring-4 focus:ring-[#ff7600]/20 disabled:bg-[#f3f4f0]';
-const labelClass = 'block text-sm font-semibold text-[#454a41]';
+  'mt-1.5 min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)] bg-white px-3.5 text-sm text-[var(--text-1)] outline-none transition placeholder:text-[#9a9f92] focus:border-[var(--accent-strong)] focus:ring-4 focus:ring-[#ff7600]/20 disabled:bg-[#f3f4f0]';
+const labelClass = 'block text-sm font-semibold text-[var(--text-1)]';
 
 function configuredUnitFactor(unit: Unit | undefined, baseUnit: Unit | undefined): number | null {
   if (!unit || !baseUnit) return null;
@@ -411,7 +411,7 @@ export function ProductForm({
 
   if (loading)
     return (
-      <div className="grid min-h-64 place-items-center text-sm text-[#6f7569]">
+      <div className="grid min-h-64 place-items-center text-sm text-[var(--text-3)]">
         <span className="flex items-center gap-2">
           <Loader2 className="animate-spin" size={18} />
           Loading product setup…
@@ -424,8 +424,8 @@ export function ProductForm({
         role="alert"
         className="mx-auto max-w-2xl rounded-2xl border border-[#efd4cf] bg-white p-7 text-center shadow-sm"
       >
-        <h1 className="text-xl font-bold text-[#292d27]">Product access required</h1>
-        <p className="mt-2 text-sm text-[#73766f]">
+        <h1 className="text-xl font-bold text-[var(--text-1)]">Product access required</h1>
+        <p className="mt-2 text-sm text-[var(--text-3)]">
           Your account is not allowed to {productId ? 'edit' : 'create'} products in this workspace.
         </p>
         <Link
@@ -440,7 +440,7 @@ export function ProductForm({
     return (
       <div
         role="alert"
-        className="rounded-2xl border border-[#f0d2a7] bg-[#fff8e9] p-5 text-sm text-[#7a4d11]"
+        className="rounded-2xl border border-amber-300/60 dark:border-amber-500/30 bg-amber-50 dark:bg-[var(--warning-soft)] p-5 text-sm text-amber-800 dark:text-[var(--warning)]"
       >
         <p>{loadError}</p>
         <button
@@ -459,22 +459,22 @@ export function ProductForm({
         <div>
           <Link
             href={productHome}
-            className="ui-back-link inline-flex items-center gap-2 text-sm font-semibold text-[#65705c] hover:text-[#20211f]"
+            className="ui-back-link inline-flex items-center gap-2 text-sm font-semibold text-[var(--text-3)] hover:text-[var(--text-1)]"
           >
             <ArrowLeft size={16} />
             Back to products
           </Link>
-          <h1 className="mt-3 text-2xl font-bold tracking-tight text-[#20231f]">
+          <h1 className="mt-3 text-2xl font-bold tracking-tight text-[var(--text-1)]">
             {productId ? 'Edit product' : 'Add product'}
           </h1>
-          <p className="mt-1 text-sm text-[#73766f]">
+          <p className="mt-1 text-sm text-[var(--text-3)]">
             Keep product, price, unit and reorder details accurate for this workspace.
           </p>
         </div>
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#20211f] px-5 text-sm font-bold text-white transition hover:bg-[#315c45] disabled:cursor-wait disabled:opacity-60"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-charcoal)] px-5 text-sm font-bold text-white transition hover:bg-[#315c45] disabled:cursor-wait disabled:opacity-60"
         >
           {saving ? (
             <>
@@ -492,7 +492,7 @@ export function ProductForm({
       {!categories.length || !units.length ? (
         <div
           role="alert"
-          className="rounded-xl border border-[#f0d2a7] bg-[#fff8e9] p-4 text-sm text-[#7a4d11]"
+          className="rounded-xl border border-amber-300/60 dark:border-amber-500/30 bg-amber-50 dark:bg-[var(--warning-soft)] p-4 text-sm text-amber-800 dark:text-[var(--warning)]"
         >
           Add at least one active category and ensure the shared unit catalog has an active unit
           before creating products. Manage categories in{' '}
@@ -503,9 +503,9 @@ export function ProductForm({
         </div>
       ) : null}
 
-      <section className="rounded-2xl border border-[#e6e9e1] bg-white p-4 shadow-sm sm:p-6">
-        <h2 className="text-base font-bold text-[#292d27]">Product identity</h2>
-        <p className="mt-1 text-sm text-[#73766f]">
+      <section className="rounded-2xl border border-[var(--border-1)] bg-white p-4 shadow-sm sm:p-6">
+        <h2 className="text-base font-bold text-[var(--text-1)]">Product identity</h2>
+        <p className="mt-1 text-sm text-[var(--text-3)]">
           SKU is unique within this business; barcode uniqueness is enforced globally by the current
           data model.
         </p>
@@ -552,7 +552,7 @@ export function ProductForm({
             </Select>
           </label>
           <label className={labelClass}>
-            Barcode <span className="font-normal text-[#858880]">(optional)</span>
+            Barcode <span className="font-normal text-[var(--text-3)]">(optional)</span>
             <Input
               className={fieldClass}
               value={form.barcode}
@@ -561,7 +561,7 @@ export function ProductForm({
             />
           </label>
           <label className={labelClass}>
-            Brand <span className="font-normal text-[#858880]">(shared catalog)</span>
+            Brand <span className="font-normal text-[var(--text-3)]">(shared catalog)</span>
             <Select
               className={fieldClass}
               value={form.brandId}
@@ -577,7 +577,7 @@ export function ProductForm({
           </label>
           {canViewSuppliers ? (
             <label className={labelClass}>
-              Supplier <span className="font-normal text-[#858880]">(optional)</span>
+              Supplier <span className="font-normal text-[var(--text-3)]">(optional)</span>
               <Select
                 className={fieldClass}
                 value={form.supplierId}
@@ -593,7 +593,7 @@ export function ProductForm({
             </label>
           ) : null}
           <label className={`${labelClass} sm:col-span-2`}>
-            Description <span className="font-normal text-[#858880]">(optional)</span>
+            Description <span className="font-normal text-[var(--text-3)]">(optional)</span>
             <Textarea
               className={`${fieldClass} min-h-24 py-3`}
               value={form.description}
@@ -606,9 +606,9 @@ export function ProductForm({
 
       <ProductImagePicker images={images} onChange={setImages} disabled={saving} />
 
-      <section className="rounded-2xl border border-[#e6e9e1] bg-white p-4 shadow-sm sm:p-6">
-        <h2 className="text-base font-bold text-[#292d27]">Prices and stock controls</h2>
-        <p className="mt-1 text-sm text-[#73766f]">
+      <section className="rounded-2xl border border-[var(--border-1)] bg-white p-4 shadow-sm sm:p-6">
+        <h2 className="text-base font-bold text-[var(--text-1)]">Prices and stock controls</h2>
+        <p className="mt-1 text-sm text-[var(--text-3)]">
           Currency: {units.length ? 'business currency' : '—'}. Selling price must be at least the
           buying price under current backend rules.
         </p>
@@ -638,7 +638,7 @@ export function ProductForm({
             />
           </label>
           <label className={labelClass}>
-            Wholesale price <span className="font-normal text-[#858880]">(optional)</span>
+            Wholesale price <span className="font-normal text-[var(--text-3)]">(optional)</span>
             <Input
               type="number"
               className={fieldClass}
@@ -671,7 +671,7 @@ export function ProductForm({
               step="1"
               required
             />
-            <span className="mt-1 block text-xs font-normal text-[#858880]">
+            <span className="mt-1 block text-xs font-normal text-[var(--text-3)]">
               Must be equal to or above minimum stock.
             </span>
           </label>
@@ -692,11 +692,11 @@ export function ProductForm({
         </div>
       </section>
 
-      <section className="rounded-2xl border border-[#e6e9e1] bg-white p-4 shadow-sm sm:p-6">
+      <section className="rounded-2xl border border-[var(--border-1)] bg-white p-4 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-[#292d27]">Units and conversions</h2>
-            <p className="mt-1 text-sm text-[#73766f]">
+            <h2 className="text-base font-bold text-[var(--text-1)]">Units and conversions</h2>
+            <p className="mt-1 text-sm text-[var(--text-3)]">
               The default unit is the base. Other conversion factors are measured in base units.
             </p>
           </div>
@@ -704,7 +704,7 @@ export function ProductForm({
             type="button"
             onClick={addAlternateUnit}
             disabled={unitLines.length >= units.length}
-            className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#dfe5d3] px-3 text-sm font-semibold text-[#46523a] hover:bg-[#f4f8e7] disabled:opacity-50"
+            className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[var(--border-2)] px-3 text-sm font-semibold text-[#46523a] hover:bg-[#f4f8e7] disabled:opacity-50"
           >
             <Plus size={16} />
             Add unit
@@ -753,7 +753,7 @@ export function ProductForm({
                 />
               </label>
               {line.isDefault ? (
-                <span className="inline-flex min-h-11 items-center px-3 text-xs font-bold uppercase tracking-wide text-[#c24e00]">
+                <span className="inline-flex min-h-11 items-center px-3 text-xs font-bold uppercase tracking-wide text-[var(--accent-strong)]">
                   Default unit
                 </span>
               ) : (
@@ -771,7 +771,7 @@ export function ProductForm({
             </div>
           ))}
         </div>
-        <label className="mt-4 block max-w-md text-sm font-semibold text-[#454a41]">
+        <label className="mt-4 block max-w-md text-sm font-semibold text-[var(--text-1)]">
           Base unit
           <Select
             className={fieldClass}
@@ -787,14 +787,14 @@ export function ProductForm({
           </Select>
         </label>
         {defaultUnit ? (
-          <p className="mt-2 text-xs text-[#73766f]">
+          <p className="mt-2 text-xs text-[var(--text-3)]">
             Default unit: {defaultUnit.name} ({defaultUnit.symbol}); conversion is 1.
           </p>
         ) : null}
       </section>
 
-      <section className="rounded-2xl border border-[#e6e9e1] bg-white p-4 shadow-sm sm:p-6">
-        <h2 className="text-base font-bold text-[#292d27]">Product details</h2>
+      <section className="rounded-2xl border border-[var(--border-1)] bg-white p-4 shadow-sm sm:p-6">
+        <h2 className="text-base font-bold text-[var(--text-1)]">Product details</h2>
         <div className="mt-5 grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <label className={labelClass}>
             Manufacturer
@@ -856,15 +856,15 @@ export function ProductForm({
                   type="button"
                   onClick={() => change('expiryDays', String(days))}
                   aria-pressed={form.expiryDays === String(days)}
-                  className={`min-h-8 rounded-full border px-2.5 text-xs font-semibold transition ${form.expiryDays === String(days) ? 'border-[#087f5b] bg-[#e7f5ed] text-[#075c43]' : 'border-[#dfe5d3] bg-white text-[#53594f] hover:border-[#087f5b] hover:bg-[#f0f8f3]'}`}
+                  className={`min-h-8 rounded-full border px-2.5 text-xs font-semibold transition ${form.expiryDays === String(days) ? 'border-[#087f5b] bg-[#e7f5ed] text-[#075c43]' : 'border-[var(--border-2)] bg-white text-[var(--text-2)] hover:border-[#087f5b] hover:bg-[#f0f8f3]'}`}
                 >
                   {days} days
                 </button>
               ))}
             </div>
-            <span className="mt-1 block text-[11px] font-normal leading-4 text-[#73766f] dark:text-[#afb5ac]">Optional shelf-life guidance. New receipts can suggest received date + these days; verify the printed batch date.</span>
+            <span className="mt-1 block text-[11px] font-normal leading-4 text-[var(--text-3)]">Optional shelf-life guidance. New receipts can suggest received date + these days; verify the printed batch date.</span>
           </label>
-          <label className="flex min-h-11 items-center gap-3 rounded-xl border border-[#e0e5d8] px-3.5 text-sm font-semibold text-[#454a41]">
+          <label className="flex min-h-11 items-center gap-3 rounded-xl border border-[var(--border-2)] px-3.5 text-sm font-semibold text-[var(--text-1)]">
             <Checkbox
               className="h-4 w-4 accent-[#c24e00]"
               checked={form.requiresExpiry}
@@ -877,14 +877,14 @@ export function ProductForm({
       <div className="flex flex-wrap justify-end gap-3">
         <Link
           href={productHome}
-          className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#dfe5d3] px-5 text-sm font-semibold text-[#4e5549] hover:bg-white"
+          className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[var(--border-2)] px-5 text-sm font-semibold text-[var(--text-2)] hover:bg-white"
         >
           Cancel
         </Link>
         <button
           type="submit"
           disabled={saving || !categories.length || !units.length}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#20211f] px-5 text-sm font-bold text-white hover:bg-[#315c45] disabled:cursor-wait disabled:opacity-60"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-charcoal)] px-5 text-sm font-bold text-white hover:bg-[#315c45] disabled:cursor-wait disabled:opacity-60"
         >
           {saving ? <Loader2 className="animate-spin" size={17} /> : null}
           {productId ? 'Save product' : 'Create product'}

@@ -52,6 +52,8 @@ model Business {
   customers             Customer[]
   customerActivities    CustomerActivity[]
   customerPhotos        CustomerPhoto[]
+  supplierPhotos        SupplierPhoto[]
+  locationPhotos        LocationPhoto[]
   customerTypes         CustomerType[]
   expenses              Expense[]
   expenseCategories     ExpenseCategory[]
@@ -381,6 +383,36 @@ model CustomerPhoto {
   @@index([businessId, customerId])
 }
 
+model SupplierPhoto {
+  id          String   @id
+  businessId  String
+  supplierId  String   @unique
+  data        Bytes    @db.ByteA
+  contentType String   @default("image/webp")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  supplier    Supplier @relation(fields: [businessId, supplierId], references: [businessId, id], onDelete: Cascade)
+
+  @@unique([businessId, supplierId])
+  @@index([businessId, supplierId])
+}
+
+model LocationPhoto {
+  id          String   @id
+  businessId  String
+  locationId  String   @unique
+  data        Bytes    @db.ByteA
+  contentType String   @default("image/webp")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  location    Location @relation(fields: [businessId, locationId], references: [businessId, id], onDelete: Cascade)
+
+  @@unique([businessId, locationId])
+  @@index([businessId, locationId])
+}
+
 model CustomerActivity {
   id          String   @id @default(uuid())
   businessId  String
@@ -446,6 +478,7 @@ model Supplier {
   isActive          Boolean           @default(true)
   contacts          SupplierContact[]
   address           SupplierAddress?
+  photo             SupplierPhoto?
   purchaseOrders    PurchaseOrder[]
   purchaseReturns   PurchaseReturn[]
   payments          Payment[]
@@ -455,6 +488,7 @@ model Supplier {
   updatedAt         DateTime          @updatedAt
 
   @@unique([businessId, supplierCode])
+  @@unique([businessId, id])
   @@index([businessId])
 }
 
@@ -502,6 +536,7 @@ model Location {
   movements       InventoryMovement[]
   business        Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
   manager         User?                 @relation("LocationManager", fields: [managerId], references: [id])
+  photo           LocationPhoto?
   invoices        SalesInvoice[]
   audits          StockAuditItem[]
   stocks          StockBalance[]

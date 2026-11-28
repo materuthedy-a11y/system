@@ -2,7 +2,7 @@
 export function signedChangeClass(value: number): string {
   if (value > 0) return 'font-semibold text-emerald-700 dark:text-emerald-300';
   if (value < 0) return 'font-semibold text-rose-700 dark:text-rose-300';
-  return 'font-semibold text-[#30332e] dark:text-[#e1e4dc]';
+  return 'font-semibold text-[#30332e] dark:text-[var(--text-1)]';
 }
 
 export function formatSignedChange(value: number, maximumFractionDigits = 4): string {

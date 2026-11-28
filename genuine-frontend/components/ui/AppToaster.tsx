@@ -10,11 +10,11 @@ let errorToastRevision = 0;
 const recentErrorToasts = new Map<string, number>();
 const errorToastDedupeWindowMs = 1_500;
 
-const styles: Record<NoticeKind, { icon: typeof CheckCircle2; accent: string; tint: string }> = {
-  success: { icon: CheckCircle2, accent: '#16734a', tint: '#e9f7ef' },
-  error: { icon: AlertCircle, accent: '#dc2626', tint: '#fecaca' },
-  warning: { icon: AlertTriangle, accent: '#a56a08', tint: '#fff7df' },
-  info: { icon: Info, accent: '#3468a8', tint: '#edf5ff' },
+const styles: Record<NoticeKind, { icon: typeof CheckCircle2; accent: string; tint: string; chipClass: string }> = {
+  success: { icon: CheckCircle2, accent: '#16734a', tint: '#e9f7ef', chipClass: '' },
+  error: { icon: AlertCircle, accent: '#dc2626', tint: '#fecaca', chipClass: 'text-[#dc2626] bg-[#fecaca] dark:text-[#f87171] dark:bg-[rgb(239_68_68/0.16)]' },
+  warning: { icon: AlertTriangle, accent: '#a56a08', tint: '#fff7df', chipClass: 'text-[#a56a08] bg-[#fff7df] dark:text-[#fbbf24] dark:bg-[rgb(245_158_11/0.16)]' },
+  info: { icon: Info, accent: '#3468a8', tint: '#edf5ff', chipClass: 'text-[#3468a8] bg-[#edf5ff] dark:text-[#60a5fa] dark:bg-[rgb(29_93_181/0.22)]' },
 };
 
 function ToastCard({ item, kind, message }: { item: Toast; kind: NoticeKind; message: string }) {
@@ -39,15 +39,14 @@ function ToastCard({ item, kind, message }: { item: Toast; kind: NoticeKind; mes
         className={`relative z-10 flex w-[min(390px,calc(100vw-2rem))] items-start gap-3 rounded-2xl border p-4 text-left ring-1 ring-black/[0.06] ${
           isSuccess
             ? 'border-[#22C55E] bg-[#DCFCE7] shadow-[0_12px_32px_rgba(20,30,15,0.18)] dark:border-[#22C55E] dark:bg-[#14532D]'
-            : 'border-[#e2e5dd] bg-white/95 shadow-[0_18px_50px_rgba(20,30,15,0.22)] backdrop-blur-md dark:border-white/10 dark:bg-[#191d19]/95'
+            : 'border-[#e2e5dd] bg-white/95 shadow-[0_18px_50px_rgba(20,30,15,0.22)] backdrop-blur-md dark:border-[var(--border-1)] dark:bg-[#1c1f24]/95'
         }`}
         style={{ borderLeft: `4px solid ${isSuccess ? '#22C55E' : style.accent}` }}
       >
         <span
           className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${
-            isSuccess ? 'bg-[#bbf7d0] text-[#166534] dark:bg-[#166534] dark:text-[#DCFCE7]' : ''
+            isSuccess ? 'bg-[#bbf7d0] text-[#166534] dark:bg-[#166534] dark:text-[#DCFCE7]' : style.chipClass
           }`}
-          style={isSuccess ? undefined : { color: style.accent, backgroundColor: style.tint }}
         >
           {isSuccess ? (
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[19px] w-[19px] overflow-visible">
@@ -63,14 +62,14 @@ function ToastCard({ item, kind, message }: { item: Toast; kind: NoticeKind; mes
             <Icon size={19} />
           )}
         </span>
-        <p className={`min-w-0 flex-1 pt-1 text-sm font-medium leading-5 ${isSuccess ? 'text-[#166534] dark:text-[#DCFCE7]' : 'text-[#30342e] dark:text-[#edf2ec]'}`}>
+        <p className={`min-w-0 flex-1 pt-1 text-sm font-medium leading-5 ${isSuccess ? 'text-[#166534] dark:text-[#DCFCE7]' : 'text-[#30342e] dark:text-[var(--text-1)]'}`}>
           {message}
         </p>
         <button
           type="button"
           onClick={() => toast.dismiss(item.id)}
           aria-label="Dismiss message"
-          className={`rounded-lg p-1 transition ${isSuccess ? 'text-[#166534] hover:bg-[#bbf7d0] dark:text-[#DCFCE7] dark:hover:bg-[#166534]' : 'text-[#858880] hover:bg-[#f1f2ee] hover:text-[#30342e]'}`}
+          className={`rounded-lg p-1 transition ${isSuccess ? 'text-[#166534] hover:bg-[#bbf7d0] dark:text-[#DCFCE7] dark:hover:bg-[#166534]' : 'text-[#858880] hover:bg-[#f1f2ee] hover:text-[#30342e] dark:text-[var(--text-3)] dark:hover:bg-[var(--surface-2)] dark:hover:text-[var(--text-1)]'}`}
         >
           <X size={16} />
         </button>

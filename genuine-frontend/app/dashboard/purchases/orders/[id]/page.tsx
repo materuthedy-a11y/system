@@ -34,7 +34,7 @@ import { Select } from '@/components/ui/forms/select';
 import { Textarea } from '@/components/ui/forms/textarea';
 
 const input =
-  'min-h-10 w-full rounded-xl border border-[#dfe2da] bg-white px-3 text-sm outline-none focus:border-[#c24e00] focus:ring-2 focus:ring-[#ffad66]/40';
+  'min-h-10 w-full rounded-xl border border-[var(--border-2)] bg-white px-3 text-sm outline-none focus:border-[var(--accent-strong)] focus:ring-2 focus:ring-[var(--accent-strong)]/40';
 const decimalPlaces = (value: number) => {
   const [coefficient, exponent = '0'] = value.toString().toLowerCase().split('e');
   return Math.max(0, (coefficient.split('.')[1]?.length ?? 0) - Number(exponent));
@@ -616,7 +616,7 @@ export default function PurchaseOrderDetailPage() {
   }
   if (loading)
     return (
-      <div className="flex items-center justify-center gap-2 rounded-2xl border bg-white p-12 text-sm text-[#73766f]">
+      <div className="flex items-center justify-center gap-2 rounded-2xl border bg-white p-12 text-sm text-[var(--text-3)]">
         <Loader2 className="animate-spin" size={18} />
         Loading purchase orderâ€¦
       </div>
@@ -630,7 +630,7 @@ export default function PurchaseOrderDetailPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/dashboard/purchases"
-          className="ui-back-link inline-flex items-center gap-2 text-sm font-medium text-[#63685f] hover:text-[#20211f]"
+          className="ui-back-link inline-flex items-center gap-2 text-sm font-medium text-[var(--text-3)] hover:text-[var(--text-1)]"
         >
           <ArrowLeft size={16} />
           Back to purchases
@@ -638,7 +638,7 @@ export default function PurchaseOrderDetailPage() {
         {po.status === 'DRAFT' && permissions.includes('purchases.edit') && (
           <Link
             href={`/dashboard/purchases/orders/${id}/edit`}
-            className="inline-flex min-h-10 items-center rounded-xl border border-[#dfe2da] bg-white px-4 text-sm font-semibold text-[#32352e] transition hover:border-[#c24e00] hover:text-[#c24e00]"
+            className="inline-flex min-h-10 items-center rounded-xl border border-[var(--border-2)] bg-white px-4 text-sm font-semibold text-[var(--text-1)] transition hover:border-[var(--accent-strong)] hover:text-[var(--accent-strong)]"
           >
             Edit draft
           </Link>
@@ -656,23 +656,23 @@ export default function PurchaseOrderDetailPage() {
           </button>
         </div>
       )}
-      <header className="flex flex-col gap-4 rounded-2xl border border-[#e6e8e1] bg-white p-5 shadow-sm sm:flex-row sm:items-start sm:justify-between sm:p-7">
+      <header className="flex flex-col gap-4 rounded-2xl border border-[var(--border-1)] bg-white p-5 shadow-sm sm:flex-row sm:items-start sm:justify-between sm:p-7">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#c24e00]">
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[var(--accent-strong)]">
             Purchase order
           </p>
           <h1 className="mt-2 break-all text-2xl font-semibold sm:text-3xl">{po.poNumber}</h1>
-          <p className="mt-2 text-sm text-[#73766f]">
+          <p className="mt-2 text-sm text-[var(--text-3)]">
             {po.supplierName} Â· {po.locationName} Â· Ordered{' '}
             {formatBusinessDate(po.orderDate)}
           </p>
           {po.expectedDeliveryDate && (
-            <p className="mt-1 text-sm text-[#73766f]">
+            <p className="mt-1 text-sm text-[var(--text-3)]">
               Expected delivery Â· {formatBusinessDate(po.expectedDeliveryDate)}
             </p>
           )}
           {po.referenceNumber && (
-            <p className="mt-1 break-words text-sm text-[#73766f]">
+            <p className="mt-1 break-words text-sm text-[var(--text-3)]">
               Reference Â· {po.referenceNumber}
             </p>
           )}
@@ -687,11 +687,11 @@ export default function PurchaseOrderDetailPage() {
           <Summary label="Balance due" value={purchaseMoney(po.balanceDue)} />
         </div>
       </header>
-      <section className="overflow-hidden rounded-2xl border border-[#e6e8e1] bg-white shadow-sm">
-        <div className="border-b border-[#eceee8] px-5 py-4">
+      <section className="overflow-hidden rounded-2xl border border-[var(--border-1)] bg-white shadow-sm">
+        <div className="border-b border-[var(--border-1)] px-5 py-4">
           <h2 className="font-semibold">Items</h2>
         </div>
-        <div className="divide-y divide-[#eceee8]">
+        <div className="divide-y divide-[var(--border-1)]">
           {po.items.map((item) => (
             <div
               key={item.id}
@@ -699,18 +699,18 @@ export default function PurchaseOrderDetailPage() {
             >
               <div className="min-w-0">
                 <p className="truncate font-semibold">{item.productName}</p>
-                <p className="text-xs text-[#73766f]">
+                <p className="text-xs text-[var(--text-3)]">
                   {item.productSku} Â· {item.quantity} ordered
                 </p>
               </div>
               <p className="text-sm">{purchaseMoney(item.unitPrice)} / unit</p>
               <p className="text-sm">Line {purchaseMoney(item.lineTotal)}</p>
-              <p className="text-sm text-[#73766f]">Accepted {item.grnReceivedQty}</p>
+              <p className="text-sm text-[var(--text-3)]">Accepted {item.grnReceivedQty}</p>
               <p className="text-sm font-medium">{item.outstandingQty} outstanding</p>
             </div>
           ))}
         </div>
-        <div className="mx-3 my-3 grid gap-2 rounded-2xl border border-[#e7e1c9] bg-[#f4f1e7] p-4 text-sm shadow-sm sm:ml-auto sm:mr-4 sm:w-80">
+        <div className="mx-3 my-3 grid gap-2 rounded-2xl border border-[var(--border-2)] bg-[#f4f1e7] p-4 text-sm shadow-sm sm:ml-auto sm:mr-4 sm:w-80">
           <MoneyLine label="Subtotal" value={po.subtotal} />
           <MoneyLine label="Shipping" value={po.shippingCost} />
           <MoneyLine label={po.taxRecoverable ? "Tax Â· recoverable" : "Tax Â· non-recoverable (included in stock cost)"} value={po.taxAmount} />
@@ -718,12 +718,12 @@ export default function PurchaseOrderDetailPage() {
           <MoneyLine label="Supplier return credits" value={po.totalReturned} />
           <MoneyLine label="Balance" value={po.balanceDue} bold />
         </div>
-        {po.notes && <p className="border-t p-4 text-sm text-[#73766f]">{po.notes}</p>}
+        {po.notes && <p className="border-t p-4 text-sm text-[var(--text-3)]">{po.notes}</p>}
       </section>
       <div className="grid gap-5 lg:grid-cols-2">
-        <section className="space-y-4 rounded-2xl border border-[#e6e8e1] bg-white p-5 shadow-sm sm:p-6">
+        <section className="space-y-4 rounded-2xl border border-[var(--border-1)] bg-white p-5 shadow-sm sm:p-6">
           <div className="flex items-center gap-2">
-            <PackageCheck className="text-[#c24e00]" size={19} />
+            <PackageCheck className="text-[var(--accent-strong)]" size={19} />
             <h2 className="text-lg font-semibold">Receiving</h2>
           </div>
           {permissions.includes('purchases.approve') &&
@@ -734,7 +734,7 @@ export default function PurchaseOrderDetailPage() {
                   .filter((g) => g.status === 'RECEIVED')
                   .map((g) => (
                     <div className="flex flex-wrap items-center justify-between gap-2" key={g.id}>
-                      <Link href={`/dashboard/purchases/grn/${g.id}`} className="text-sm font-medium hover:text-[#c24e00] hover:underline hover:underline-offset-4 dark:hover:text-[#ffad66]">
+                      <Link href={`/dashboard/purchases/grn/${g.id}`} className="text-sm font-medium hover:text-[var(--accent-strong)] hover:underline hover:underline-offset-4">
                         {g.grnNumber} Â· {g.totalAcceptedQty} accepted
                       </Link>
                       <div className="flex gap-2">
@@ -747,7 +747,7 @@ export default function PurchaseOrderDetailPage() {
                               'Receipt accepted; stock has been updated.'
                             )
                           }
-                          className="min-h-9 rounded-lg border border-[#91c9a7] bg-[#ccebd7] px-3 py-2 text-xs font-bold text-[#0b5d35] transition hover:bg-[#b9e3c9] disabled:opacity-50 dark:border-[#3c8b5a] dark:bg-[#1d4730] dark:text-[#baf0cc] dark:hover:bg-[#25583a]"
+                          className="min-h-9 rounded-lg border border-[#91c9a7] bg-[#ccebd7] px-3 py-2 text-xs font-bold text-[#0b5d35] transition hover:bg-[#b9e3c9] disabled:opacity-50 dark:border-[#3c8b5a] dark:bg-[#1d4730] dark:text-[var(--success)] dark:hover:bg-[#25583a]"
                         >
                           Accept
                         </button>
@@ -758,7 +758,7 @@ export default function PurchaseOrderDetailPage() {
                             setRejectReasonError('');
                             setRejectTarget({ kind: 'grn', id: g.id, number: g.grnNumber });
                           }}
-                          className="min-h-9 rounded-lg border border-[#dfa49d] bg-[#f9d4cf] px-3 py-2 text-xs font-bold text-[#8e2b24] transition hover:bg-[#f4c1b9] disabled:opacity-50 dark:border-[#8c4944] dark:bg-[#4c2424] dark:text-[#ffd1cc] dark:hover:bg-[#602b2b]"
+                          className="min-h-9 rounded-lg border border-[#dfa49d] bg-[#f9d4cf] px-3 py-2 text-xs font-bold text-[#8e2b24] transition hover:bg-[#f4c1b9] disabled:opacity-50 dark:border-[#8c4944] dark:bg-[#4c2424] dark:text-[var(--danger)] dark:hover:bg-[#602b2b]"
                         >
                           Reject
                         </button>
@@ -769,7 +769,7 @@ export default function PurchaseOrderDetailPage() {
             )}
           {canReceive && permissions.includes('purchases.create') && (
             <>
-              <p className="text-sm text-[#73766f]">
+              <p className="text-sm text-[var(--text-3)]">
                 Record quantities delivered; only accepted quantities enter stock after approval.
               </p>
               {receiptError && (
@@ -781,7 +781,7 @@ export default function PurchaseOrderDetailPage() {
                   {receiptError}
                 </p>
               )}
-              <div className="grid gap-3 rounded-xl border border-[#eceee8] bg-[#fafbf8] p-3 sm:grid-cols-2">
+              <div className="grid gap-3 rounded-xl border border-[var(--border-1)] bg-[var(--surface-2)] p-3 sm:grid-cols-2">
                 <label className="text-xs font-semibold">
                   Received date
                   <Input
@@ -853,7 +853,7 @@ export default function PurchaseOrderDetailPage() {
                 return (
                   <div
                     key={line.purchaseOrderItemId}
-                    className="space-y-2 rounded-xl border border-[#eceee8] p-3"
+                    className="space-y-2 rounded-xl border border-[var(--border-1)] p-3"
                   >
                     <div className="flex justify-between gap-2 text-sm">
                       <span className="font-semibold">
@@ -864,7 +864,7 @@ export default function PurchaseOrderDetailPage() {
                           </span>
                         )}
                       </span>
-                      <span className="text-[#73766f]">Open {item.outstandingQty}</span>
+                      <span className="text-[var(--text-3)]">Open {item.outstandingQty}</span>
                     </div>
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                       {(
@@ -880,7 +880,7 @@ export default function PurchaseOrderDetailPage() {
                           (receiptErrorTarget?.itemId === line.purchaseOrderItemId &&
                             receiptErrorTarget.field === field);
                         return (
-                          <label key={field} className="text-[11px] text-[#73766f]">
+                          <label key={field} className="text-[11px] text-[var(--text-3)]">
                             {['Received', 'Accepted', 'Rejected', 'Damaged'][i]}
                             <Input
                               ref={(element) => {
@@ -912,7 +912,7 @@ export default function PurchaseOrderDetailPage() {
                     </div>
                     {item.requiresExpiry && (
                       <div className="grid grid-cols-2 gap-2">
-                        <label className="text-[11px] text-[#73766f]">
+                        <label className="text-[11px] text-[var(--text-3)]">
                           Batch number
                           <Input
                             ref={(element) => {
@@ -942,7 +942,7 @@ export default function PurchaseOrderDetailPage() {
                             maxLength={120}
                           />
                         </label>
-                        <div className="min-w-0 text-[11px] text-[#73766f]">
+                        <div className="min-w-0 text-[11px] text-[var(--text-3)]">
                           <div className="flex flex-wrap items-center justify-between gap-1">
                             <label htmlFor={`receipt-${line.purchaseOrderItemId}-expiry`}>
                               Expiry date{item.expiryDays ? ` · ${item.expiryDays}-day shelf life` : ''}
@@ -988,7 +988,7 @@ export default function PurchaseOrderDetailPage() {
                             className={`${input} mt-1 ${receiptErrorTarget?.itemId === line.purchaseOrderItemId && receiptErrorTarget.field === 'expiryDate' ? 'border-[#b64238] focus:border-[#b64238] focus:ring-[#b64238]/25' : ''}`}
                           />
                           {item.expiryDays ? (
-                            <span className="mt-1 block text-[10px] leading-4 text-[#73766f]">
+                            <span className="mt-1 block text-[10px] leading-4 text-[var(--text-3)]">
                               {suggestedExpiryLabel
                                 ? `Suggested: ${suggestedExpiryLabel}. Confirm the printed batch date and change it if it differs.`
                                 : 'Choose the expiry date printed on this batch.'}
@@ -1003,7 +1003,7 @@ export default function PurchaseOrderDetailPage() {
               <button
                 disabled={!!busy || !receipt.length}
                 onClick={() => void createReceipt()}
-                className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-transparent bg-[#20211f] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#343632] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c24e00] disabled:opacity-50 dark:border-[#6B452B] dark:bg-[#050605] dark:text-[#e7e9e3] dark:hover:border-[#c24e00] dark:hover:bg-[#111510] dark:hover:shadow-[0_0_18px_rgba(255,173,102,0.12)] dark:focus-visible:outline-[#ffad66]"
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-transparent bg-[var(--brand-charcoal)] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--surface-2)] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-50 dark:border-[#6B452B] dark:bg-[#050605] dark:text-[var(--text-1)] dark:hover:border-[var(--accent-strong)] dark:hover:bg-[var(--surface-0)] dark:hover:shadow-[0_0_18px_rgba(255,173,102,0.12)] dark:focus-visible:outline-[var(--accent-strong)]"
               >
                 {busy === 'grn' ? (
                   <Loader2 className="animate-spin" size={16} />
@@ -1015,23 +1015,23 @@ export default function PurchaseOrderDetailPage() {
             </>
           )}
           {!canReceive && (
-            <p className="text-sm text-[#73766f]">
+            <p className="text-sm text-[var(--text-3)]">
               This order is not open for more goods receipts.
             </p>
           )}
-          <div className="border-t border-[#eceee8] pt-3">
+          <div className="border-t border-[var(--border-1)] pt-3">
             <p className="mb-2 text-sm font-semibold">Recorded receipts</p>
             {grns.map((g) => (
-              <div id={`receipt-${g.id}`} key={g.id} className="scroll-mt-24 space-y-2 border-b border-[#eceee8] py-3 last:border-0">
+              <div id={`receipt-${g.id}`} key={g.id} className="scroll-mt-24 space-y-2 border-b border-[var(--border-1)] py-3 last:border-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <Link href={`/dashboard/purchases/grn/${g.id}`} className="text-sm font-semibold hover:text-[#c24e00] hover:underline hover:underline-offset-4 dark:hover:text-[#ffad66]">{g.grnNumber}</Link>
-                    <p className="mt-1 text-xs text-[#73766f]">
+                    <Link href={`/dashboard/purchases/grn/${g.id}`} className="text-sm font-semibold hover:text-[var(--accent-strong)] hover:underline hover:underline-offset-4">{g.grnNumber}</Link>
+                    <p className="mt-1 text-xs text-[var(--text-3)]">
                       Received {g.totalReceivedQty} Â· Accepted {g.totalAcceptedQty} Â· Rejected{' '}
                       {g.totalRejectedQty} Â· Damaged {g.totalDamageQty}
                     </p>
                     {(g.vehicleRegistration || g.driverName || g.waybillNumber || g.notes) && (
-                      <p className="mt-1 break-words text-xs text-[#73766f]">
+                      <p className="mt-1 break-words text-xs text-[var(--text-3)]">
                         {[
                           g.vehicleRegistration && `Vehicle ${g.vehicleRegistration}`,
                           g.driverName && `Driver ${g.driverName}`,
@@ -1043,12 +1043,12 @@ export default function PurchaseOrderDetailPage() {
                       </p>
                     )}
                     {g.receivedDate && (
-                      <p className="mt-1 text-xs text-[#73766f]">
+                      <p className="mt-1 text-xs text-[var(--text-3)]">
                         Received on {formatBusinessDate(g.receivedDate)}
                       </p>
                     )}
                   </div>
-                  <span className="text-sm text-[#73766f]">{g.status}</span>
+                  <span className="text-sm text-[var(--text-3)]">{g.status}</span>
                 </div>
                 {editingGrn === g.id ? (
                   <>
@@ -1061,7 +1061,7 @@ export default function PurchaseOrderDetailPage() {
                         {grnEditError}
                       </p>
                     )}
-                    <div className="grid gap-3 rounded-xl border border-[#eceee8] bg-[#fafbf8] p-3 sm:grid-cols-2">
+                    <div className="grid gap-3 rounded-xl border border-[var(--border-1)] bg-[var(--surface-2)] p-3 sm:grid-cols-2">
                       <label className="text-xs font-semibold">
                         Received date
                         <Input
@@ -1170,7 +1170,7 @@ export default function PurchaseOrderDetailPage() {
                         return (
                           <div
                             key={line.purchaseOrderItemId}
-                            className="space-y-2 rounded-xl border border-[#eceee8] p-3"
+                            className="space-y-2 rounded-xl border border-[var(--border-1)] p-3"
                           >
                             <div className="flex items-center justify-between gap-2">
                               <p className="text-sm font-semibold">
@@ -1194,7 +1194,7 @@ export default function PurchaseOrderDetailPage() {
                                   'damageQuantity',
                                 ] as const
                               ).map((field, i) => (
-                                <label key={field} className="text-[11px] text-[#73766f]">
+                                <label key={field} className="text-[11px] text-[var(--text-3)]">
                                   {['Received', 'Accepted', 'Rejected', 'Damaged'][i]}
                                   <Input
                                     aria-label={`${g.grnNumber} ${['received', 'accepted', 'rejected', 'damaged'][i]} quantity`}
@@ -1236,7 +1236,7 @@ export default function PurchaseOrderDetailPage() {
                               po.items.find((row) => row.id === line.purchaseOrderItemId)
                                 ?.requiresExpiry && (
                                 <div className="grid grid-cols-2 gap-2">
-                                  <label className="text-[11px] text-[#73766f]">
+                                  <label className="text-[11px] text-[var(--text-3)]">
                                     Batch number
                                     <Input
                                       aria-label={`${g.grnNumber} batch number`}
@@ -1271,7 +1271,7 @@ export default function PurchaseOrderDetailPage() {
                                       className={`${input} mt-1 ${invalidLine && grnEditErrorTarget?.field === 'batchNumber' ? 'border-[#b64238] focus:border-[#b64238] focus:ring-[#b64238]/25' : ''}`}
                                     />
                                   </label>
-                                  <label className="text-[11px] text-[#73766f]">
+                                  <label className="text-[11px] text-[var(--text-3)]">
                                     Expiry date
                                     <Input
                                       aria-label={`${g.grnNumber} expiry date`}
@@ -1316,7 +1316,7 @@ export default function PurchaseOrderDetailPage() {
                       <button
                         disabled={!!busy}
                         onClick={() => void saveGrnEdit(g.id)}
-                        className="min-h-9 rounded-lg bg-[#20211f] px-3 text-xs font-bold text-white disabled:opacity-50"
+                        className="min-h-9 rounded-lg bg-[var(--brand-charcoal)] px-3 text-xs font-bold text-white disabled:opacity-50"
                       >
                         {busy === `save-grn-${g.id}` ? 'Savingâ€¦' : 'Save changes'}
                       </button>
@@ -1333,7 +1333,7 @@ export default function PurchaseOrderDetailPage() {
                   <button
                     disabled={!!busy}
                     onClick={() => void beginGrnEdit(g.id)}
-                    className="min-h-9 rounded-lg border border-[#dfe2da] px-3 text-xs font-semibold disabled:opacity-50"
+                    className="min-h-9 rounded-lg border border-[var(--border-2)] px-3 text-xs font-semibold disabled:opacity-50"
                   >
                     {busy === `load-grn-${g.id}` ? 'Loadingâ€¦' : 'Edit receipt'}
                   </button>
@@ -1344,9 +1344,9 @@ export default function PurchaseOrderDetailPage() {
           </div>
         </section>
         <div className="space-y-5">
-          <section className="space-y-3 rounded-2xl border border-[#e6e8e1] bg-white p-5 shadow-sm sm:p-6">
+          <section className="space-y-3 rounded-2xl border border-[var(--border-1)] bg-white p-5 shadow-sm sm:p-6">
             <div className="flex items-center gap-2">
-              <Wallet className="text-[#c24e00]" size={19} />
+              <Wallet className="text-[var(--accent-strong)]" size={19} />
               <h2 className="text-lg font-semibold">Supplier payment</h2>
             </div>
             {permissions.includes('payments.create') && po.balanceDue > 0 ? (
@@ -1424,7 +1424,7 @@ export default function PurchaseOrderDetailPage() {
                       'Payment recorded.'
                     )
                   }
-                  className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#20211f] px-4 text-sm font-semibold text-white disabled:opacity-50"
+                  className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--brand-charcoal)] px-4 text-sm font-semibold text-white disabled:opacity-50"
                 >
                   {busy === 'payment' && <Loader2 className="animate-spin" size={15} />}Record
                   payment
@@ -1436,48 +1436,48 @@ export default function PurchaseOrderDetailPage() {
                 )}
               </>
             ) : (
-              <p className="text-sm text-[#73766f]">
+              <p className="text-sm text-[var(--text-3)]">
                 {po.balanceDue <= 0
                   ? 'This order is fully paid.'
                   : 'Your account cannot record supplier payments.'}
               </p>
             )}
           </section>
-          <section className="space-y-3 rounded-2xl border border-[#e6e8e1] bg-white p-5 shadow-sm sm:p-6" aria-labelledby="supplier-payment-history-heading">
+          <section className="space-y-3 rounded-2xl border border-[var(--border-1)] bg-white p-5 shadow-sm sm:p-6" aria-labelledby="supplier-payment-history-heading">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <Wallet className="text-[#c24e00]" size={19} />
+                <Wallet className="text-[var(--accent-strong)]" size={19} />
                 <h2 id="supplier-payment-history-heading" className="text-lg font-semibold">Payment history</h2>
               </div>
-              {permissions.includes('payments.view') ? <span className="text-xs text-[#73766f]">{payments.length} {payments.length === 1 ? 'payment' : 'payments'}</span> : null}
+              {permissions.includes('payments.view') ? <span className="text-xs text-[var(--text-3)]">{payments.length} {payments.length === 1 ? 'payment' : 'payments'}</span> : null}
             </div>
             {!permissions.includes('payments.view') ? (
-              <p className="text-sm text-[#73766f]">Your account does not have permission to view payment details.</p>
+              <p className="text-sm text-[var(--text-3)]">Your account does not have permission to view payment details.</p>
             ) : paymentsUnavailable ? (
               <p role="status" className="rounded-xl border border-[#efcfcb] bg-[#fff5f3] px-3 py-2 text-sm text-[#9d443e]">Payment history could not be loaded. Use Refresh to try again.</p>
             ) : payments.length === 0 ? (
               <EmptyState compact title="No payments have been recorded for this purchase order." />
             ) : (
-              <ul className="divide-y divide-[#eceee8]">
+              <ul className="divide-y divide-[var(--border-1)]">
                 {payments.map((payment) => (
                   <li key={payment.id} className="py-3 first:pt-0 last:pb-0">
                     <div className="flex min-w-0 items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="break-all text-sm font-semibold text-[#30342e]">{payment.paymentNumber}</p>
-                        <p className="mt-1 text-xs text-[#73766f]">{formatBusinessDate(payment.paymentDate)} · {payment.paymentMethodName} · {payment.status.replace(/_/g, ' ')}</p>
+                        <p className="break-all text-sm font-semibold text-[var(--text-1)]">{payment.paymentNumber}</p>
+                        <p className="mt-1 text-xs text-[var(--text-3)]">{formatBusinessDate(payment.paymentDate)} · {payment.paymentMethodName} · {payment.status.replace(/_/g, ' ')}</p>
                       </div>
-                      <p className="shrink-0 text-right text-sm font-semibold text-[#30342e]">{purchaseMoney(Number(payment.amount))}</p>
+                      <p className="shrink-0 text-right text-sm font-semibold text-[var(--text-1)]">{purchaseMoney(Number(payment.amount))}</p>
                     </div>
-                    {payment.reference ? <p className="mt-2 break-words text-xs text-[#62675f]">Transaction reference: <span className="font-medium text-[#30342e]">{payment.reference}</span></p> : null}
-                    {payment.notes ? <p className="mt-1 break-words text-xs text-[#73766f]">{payment.notes}</p> : null}
+                    {payment.reference ? <p className="mt-2 break-words text-xs text-[var(--text-3)]">Transaction reference: <span className="font-medium text-[var(--text-1)]">{payment.reference}</span></p> : null}
+                    {payment.notes ? <p className="mt-1 break-words text-xs text-[var(--text-3)]">{payment.notes}</p> : null}
                   </li>
                 ))}
               </ul>
             )}
           </section>
-          <section className="space-y-3 rounded-2xl border border-[#e6e8e1] bg-white p-5 shadow-sm sm:p-6">
+          <section className="space-y-3 rounded-2xl border border-[var(--border-1)] bg-white p-5 shadow-sm sm:p-6">
             <div className="flex items-center gap-2">
-              <RotateCcw className="text-[#c24e00]" size={19} />
+              <RotateCcw className="text-[var(--accent-strong)]" size={19} />
               <h2 className="text-lg font-semibold">Supplier returns</h2>
             </div>
             {permissions.includes('purchases.create') &&
@@ -1569,13 +1569,13 @@ export default function PurchaseOrderDetailPage() {
                       'Return request created as draft.'
                     )
                   }
-                  className="min-h-10 rounded-xl bg-[#20211f] px-4 text-sm font-semibold text-white disabled:opacity-50"
+                  className="min-h-10 rounded-xl bg-[var(--brand-charcoal)] px-4 text-sm font-semibold text-white disabled:opacity-50"
                 >
                   Create return request
                 </button>
               </>
             ) : (
-              <p className="text-sm text-[#73766f]">
+              <p className="text-sm text-[var(--text-3)]">
                 {permissions.includes('purchases.create')
                   ? 'No accepted quantity is available to return.'
                   : 'Your account cannot create supplier returns.'}
@@ -1584,7 +1584,7 @@ export default function PurchaseOrderDetailPage() {
             {returns.map((ret) => (
               <div
                 key={ret.id}
-                className="flex flex-wrap items-center justify-between gap-2 border-t border-[#eceee8] pt-3 text-sm"
+                className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-1)] pt-3 text-sm"
               >
                 <span>
                   {ret.returnNumber} Â· {ret.status} Â· {purchaseMoney(ret.totalReturnAmount)}
@@ -1623,7 +1623,7 @@ export default function PurchaseOrderDetailPage() {
           </section>
         </div>
       </div>
-      <section className="flex flex-wrap gap-2 rounded-2xl border border-[#e6e8e1] bg-white p-4 shadow-sm">
+      <section className="flex flex-wrap gap-2 rounded-2xl border border-[var(--border-1)] bg-white p-4 shadow-sm">
         {po.status === 'DRAFT' && permissions.includes('purchases.approve') && (
           <button
             disabled={!!busy}
@@ -1656,7 +1656,7 @@ export default function PurchaseOrderDetailPage() {
           )}
         <button
           onClick={() => void load()}
-          className="ml-auto min-h-10 rounded-xl border border-[#dfe2da] px-4 text-sm font-semibold transition hover:bg-[#f5f6f2] hover:underline"
+          className="ml-auto min-h-10 rounded-xl border border-[var(--border-2)] px-4 text-sm font-semibold transition hover:bg-[var(--surface-2)] hover:underline"
         >
           Refresh
         </button>
@@ -1672,20 +1672,20 @@ export default function PurchaseOrderDetailPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="cancel-order-title"
-            className="w-full max-w-lg rounded-2xl border border-[#e6e8e1] bg-white p-5 shadow-2xl dark:border-[#343a33] dark:bg-[#191d19] sm:p-6"
+            className="w-full max-w-lg rounded-2xl border border-[var(--border-1)] bg-white p-5 shadow-2xl dark:border-[var(--border-2)] dark:bg-[var(--surface-1)] sm:p-6"
           >
             <h2
               id="cancel-order-title"
-              className="text-lg font-semibold text-[#20211f] dark:text-[#e7e9e3]"
+              className="text-lg font-semibold text-[var(--text-1)]"
             >
               Cancel purchase order
             </h2>
-            <p className="mt-2 text-sm text-[#73766f] dark:text-[#aeb5aa]">
+            <p className="mt-2 text-sm text-[var(--text-3)]">
               Enter a reason for cancelling {po.poNumber}. This will be recorded with the order.
             </p>
             <label
               htmlFor="cancel-order-reason"
-              className="mt-4 block text-sm font-medium text-[#32352e] dark:text-[#dce1d7]"
+              className="mt-4 block text-sm font-medium text-[var(--text-1)]"
             >
               Cancellation reason
             </label>
@@ -1699,7 +1699,7 @@ export default function PurchaseOrderDetailPage() {
                 setCancelReason(event.target.value);
                 if (cancelReasonError) setCancelReasonError('');
               }}
-              className="mt-1 w-full resize-y rounded-xl border border-[#dfe2da] bg-white px-3 py-2 text-sm text-[#20211f] outline-none focus:border-[#c24e00] focus:ring-2 focus:ring-[#ffad66]/40 dark:border-[#3b423a] dark:bg-[#111510] dark:text-[#e7e9e3]"
+              className="mt-1 w-full resize-y rounded-xl border border-[var(--border-2)] bg-white px-3 py-2 text-sm text-[var(--text-1)] outline-none focus:border-[var(--accent-strong)] focus:ring-2 focus:ring-[var(--accent-strong)]/40 dark:bg-[var(--surface-0)]"
               placeholder="Why is this order being cancelled?"
               aria-describedby={
                 cancelReasonError ? 'cancel-order-reason-error' : 'cancel-order-reason-count'
@@ -1716,7 +1716,7 @@ export default function PurchaseOrderDetailPage() {
             ) : (
               <p
                 id="cancel-order-reason-count"
-                className="mt-1 text-right text-xs text-[#73766f] dark:text-[#aeb5aa]"
+                className="mt-1 text-right text-xs text-[var(--text-3)]"
               >
                 {cancelReason.length}/500
               </p>
@@ -1726,7 +1726,7 @@ export default function PurchaseOrderDetailPage() {
                 type="button"
                 disabled={!!busy}
                 onClick={() => setCancelDialog(false)}
-                className="min-h-10 rounded-xl border border-[#dfe2da] px-4 text-sm font-semibold text-[#32352e] transition hover:bg-[#f5f6f2] disabled:opacity-50 dark:border-[#3b423a] dark:text-[#dce1d7] dark:hover:bg-[#252a24]"
+                className="min-h-10 rounded-xl border border-[var(--border-2)] px-4 text-sm font-semibold text-[var(--text-1)] transition hover:bg-[var(--surface-2)] disabled:opacity-50"
               >
                 Keep order
               </button>
@@ -1753,15 +1753,15 @@ export default function PurchaseOrderDetailPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="reject-record-title"
-            className="w-full max-w-lg rounded-2xl border border-[#e6e8e1] bg-white p-5 shadow-2xl dark:border-[#343a33] dark:bg-[#191d19] sm:p-6"
+            className="w-full max-w-lg rounded-2xl border border-[var(--border-1)] bg-white p-5 shadow-2xl dark:border-[var(--border-2)] dark:bg-[var(--surface-1)] sm:p-6"
           >
-            <h2 id="reject-record-title" className="text-lg font-semibold text-[#20211f] dark:text-[#e7e9e3]">
+            <h2 id="reject-record-title" className="text-lg font-semibold text-[var(--text-1)]">
               Reject {rejectTarget.kind === 'grn' ? 'goods received note' : 'supplier return'}
             </h2>
-            <p className="mt-2 text-sm text-[#73766f] dark:text-[#aeb5aa]">
+            <p className="mt-2 text-sm text-[var(--text-3)]">
               Enter a reason for rejecting {rejectTarget.number}. This will be recorded with the {rejectTarget.kind === 'grn' ? 'receipt' : 'return'}.
             </p>
-            <label htmlFor="reject-record-reason" className="mt-4 block text-sm font-medium text-[#32352e] dark:text-[#dce1d7]">
+            <label htmlFor="reject-record-reason" className="mt-4 block text-sm font-medium text-[var(--text-1)]">
               Rejection reason
             </label>
             <Textarea
@@ -1774,21 +1774,21 @@ export default function PurchaseOrderDetailPage() {
                 setRejectReason(event.target.value);
                 if (rejectReasonError) setRejectReasonError('');
               }}
-              className="mt-1 w-full resize-y rounded-xl border border-[#dfe2da] bg-white px-3 py-2 text-sm text-[#20211f] outline-none focus:border-[#c24e00] focus:ring-2 focus:ring-[#ffad66]/40 dark:border-[#3b423a] dark:bg-[#111510] dark:text-[#e7e9e3]"
+              className="mt-1 w-full resize-y rounded-xl border border-[var(--border-2)] bg-white px-3 py-2 text-sm text-[var(--text-1)] outline-none focus:border-[var(--accent-strong)] focus:ring-2 focus:ring-[var(--accent-strong)]/40 dark:bg-[var(--surface-0)]"
               placeholder="Why is this record being rejected?"
               aria-describedby={rejectReasonError ? 'reject-record-reason-error' : 'reject-record-reason-count'}
             />
             {rejectReasonError ? (
               <p id="reject-record-reason-error" role="alert" className="mt-1 text-sm text-[#a63832]">{rejectReasonError}</p>
             ) : (
-              <p id="reject-record-reason-count" className="mt-1 text-right text-xs text-[#73766f] dark:text-[#aeb5aa]">{rejectReason.length}/500</p>
+              <p id="reject-record-reason-count" className="mt-1 text-right text-xs text-[var(--text-3)]">{rejectReason.length}/500</p>
             )}
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <button
                 type="button"
                 disabled={!!busy}
                 onClick={() => setRejectTarget(null)}
-                className="min-h-10 rounded-xl border border-[#dfe2da] px-4 text-sm font-semibold text-[#32352e] transition hover:bg-[#f5f6f2] disabled:opacity-50 dark:border-[#3b423a] dark:text-[#dce1d7] dark:hover:bg-[#252a24]"
+                className="min-h-10 rounded-xl border border-[var(--border-2)] px-4 text-sm font-semibold text-[var(--text-1)] transition hover:bg-[var(--surface-2)] disabled:opacity-50"
               >
                 Keep {rejectTarget.kind === 'grn' ? 'receipt' : 'return'}
               </button>
@@ -1810,7 +1810,7 @@ export default function PurchaseOrderDetailPage() {
 function Summary({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className="text-xs text-[#73766f]">{label}</p>
+      <p className="text-xs text-[var(--text-3)]">{label}</p>
       <p className="mt-1 font-semibold">{value}</p>
     </div>
   );
@@ -1828,10 +1828,10 @@ function Gate({ text }: { text: string }) {
     <section className="mx-auto max-w-2xl rounded-2xl border border-[#efd4cf] bg-white p-7 text-center">
       <AlertCircle className="mx-auto text-[#a63832]" />
       <h1 className="mt-3 text-xl font-semibold">Purchase order unavailable</h1>
-      <p className="mt-2 text-sm text-[#73766f]">{text}</p>
+      <p className="mt-2 text-sm text-[var(--text-3)]">{text}</p>
       <Link
         href="/dashboard/purchases"
-        className="mt-5 inline-flex min-h-10 items-center rounded-xl bg-[#20211f] px-4 text-sm font-semibold text-white"
+        className="mt-5 inline-flex min-h-10 items-center rounded-xl bg-[var(--brand-charcoal)] px-4 text-sm font-semibold text-white"
       >
         Back to purchases
       </Link>

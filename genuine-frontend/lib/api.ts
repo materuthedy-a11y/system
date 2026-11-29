@@ -1,4 +1,5 @@
-import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+import { isCacheableGet, offlineCacheRead, offlineCacheWrite } from '@/lib/offlineCache';
 
 // Keep browser traffic same-origin. Next.js rewrites /api/v1 to the configured backend,
 // so HttpOnly refresh cookies work without third-party cookies or browser-exposed API tokens.
@@ -141,7 +142,12 @@ async function rotateRefreshToken(): Promise<{ accessToken: string; expiresIn: n
 }
 
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (isCacheableGet(response.config.method, response.config.url)) {
+      offlineCacheWrite(response.config.url, response.data);
+    }
+    return response;
+  },
   async (error: AxiosError<ApiEnvelope<unknown>>) => {
     const original = error.config as RetriableRequest | undefined;
     const isAuthEntryRequest = /\/auth\/(login|register|refresh|forgot-password|reset-password)(\?|$)/.test(
@@ -165,6 +171,19 @@ apiClient.interceptors.response.use(
             window.location.assign('/login?reason=session-expired');
           }
         }
+      }
+    }
+    // Offline fallback: serve the last cached read for safe GET endpoints.
+    if (!error.response && original && isCacheableGet(original.method, original.url)) {
+      const cached = offlineCacheRead(original.url);
+      if (cached !== null) {
+        return {
+          data: cached,
+          status: 200,
+          statusText: 'OK (offline cache)',
+          headers: {},
+          config: original,
+        } as AxiosResponse;
       }
     }
     if (typeof window !== 'undefined' && !isAuthEntryRequest && error.response?.status !== 401) {

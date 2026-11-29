@@ -19,7 +19,7 @@ export class DebtorQueryDto {
   @IsOptional() @IsString() @MaxLength(120) search?: string;
   @IsOptional() @IsIn(['current', '30', '60', '90', '120']) bucket?: string;
   @IsOptional() @IsIn(['contactable', 'opted_out', 'all']) contactable?: string;
-  @IsOptional() @IsIn(['balance', 'daysOverdue', 'name']) sortBy?: string;
+  @IsOptional() @IsIn(['balance', 'daysOverdue', 'name', 'risk']) sortBy?: string;
   @IsOptional() @IsIn(['asc', 'desc']) sortOrder?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;

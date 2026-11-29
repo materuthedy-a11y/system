@@ -20,6 +20,9 @@ export interface DebtorRow {
   preferredChannel: ReminderChannel | null;
   preferredLanguage: 'sw' | 'en';
   optedOut: boolean;
+  creditLimit: number;
+  riskScore: number;
+  riskLevel: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 }
 
 export interface DebtorListResponse {
@@ -28,7 +31,7 @@ export interface DebtorListResponse {
   page: number;
   limit: number;
   totalPages: number;
-  summary: { debtorCount: number; totalDebt: number; overdueDebt: number; optedOutCount: number; currency: string };
+  summary: { debtorCount: number; totalDebt: number; overdueDebt: number; optedOutCount: number; highRiskCount?: number; currency: string };
 }
 
 export interface AgingResponse {
@@ -119,6 +122,9 @@ export interface DebtorDetail {
   invoiceDebt?: number;
   invoiceCount: number;
   maxDaysOverdue?: number;
+  creditLimit?: number;
+  riskScore?: number;
+  riskLevel?: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
   invoices: DebtorInvoice[];
   preference: {
     optedOut: boolean;
@@ -219,6 +225,12 @@ export const collectionsAPI = {
   },
   async updateSchedule(input: Partial<ReminderSchedule>) {
     return unwrap<ReminderSchedule>(await apiClient.put('/collections/schedule', input));
+  },
+  async matchPayment(query: string) {
+    const qs = new URLSearchParams({ query }).toString();
+    return unwrap<{ data: Array<{ invoiceId: string; invoiceNumber: string; customerId: string; customerName: string; customerCode: string; phone: string; balance: number; status: string; dueDate: string | null; invoiceDate: string }> }>(
+      await apiClient.get(`/collections/match-payment?${qs}`),
+    );
   },
   async paymentInstructions() {
     return unwrap<PaymentInstructions | null>(await apiClient.get('/collections/payment-instructions'));

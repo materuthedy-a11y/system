@@ -3473,7 +3473,7 @@ export class AnalyticsService {
 
   async getMyActivity(userId: string, days = 30) {
     const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-    const [sessions, actions] = await Promise.all([
+    const [sessions, actions, copilotMessages] = await Promise.all([
       this.prisma.userSession.findMany({
         where: { userId, createdAt: { gte: since } },
         orderBy: { createdAt: 'desc' },
@@ -3482,8 +3482,28 @@ export class AnalyticsService {
       }),
       this.prisma.auditLog.findMany({
         where: { userId, createdAt: { gte: since } },
-        select: { createdAt: true, action: true, entityType: true },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+        select: { id: true, createdAt: true, action: true, entityType: true, entityId: true, description: true },
       }),
+      this.prisma.copilotConversation
+        .findMany({
+          where: { userId },
+          select: { id: true },
+        })
+        .then((convos) =>
+          this.prisma.copilotMessage.findMany({
+            where: {
+              conversationId: { in: convos.map((c) => c.id) },
+              role: 'user',
+              createdAt: { gte: since },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 50,
+            select: { id: true, createdAt: true, content: true },
+          }),
+        )
+        .catch(() => [] as Array<{ id: string; createdAt: Date; content: string }>),
     ]);
 
     // System/noise events are excluded so modules reflect real work activity.
@@ -3502,7 +3522,32 @@ export class AnalyticsService {
       activeDates.add(day);
       byModule.set(row.entityType, (byModule.get(row.entityType) ?? 0) + 1);
     }
+    for (const msg of copilotMessages) {
+      const day = msg.createdAt.toISOString().slice(0, 10);
+      byDay.set(day, (byDay.get(day) ?? 0) + 1);
+      activeDates.add(day);
+      byModule.set('Ask AI', (byModule.get('Ask AI') ?? 0) + 1);
+    }
     for (const session of sessions) activeDates.add(session.createdAt.toISOString().slice(0, 10));
+
+    const recentActions = [
+      ...meaningful.slice(0, 15).map((row) => ({
+        id: row.id,
+        kind: 'ACTION' as const,
+        label: row.description || `${row.action} ${row.entityType}`,
+        module: row.entityType,
+        createdAt: row.createdAt,
+      })),
+      ...copilotMessages.slice(0, 10).map((msg) => ({
+        id: msg.id,
+        kind: 'ASK_AI' as const,
+        label: msg.content.length > 90 ? `${msg.content.slice(0, 90)}…` : msg.content,
+        module: 'Ask AI',
+        createdAt: msg.createdAt,
+      })),
+    ]
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, 20);
 
     return {
       days,
@@ -3523,6 +3568,63 @@ export class AnalyticsService {
         ipAddress: s.ipAddress,
         userAgent: s.userAgent,
       })),
+      recentActions,
+    };
+  }
+
+  /** Forward-looking cash position: expected receipts from open invoices by due date, committed payables from approved unpaid expenses. */
+  async getCashFlowForecast(businessId: string) {
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { currency: true },
+    });
+    const currency = business?.currency || 'TZS';
+    const now = Date.now();
+    const DAY = 24 * 60 * 60 * 1000;
+
+    const [invoices, expenses] = await Promise.all([
+      this.prisma.salesInvoice.findMany({
+        where: {
+          businessId,
+          status: { in: ['ISSUED', 'PARTIALLY_PAID', 'OVERDUE'] },
+          balance: { gt: 0 },
+        },
+        select: { balance: true, dueDate: true, invoiceNumber: true },
+      }),
+      this.prisma.expense.findMany({
+        where: { businessId, status: 'APPROVED', paidAt: null },
+        select: { amount: true, expenseNumber: true, expenseDate: true },
+      }),
+    ]);
+
+    const receivables = {
+      overdue: 0, next7: 0, next14: 0, next30: 0, next60: 0, later: 0, undated: 0,
+    };
+    let receivableCount = 0;
+    for (const inv of invoices) {
+      const amt = inv.balance || 0;
+      receivableCount += 1;
+      if (!inv.dueDate) { receivables.undated += amt; continue; }
+      const days = (inv.dueDate.getTime() - now) / DAY;
+      if (days < 0) receivables.overdue += amt;
+      else if (days <= 7) receivables.next7 += amt;
+      else if (days <= 14) receivables.next14 += amt;
+      else if (days <= 30) receivables.next30 += amt;
+      else if (days <= 60) receivables.next60 += amt;
+      else receivables.later += amt;
+    }
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    const totalReceivables = r2(Object.values(receivables).reduce((a, b) => a + b, 0));
+    const next30In = r2(receivables.next7 + receivables.next14 + receivables.next30 + receivables.overdue);
+
+    const payablesTotal = r2(expenses.reduce((a, e) => a + (e.amount || 0), 0));
+
+    return {
+      currency,
+      receivables: { ...receivables, overdue: r2(receivables.overdue), next7: r2(receivables.next7), next14: r2(receivables.next14), next30: r2(receivables.next30), next60: r2(receivables.next60), later: r2(receivables.later), undated: r2(receivables.undated), total: totalReceivables, count: receivableCount },
+      expectedInflow: { next7: r2(receivables.next7 + receivables.overdue), next14: r2(receivables.next7 + receivables.next14 + receivables.overdue), next30: next30In, next60: r2(next30In + receivables.next60) },
+      payables: { committedUnpaid: payablesTotal, count: expenses.length },
+      netNext30: r2(next30In - payablesTotal),
     };
   }
 }

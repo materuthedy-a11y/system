@@ -5,6 +5,8 @@ import { Download, Loader2, RefreshCw, Trash2, WifiOff, X } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { purchaseMoney, purchasesAPI } from '@/lib/api/purchases';
 import { listOfflinePurchaseDrafts, removeOfflinePurchaseDraft, type OfflinePurchaseDraft } from '@/lib/pwa/offlinePurchaseDrafts';
+import { listOfflineSaleDrafts, listOfflinePaymentDrafts, removeOfflineSaleDraft, removeOfflinePaymentDraft, type OfflineSaleDraft, type OfflinePaymentDraft } from '@/lib/pwa/offlineWorkQueue';
+import { salesAPI } from '@/lib/api/sales';
 import { notify } from '@/components/ui/AppToaster';
 
 interface InstallPromptEvent extends Event {
@@ -24,6 +26,8 @@ export function PWAExperience() {
   const [dismissedInstall, setDismissedInstall] = useState(false);
   const [iosInstallHelp, setIosInstallHelp] = useState(false);
   const [pendingDrafts, setPendingDrafts] = useState<OfflinePurchaseDraft[]>([]);
+  const [saleDrafts, setSaleDrafts] = useState<OfflineSaleDraft[]>([]);
+  const [paymentDrafts, setPaymentDrafts] = useState<OfflinePaymentDraft[]>([]);
   const [syncingDrafts, setSyncingDrafts] = useState(false);
   const [syncError, setSyncError] = useState('');
   const [showDraftDetails, setShowDraftDetails] = useState(false);
@@ -33,8 +37,12 @@ export function PWAExperience() {
     const refreshQueue = async () => {
       if (!user?.id || !user.businessId) { setPendingDrafts([]); return; }
       try {
-        const drafts = await listOfflinePurchaseDrafts(user.id, user.businessId);
-        if (active) setPendingDrafts(drafts);
+        const [drafts, sales, payments] = await Promise.all([
+          listOfflinePurchaseDrafts(user.id, user.businessId),
+          listOfflineSaleDrafts(user.id, user.businessId),
+          listOfflinePaymentDrafts(user.id, user.businessId),
+        ]);
+        if (active) { setPendingDrafts(drafts); setSaleDrafts(sales); setPaymentDrafts(payments); }
       } catch {
         if (active) setSyncError('Offline draft storage could not be opened. Your local data may need browser storage access.');
       }
@@ -42,11 +50,13 @@ export function PWAExperience() {
     void refreshQueue();
     const onQueueChanged = () => { void refreshQueue(); };
     window.addEventListener('genuine:offline-purchase-drafts-changed', onQueueChanged);
+    window.addEventListener('genuine:offline-work-drafts-changed', onQueueChanged);
     window.addEventListener('online', onQueueChanged);
     window.addEventListener('focus', onQueueChanged);
     return () => {
       active = false;
       window.removeEventListener('genuine:offline-purchase-drafts-changed', onQueueChanged);
+      window.removeEventListener('genuine:offline-work-drafts-changed', onQueueChanged);
       window.removeEventListener('online', onQueueChanged);
       window.removeEventListener('focus', onQueueChanged);
     };
@@ -169,6 +179,56 @@ export function PWAExperience() {
     }
   }
 
+  async function syncWorkDrafts() {
+    if (!online || syncingDrafts || !user?.id || !user.businessId) return;
+    setSyncingDrafts(true);
+    setSyncError('');
+    try {
+      let synced = 0;
+      for (const draft of saleDrafts) {
+        if (!navigator.onLine) throw new Error('Connection lost. The remaining drafts are still saved on this device.');
+        if (!user.permissions.includes('sales.create')) throw new Error('This account cannot create sales invoices. Switch to an authorized account to sync.');
+        await salesAPI.createInvoice(draft.input);
+        await removeOfflineSaleDraft(draft.id);
+        setSaleDrafts((current) => current.filter((item) => item.id !== draft.id));
+        synced += 1;
+      }
+      for (const draft of paymentDrafts) {
+        if (!navigator.onLine) throw new Error('Connection lost. The remaining drafts are still saved on this device.');
+        if (!user.permissions.includes('payments.create')) throw new Error('This account cannot record payments. Switch to an authorized account to sync.');
+        await salesAPI.recordPayment(draft.invoiceId, draft.input, draft.idempotencyKey);
+        await removeOfflinePaymentDraft(draft.id);
+        setPaymentDrafts((current) => current.filter((item) => item.id !== draft.id));
+        synced += 1;
+      }
+      if (synced) {
+        window.dispatchEvent(new Event('genuine:offline-work-drafts-changed'));
+        notify.success(`${synced} offline ${synced === 1 ? 'item' : 'items'} synced to the server.`);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not sync saved drafts. They remain on this device.';
+      setSyncError(message);
+      notify.error(message);
+    } finally {
+      setSyncingDrafts(false);
+    }
+  }
+
+  async function discardWorkDraft(kind: 'sale' | 'payment', id: string) {
+    try {
+      if (kind === 'sale') {
+        await removeOfflineSaleDraft(id);
+        setSaleDrafts((current) => current.filter((draft) => draft.id !== id));
+      } else {
+        await removeOfflinePaymentDraft(id);
+        setPaymentDrafts((current) => current.filter((draft) => draft.id !== id));
+      }
+      notify.info('Saved offline draft discarded from this device.');
+    } catch {
+      setSyncError('Could not discard this saved draft. It remains on this device.');
+    }
+  }
+
   async function discardDraft(id: string) {
     try {
       await removeOfflinePurchaseDraft(id);
@@ -191,6 +251,7 @@ export function PWAExperience() {
   let bannerSlot = 0;
   const offlineSlot = !online ? bannerSlot++ : -1;
   const draftsSlot = pendingDrafts.length > 0 ? bannerSlot++ : -1;
+  const workDraftsSlot = saleDrafts.length + paymentDrafts.length > 0 ? bannerSlot++ : -1;
   const installSlot = showInstall || showIosHelp ? bannerSlot++ : -1;
   const bannerBottom = (slot: number) => (slot < 0 ? undefined : { bottom: `calc(0.75rem + ${slot * 5.5}rem)` });
 
@@ -210,6 +271,12 @@ export function PWAExperience() {
         return <li key={draft.id} className="flex items-center gap-3 py-2.5 text-xs"><span className="min-w-0 flex-1"><span className="block font-semibold">Purchase draft · {new Date(draft.createdAt).toLocaleString()}</span><span className="mt-0.5 block text-[var(--text-3)]">{draft.input.items.length} item(s) · {purchaseMoney(total)}</span></span><button type="button" onClick={() => void discardDraft(draft.id)} aria-label="Discard saved purchase draft" className="rounded-lg p-2 text-red-600 transition hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/40"><Trash2 size={15} /></button></li>;
       })}</ul> : null}
       {!user?.permissions.includes('purchases.create') ? <p className="mt-2 text-xs text-[#a63832]">This signed-in account cannot create purchase orders. Switch to an authorized account in the matching workspace to sync.</p> : null}
+    </section> : null}
+    {saleDrafts.length + paymentDrafts.length > 0 ? <section aria-label="Saved offline sales and payments" style={bannerBottom(workDraftsSlot)} className={`fixed left-3 z-[86] w-[min(420px,calc(100vw-1.5rem))] rounded-2xl border border-[#d8b454]/40 bg-white/95 p-4 text-[var(--text-1)] shadow-[0_18px_50px_rgba(20,30,15,0.22)] backdrop-blur-xl dark:bg-[var(--surface-1)]/95 dark:text-[var(--text-1)] sm:left-5 ${showInstall || showIosHelp ? 'bottom-[100px]' : 'bottom-3'}`}>
+      <div className="flex items-start gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#fff4d9] text-[#94620c] dark:bg-[#332c1b] dark:text-[#e9c66d]"><RefreshCw size={17} /></span><div className="min-w-0 flex-1"><p className="text-sm font-semibold">{saleDrafts.length + paymentDrafts.length} sales item{saleDrafts.length + paymentDrafts.length === 1 ? '' : 's'} saved on this device</p><p className="mt-1 text-xs leading-5 text-[var(--text-3)]">{saleDrafts.length ? `${saleDrafts.length} draft invoice(s)` : ''}{saleDrafts.length && paymentDrafts.length ? ' · ' : ''}{paymentDrafts.length ? `${paymentDrafts.length} payment(s)` : ''} — not sent yet. Sync creates them on the server safely.</p></div></div>
+      {syncError ? <p role="alert" className="mt-2 text-xs leading-5 text-[#a63832]">{syncError}</p> : null}
+      <div className="mt-3 flex items-center justify-between gap-2"><span className="text-[11px] font-semibold text-[var(--text-3)]">{saleDrafts.map((d) => `Invoice draft · ${new Date(d.createdAt).toLocaleString()}`).concat(paymentDrafts.map((d) => `Payment · ${d.invoiceNumber || d.invoiceId} · ${new Date(d.createdAt).toLocaleString()}`)).join(' | ')}</span><button type="button" onClick={() => void syncWorkDrafts()} disabled={!online || syncingDrafts} className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-lg bg-[var(--brand-charcoal)] px-3 text-xs font-semibold text-white hover:bg-[#353832] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#ffad66] dark:text-[#20211f]">{syncingDrafts ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}{syncingDrafts ? 'Syncing…' : 'Sync now'}</button></div>
+      <div className="mt-2 flex flex-wrap gap-2">{[...saleDrafts.map((d) => ({ kind: 'sale' as const, id: d.id })), ...paymentDrafts.map((d) => ({ kind: 'payment' as const, id: d.id }))].map((item) => <button key={`${item.kind}-${item.id}`} type="button" onClick={() => void discardWorkDraft(item.kind, item.id)} className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 hover:underline dark:text-red-400"><Trash2 size={11} />Discard {item.kind === 'sale' ? 'invoice' : 'payment'} draft</button>)}</div>
     </section> : null}
     {showInstall ? <div role="region" aria-label="Install Mizania" style={bannerBottom(installSlot)} className="fixed bottom-3 left-3 z-[84] flex max-w-[min(390px,calc(100vw-1.5rem))] items-center gap-3 rounded-2xl border border-[#d8b454]/35 bg-white/90 p-3.5 text-[var(--text-1)] shadow-[0_18px_50px_rgba(20,30,15,0.2)] backdrop-blur-xl dark:bg-[var(--surface-1)]/90 sm:bottom-5 sm:left-5">
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#fff2e6] text-[var(--accent-strong)] dark:bg-[#3b2818] dark:text-[var(--accent)]"><Download size={18} /></span>

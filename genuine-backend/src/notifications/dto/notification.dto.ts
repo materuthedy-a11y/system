@@ -239,8 +239,17 @@ export class UpdateInAppPreferenceDto {
   @IsEnum(NotificationEventType)
   eventType: NotificationEventType;
 
+  @IsOptional()
   @IsBoolean()
-  inAppEnabled: boolean;
+  inAppEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  emailEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  smsEnabled?: boolean;
 }
 
 export class EmailConfigDto {

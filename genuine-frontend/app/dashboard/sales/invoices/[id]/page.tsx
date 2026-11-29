@@ -18,6 +18,7 @@ import { InvoicePrintReceipt } from '@/components/sales/InvoicePrintReceipt';
 import { Input } from '@/components/ui/forms/input';
 import { Select } from '@/components/ui/forms/select';
 import { ReminderActions } from '@/components/collections/ReminderActions';
+import { saveOfflinePaymentDraft } from '@/lib/pwa/offlineWorkQueue';
 
 const input = 'min-h-10 w-full rounded-lg border border-[var(--border-2)] bg-white px-3 text-sm text-[var(--text-1)] outline-none focus:border-[var(--accent-strong)] focus:ring-2 focus:ring-[var(--accent)]/30/20';
 
@@ -64,6 +65,20 @@ export default function SalesInvoiceDetailPage() {
     if (!paymentAttempt.current || paymentAttempt.current.signature !== signature) paymentAttempt.current = { signature, key: crypto.randomUUID() };
     paymentInFlight.current = true;
     await perform('Payment recorded. Invoice balances were refreshed from the server.', async () => {
+      if (!navigator.onLine) {
+        const user = useAuthStore.getState().user;
+        if (!user?.id || !user.businessId) throw new Error('Sign in again before saving a payment offline.');
+        await saveOfflinePaymentDraft({
+          id: paymentAttempt.current!.key, userId: user.id, businessId: user.businessId,
+          invoiceId: id, invoiceNumber: invoice.invoiceNumber, createdAt: Date.now(),
+          input, idempotencyKey: paymentAttempt.current!.key,
+        });
+        window.dispatchEvent(new Event('genuine:offline-work-drafts-changed'));
+        notify.info('Payment saved on this device. It will sync when you are back online.');
+        paymentAttempt.current = null;
+        setPaymentAmount(''); setPaymentMethodId(''); setPaymentReference(''); setPaymentNotes(''); setShowPayment(false);
+        return;
+      }
       await recordPayment(id, input, paymentAttempt.current!.key);
       paymentAttempt.current = null;
       setPaymentAmount(''); setPaymentMethodId(''); setPaymentReference(''); setPaymentNotes(''); setShowPayment(false);

@@ -17,6 +17,7 @@ import { useBusinessProfileStore } from '@/store/businessProfileStore';
 import { Checkbox } from '@/components/ui/forms/checkbox';
 import { EntityAvatar, EntityPhotoField } from '@/components/ui/EntityPhoto';
 import { Input } from '@/components/ui/forms/input';
+import { PasswordInput } from '@/components/ui/forms/password-input';
 import { Select } from '@/components/ui/forms/select';
 import { Textarea } from '@/components/ui/forms/textarea';
 
@@ -300,7 +301,7 @@ export default function SettingsPage({ initialSection = 'profile' }: { initialSe
           <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-rose-600 dark:text-rose-400">Danger zone</p>
           <h2 id="danger-confirm-title" className="mt-1 text-lg font-bold">Close this business</h2>
           <p className="mt-2 text-sm leading-6 text-[var(--text-2)] dark:text-white/65">The workspace is hidden immediately and permanently purged after the retention period. All sessions are signed out. Enter your password to confirm.</p>
-          <label className={`${label} mt-3`}>Your password<Input type="password" required autoComplete="current-password" className={field} disabled={busy} value={dangerPassword} onChange={(e) => setDangerPassword(e.target.value)} placeholder="Confirm with your password"/></label>
+          <label className={`${label} mt-3`}>Your password<PasswordInput required autoComplete="current-password" className={field} disabled={busy} value={dangerPassword} onChange={(e) => setDangerPassword(e.target.value)} placeholder="Confirm with your password"/></label>
           <div className="mt-4 flex justify-end gap-2">
             <button type="button" disabled={busy} onClick={() => setDangerConfirm(null)} className="min-h-10 rounded-xl border border-[var(--border-1)] px-4 text-sm font-semibold text-[var(--text-2)] hover:bg-[var(--surface-2)] dark:border-white/10 dark:text-white dark:hover:bg-white/5">Cancel</button>
             <button type="button" disabled={busy || !dangerPassword} onClick={() => void closeBusiness()} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-bold text-white transition hover:bg-rose-500 disabled:opacity-60">{busy ? 'Closing…' : 'Close business'}</button>

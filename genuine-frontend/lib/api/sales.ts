@@ -183,6 +183,7 @@ export interface CreateSalesInvoiceInput {
   notes?: string;
   attachments?: string[];
   requiresApproval?: boolean;
+  idempotencyKey?: string;
 }
 
 export interface UpdateSalesInvoiceInput {

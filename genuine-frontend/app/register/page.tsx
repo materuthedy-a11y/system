@@ -3,11 +3,11 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useMemo, useState } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
 import { AuthField, AuthFrame, FormError, reportAuthError, SubmitButton } from '@/components/auth/AuthFrame';
 import { FormField } from '@/components/ui/forms/field';
 import { Select } from '@/components/ui/forms/select';
 import { AuthLoadingOverlay } from '@/components/auth/AuthLoadingOverlay';
+import { PasswordToggle } from '@/components/ui/forms/password-input';
 import { useAuthStore } from '@/store/authStore';
 
 const passwordRules = [
@@ -112,12 +112,12 @@ export default function RegisterPage() {
             </Select>
           )}
         </FormField>
-        <AuthField label="Password" id="password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="Create a strong password" value={password} onChange={setPassword} disabled={isSubmitting} maxLength={128} suffix={<button type="button" onClick={() => setShowPassword((shown) => !shown)} aria-label={showPassword ? 'Hide password' : 'Show password'} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-[var(--text-3)] hover:text-[var(--text-1)]">{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button>} />
+        <AuthField label="Password" id="password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="Create a strong password" value={password} onChange={setPassword} disabled={isSubmitting} maxLength={128} suffix={<PasswordToggle show={showPassword} disabled={isSubmitting} onToggle={() => setShowPassword((shown) => !shown)} />} />
         <div className="grid gap-1.5 rounded-xl border border-white/15 bg-black/20 px-3.5 py-3 text-xs backdrop-blur-sm sm:grid-cols-2">
           {passwordRules.map((rule, index) => <p key={rule.label} className={matchedRules[index] ? 'font-medium text-emerald-400' : 'font-medium text-red-400'}><span className="mr-1.5">{matchedRules[index] ? '✓' : '○'}</span>{rule.label}</p>)}
           <p className={password.length <= 128 ? 'text-white/75' : 'font-medium text-red-400'}><span className="mr-1.5">{password.length <= 128 ? '○' : '!'}</span>Maximum 128 characters</p>
         </div>
-        <AuthField label="Confirm password" id="confirmPassword" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="Type your password again" value={confirmPassword} onChange={setConfirmPassword} disabled={isSubmitting} maxLength={128} />
+        <AuthField label="Confirm password" id="confirmPassword" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="Type your password again" value={confirmPassword} onChange={setConfirmPassword} disabled={isSubmitting} maxLength={128} suffix={<PasswordToggle show={showPassword} disabled={isSubmitting} onToggle={() => setShowPassword((shown) => !shown)} />} />
         <p className="text-xs leading-5 text-white/70">By creating an account, you confirm that you are authorized to set up this business workspace.</p>
         <SubmitButton loading={isSubmitting || isRedirecting}>Create account <span aria-hidden="true">→</span></SubmitButton>
         <p className="text-center text-sm text-white/75">Already have an account? <Link href="/login" className="font-semibold text-white underline-offset-4 hover:underline">Sign in</Link></p>

@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, LockKeyhole } from 'lucide-react';
+import { LockKeyhole } from 'lucide-react';
 import { AuthField, AuthFrame, FormError, reportAuthError } from '@/components/auth/AuthFrame';
+import { PasswordToggle } from '@/components/ui/forms/password-input';
 import { AuthLoadingOverlay } from '@/components/auth/AuthLoadingOverlay';
 import { notify } from '@/components/ui/AppToaster';
 import { authAPI, getApiError } from '@/lib/api';
@@ -110,7 +111,7 @@ export default function LoginPage() {
           onChange={setPassword}
           disabled={isSubmitting}
           maxLength={128}
-          suffix={<button type="button" onClick={() => setShowPassword((shown) => !shown)} aria-label={showPassword ? 'Hide password' : 'Show password'} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-[var(--text-3)] hover:text-[var(--text-1)]">{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button>}
+          suffix={<PasswordToggle show={showPassword} disabled={isSubmitting} onToggle={() => setShowPassword((shown) => !shown)} />}
         />
         <div className="-mt-2 flex justify-end">
           <Link href="/forgot-password" className="text-sm font-semibold text-[#ffad66] hover:text-white">Forgot password?</Link>

@@ -50,7 +50,30 @@ export function SupplierForm({ supplier }: { supplier?: Supplier }) {
     let creditLimit: number; let openingBalance: number;
     try { creditLimit = amount(form.creditLimit, 'Credit limit'); openingBalance = amount(form.openingBalance, 'Opening balance'); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Check the amount fields.'); return; }
     const remainingContacts = supplier?.contacts.slice(1).map(({ firstName, lastName, email, phone, position }) => ({ firstName, lastName, email, phone, position: position || undefined })) || [];
-    const payload: SupplierInput = { name, email, phone: phone.replace(/[\s()-]/g, ''), description: form.description.trim() || undefined, secondaryPhone: form.secondaryPhone.trim() || undefined, taxId: form.taxId.trim() || undefined, bankName: form.bankName.trim() || undefined, bankAccountNumber: form.bankAccountNumber.trim() || undefined, bankSwiftCode: form.bankSwiftCode.trim() || undefined, creditLimit, paymentTerms: form.paymentTerms, isActive: form.isActive, ...(hasContact ? { contacts: [{ firstName: form.contactFirstName.trim(), lastName: form.contactLastName.trim(), email: form.contactEmail.trim(), phone: form.contactPhone.trim().replace(/[\s()-]/g, ''), position: form.contactPosition.trim() || undefined }, ...remainingContacts] } : supplier?.contacts.length ? { contacts: remainingContacts } : {}), ...(hasAddress ? { address: { street: form.street.trim(), city: form.city.trim(), region: form.region.trim(), postalCode: form.postalCode.trim(), country: form.country.trim() || 'Tanzania' } } : supplier?.address ? { address: null } : {}) };
+    const payload: SupplierInput = {
+      name,
+      email,
+      phone: phone.replace(/[\s()-]/g, ''),
+      description: form.description.trim() || undefined,
+      secondaryPhone: form.secondaryPhone.trim() || undefined,
+      taxId: form.taxId.trim() || undefined,
+      bankName: supplier ? form.bankName.trim() : form.bankName.trim() || undefined,
+      bankAccountNumber: supplier ? form.bankAccountNumber.trim() : form.bankAccountNumber.trim() || undefined,
+      bankSwiftCode: supplier ? form.bankSwiftCode.trim() : form.bankSwiftCode.trim() || undefined,
+      creditLimit,
+      paymentTerms: form.paymentTerms,
+      isActive: form.isActive,
+      ...(hasContact
+        ? { contacts: [{ firstName: form.contactFirstName.trim(), lastName: form.contactLastName.trim(), email: form.contactEmail.trim(), phone: form.contactPhone.trim().replace(/[\s()-]/g, ''), position: form.contactPosition.trim() || undefined }, ...remainingContacts] }
+        : supplier?.contacts.length
+          ? { contacts: remainingContacts }
+          : {}),
+      ...(hasAddress
+        ? { address: { street: form.street.trim(), city: form.city.trim(), region: form.region.trim(), postalCode: form.postalCode.trim(), country: form.country.trim() || 'Tanzania' } }
+        : supplier?.address
+          ? { address: null }
+          : {}),
+    };
     if (!supplier) { payload.supplierCode = form.supplierCode.trim() || undefined; payload.openingBalance = openingBalance; }
     if (supplier ? photo !== undefined : typeof photo === 'string') payload.photo = photo;
     setLoading(true);

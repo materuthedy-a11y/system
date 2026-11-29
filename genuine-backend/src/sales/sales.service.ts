@@ -124,6 +124,17 @@ export class SalesService {
     userId: string,
     dto: CreateSalesInvoiceDto,
   ): Promise<SalesInvoiceResponseDto> {
+    const idempotencyHash = dto.idempotencyKey
+      ? createHash('sha256').update(dto.idempotencyKey).digest('hex')
+      : null;
+    if (idempotencyHash) {
+      const existing = await this.prisma.salesInvoice.findFirst({
+        where: { businessId, idempotencyKey: idempotencyHash },
+        include: invoiceInclude,
+      });
+      if (existing)
+        return this.mapInvoice(existing, await this.invoiceRefundTotal(businessId, existing));
+    }
     await assertLocationAccess(this.prisma, businessId, userId, dto.locationId);
     this.exclusiveDiscount(dto.discountAmount, dto.discountPercentage);
     const customer = await this.prisma.customer.findFirst({
@@ -230,6 +241,7 @@ export class SalesService {
             paymentTerms: terms,
             salespersonId: salesperson.id,
             referenceNumber: dto.referenceNumber,
+            idempotencyKey: idempotencyHash,
             notes: dto.notes,
             attachments: dto.attachments ? JSON.stringify(dto.attachments) : null,
             createdBy: userId,

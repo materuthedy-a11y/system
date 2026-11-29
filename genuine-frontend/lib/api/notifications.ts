@@ -18,7 +18,7 @@ export interface InboxNotification {
   archivedAt?: string | null;
 }
 export interface InboxPage { data: InboxNotification[]; unreadCount: number; total: number; page: number; limit: number; totalPages: number; }
-export interface InAppPreference { eventType: NotificationEventType; inAppEnabled: boolean; }
+export interface InAppPreference { eventType: NotificationEventType; inAppEnabled: boolean; emailEnabled: boolean; smsEnabled: boolean; }
 export interface NotificationLogPage {
   data: Array<{ id: string; type: NotificationType; eventType: NotificationEventType | 'SMS_TEST'; status: string; subject: string; attemptCount: number; createdAt: string; recipientCount: number; sentCount: number; failedCount: number }>;
   total: number; page: number; limit: number; totalPages: number;
@@ -63,8 +63,8 @@ export const notificationsAPI = {
   async preferences() {
     return unwrap<InAppPreference[]>(await apiClient.get('/notifications/preferences/in-app'));
   },
-  async updatePreference(eventType: NotificationEventType, inAppEnabled: boolean) {
-    return unwrap<InAppPreference>(await apiClient.patch('/notifications/preferences/in-app', { eventType, inAppEnabled }));
+  async updatePreference(eventType: NotificationEventType, patch: { inAppEnabled?: boolean; emailEnabled?: boolean; smsEnabled?: boolean }) {
+    return unwrap<InAppPreference>(await apiClient.patch('/notifications/preferences/in-app', { eventType, ...patch }));
   },
   async deliveryLog(filters: { status?: string; type?: NotificationType; eventType?: NotificationEventType; page?: number; limit?: number } = {}) {
     return unwrap<NotificationLogPage>(await apiClient.get('/notifications', { params: filters }));

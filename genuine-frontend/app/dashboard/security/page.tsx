@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, KeyRound, Loader2, Monitor, RefreshCw, ShieldCheck, Smartphone, X } from 'lucide-react';
+import { ArrowLeft, KeyRound, Loader2, Monitor, RefreshCw, ShieldCheck, Smartphone, X } from 'lucide-react';
 import { FormError, SubmitButton } from '@/components/auth/AuthFrame';
 import { FormField } from '@/components/ui/forms/field';
-import { Input } from '@/components/ui/forms/input';
+import { PasswordInput } from '@/components/ui/forms/password-input';
 import { AuthLoadingOverlay } from '@/components/auth/AuthLoadingOverlay';
 import { authAPI, getApiError, type ActiveAuthSession } from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
@@ -26,7 +26,6 @@ export default function SecurityPage() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
-  const [showPasswords, setShowPasswords] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [sessions, setSessions] = useState<ActiveAuthSession[]>([]);
@@ -96,20 +95,19 @@ export default function SecurityPage() {
           <FormError message={error} />
           <FormField label="Current password" htmlFor="currentPassword" className="gap-2">
             {(control) => (
-              <Input {...control} id="currentPassword" name="currentPassword" type={showPasswords ? 'text' : 'password'} autoComplete="current-password" placeholder="Enter current password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} disabled={isSubmitting} required className="h-12" />
+              <PasswordInput {...control} id="currentPassword" name="currentPassword" autoComplete="current-password" placeholder="Enter current password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} disabled={isSubmitting} required className="h-12" />
             )}
           </FormField>
           <FormField label="New password" htmlFor="newPassword" className="gap-2">
             {(control) => (
-              <Input {...control} id="newPassword" name="newPassword" type={showPasswords ? 'text' : 'password'} autoComplete="new-password" placeholder="8+ chars, upper/lowercase, number, symbol" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} disabled={isSubmitting} required maxLength={128} className="h-12" />
+              <PasswordInput {...control} id="newPassword" name="newPassword" autoComplete="new-password" placeholder="8+ chars, upper/lowercase, number, symbol" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} disabled={isSubmitting} required maxLength={128} className="h-12" />
             )}
           </FormField>
           <FormField label="Confirm new password" htmlFor="confirmPassword" className="gap-2">
             {(control) => (
-              <Input {...control} id="confirmPassword" name="confirmPassword" type={showPasswords ? 'text' : 'password'} autoComplete="new-password" placeholder="Type the new password again" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} disabled={isSubmitting} required maxLength={128} className="h-12" />
+              <PasswordInput {...control} id="confirmPassword" name="confirmPassword" autoComplete="new-password" placeholder="Type the new password again" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} disabled={isSubmitting} required maxLength={128} className="h-12" />
             )}
           </FormField>
-          <button type="button" onClick={() => setShowPasswords((shown) => !shown)} className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--text-3)] hover:text-[var(--text-1)]">{showPasswords ? <EyeOff size={15} /> : <Eye size={15} />}{showPasswords ? 'Hide passwords' : 'Show passwords'}</button>
           <SubmitButton loading={isSubmitting}>Update password <span aria-hidden="true">→</span></SubmitButton>
         </form>
       </section>

@@ -103,6 +103,12 @@ export class CollectionsController {
     return this.collections.updatePreference(businessId, customerId, dto);
   }
 
+  @Get('match-payment')
+  @RequirePermission('collections.view', 'payments.view')
+  matchPayment(@Business() businessId: string, @Query('query') query: string) {
+    return this.collections.matchPaymentReference(businessId, query || '');
+  }
+
   @Get('payment-instructions')
   @RequirePermission('collections.view', 'collections.configure')
   paymentInstructions(@Business() businessId: string) {

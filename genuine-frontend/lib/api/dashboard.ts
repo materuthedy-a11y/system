@@ -238,6 +238,10 @@ export const dashboardAPI = {
     };
   },
 
+  async getCashFlow() {
+    const response = await apiClient.get<CashFlowForecast | { data: CashFlowForecast }>('/analytics/cash-flow');
+    return unwrap<CashFlowForecast>(response);
+  },
   async getMyActivity(days = 30) {
     const response = await apiClient.get<MyActivityResponse | { data: MyActivityResponse }>(
       '/analytics/my-activity',
@@ -247,12 +251,21 @@ export const dashboardAPI = {
   },
 };
 
+export interface CashFlowForecast {
+  currency: string;
+  receivables: { overdue: number; next7: number; next14: number; next30: number; next60: number; later: number; undated: number; total: number; count: number };
+  expectedInflow: { next7: number; next14: number; next30: number; next60: number };
+  payables: { committedUnpaid: number; count: number };
+  netNext30: number;
+}
+
 export interface MyActivityResponse {
   days: number;
   summary: { sessions: number; actions: number; activeDays: number; topModule: string | null };
   daily: Array<{ date: string; count: number }>;
   modules: Array<{ module: string; count: number }>;
   sessions: Array<{ id: string; startedAt: string; ipAddress: string | null; userAgent: string | null }>;
+  recentActions?: Array<{ id: string; kind: 'ACTION' | 'ASK_AI'; label: string; module: string; createdAt: string }>;
 }
 
 function paymentSourceLabel(row: PaymentRow) {

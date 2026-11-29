@@ -136,6 +136,13 @@ export class AnalyticsController {
     );
   }
 
+  @Get('cash-flow')
+  @RequirePermission('reports.view', 'collections.view')
+  @ApiOperation({ summary: 'Get forward-looking cash flow forecast (expected receipts vs committed payables)' })
+  cashFlow(@Business() businessId: string) {
+    return this.analytics.getCashFlowForecast(businessId);
+  }
+
   @Get('forecast')
   @RequirePermission('reports.view')
   forecast(

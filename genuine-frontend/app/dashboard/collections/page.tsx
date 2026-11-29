@@ -18,6 +18,7 @@ const btn = 'inline-flex min-h-10 items-center gap-2 rounded-md bg-[#ff7600] px-
 const btnGhost = 'inline-flex min-h-10 items-center gap-2 rounded-md border border-[var(--border-1)] bg-white px-4 text-sm font-semibold text-[var(--text-1)] hover:bg-[var(--surface-2)] disabled:opacity-50 dark:border-white/15 dark:bg-[var(--surface-0)] dark:text-white/80';
 const stageLabel: Record<string, string> = { DUE_SOON: 'Due soon', DUE_DATE: 'Due today', EARLY_OVERDUE: 'Early overdue', OVERDUE: 'Overdue', LONG_OVERDUE: 'Long overdue' };
 const statusClass: Record<string, string> = { SENT: 'bg-emerald-600 text-white', FAILED: 'bg-rose-600 text-white', SCHEDULED: 'bg-blue-600 text-white', CANCELLED: 'bg-slate-500 text-white', SKIPPED: 'bg-amber-500 text-amber-950' };
+const riskClass: Record<string, string> = { LOW: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200', MEDIUM: 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200', HIGH: 'bg-orange-100 text-orange-800 dark:bg-orange-950/40 dark:text-orange-200', CRITICAL: 'bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200' };
 
 type Tab = 'debtors' | 'recommendations' | 'history' | 'settings';
 
@@ -110,14 +111,15 @@ function DebtorsTab({ canManage, onOpen }: { canManage: boolean; onOpen: (id: st
         <Select className={`${input} w-auto`} value={contactable} onChange={(e) => { setContactable(e.target.value); setPage(1); }}>
           <option value="">All customers</option><option value="contactable">Contactable</option><option value="opted_out">Opted out</option>
         </Select>
+        <MatchPaymentBox currency={currency} />
       </div>
       {error ? <p className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200">{error}</p> : null}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[860px] text-left text-sm">
-          <thead className="text-xs uppercase text-[var(--text-3)]"><tr><th className="px-3 py-2">Customer</th><th className="px-3 py-2">Contact</th><th className="px-3 py-2 text-right">Debt</th><th className="px-3 py-2 text-right">Invoices</th><th className="px-3 py-2 text-right">Oldest due</th><th className="px-3 py-2 text-right">Days overdue</th><th className="px-3 py-2">Status</th><th className="px-3 py-2 text-right">Actions</th></tr></thead>
+          <thead className="text-xs uppercase text-[var(--text-3)]"><tr><th className="px-3 py-2">Customer</th><th className="px-3 py-2">Contact</th><th className="px-3 py-2 text-right">Debt</th><th className="px-3 py-2 text-right">Invoices</th><th className="px-3 py-2 text-right">Oldest due</th><th className="px-3 py-2 text-right">Days overdue</th><th className="px-3 py-2">Risk</th><th className="px-3 py-2">Status</th><th className="px-3 py-2 text-right">Actions</th></tr></thead>
           <tbody className="divide-y divide-[var(--border-1)] dark:divide-white/[0.07]">
-            {loading ? <tr><td colSpan={8} className="px-3 py-8 text-center"><Loader2 className="inline animate-spin" size={18} /></td></tr>
-              : !res?.data.length ? <tr><td colSpan={8} className="px-3 py-8"><EmptyState compact title="No outstanding debtors match these filters." /></td></tr>
+            {loading ? <tr><td colSpan={9} className="px-3 py-8 text-center"><Loader2 className="inline animate-spin" size={18} /></td></tr>
+              : !res?.data.length ? <tr><td colSpan={9} className="px-3 py-8"><EmptyState compact title="No outstanding debtors match these filters." /></td></tr>
               : res.data.map((row) => <tr key={row.customerId} className="hover:bg-emerald-50/40 dark:hover:bg-emerald-950/10">
                 <td className="px-3 py-2.5"><button className="font-semibold text-[var(--text-1)] underline-offset-2 hover:underline dark:text-emerald-200" onClick={() => onOpen(row.customerId)}>{row.name}</button><div className="text-xs text-[var(--text-3)]">{row.customerCode}</div></td>
                 <td className="px-3 py-2.5 text-xs"><div className="break-all">{row.phone}</div><div className="max-w-44 truncate text-[var(--text-3)]" title={row.email}>{row.email}</div></td>
@@ -125,6 +127,7 @@ function DebtorsTab({ canManage, onOpen }: { canManage: boolean; onOpen: (id: st
                 <td className="px-3 py-2.5 text-right tabular-nums">{row.invoiceCount}</td>
                 <td className="px-3 py-2.5 text-right text-xs">{row.oldestDueDate ? formatBusinessDate(row.oldestDueDate) : '—'}</td>
                 <td className={`px-3 py-2.5 text-right font-semibold tabular-nums ${row.maxDaysOverdue > 0 ? 'text-rose-700 dark:text-rose-300' : 'text-[var(--text-2)]'}`}>{row.maxDaysOverdue}</td>
+                <td className="px-3 py-2.5"><span className={`rounded-md px-2 py-1 text-[11px] font-bold ${riskClass[row.riskLevel] || riskClass.LOW}`} title={`Risk score ${row.riskScore}/100`}>{row.riskLevel} · {row.riskScore}</span></td>
                 <td className="px-3 py-2.5">{row.optedOut ? <span className="rounded-md bg-slate-200 px-2 py-1 text-[11px] font-bold text-slate-700 dark:bg-white/10 dark:text-white/70">Opted out</span> : !row.contactable ? <span className="rounded-md bg-amber-100 px-2 py-1 text-[11px] font-bold text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">No contact</span> : <span className="rounded-md bg-emerald-100 px-2 py-1 text-[11px] font-bold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">Contactable</span>}</td>
                 <td className="px-3 py-2.5 text-right"><div className="flex justify-end gap-1">
                   <button title="View debt detail" onClick={() => onOpen(row.customerId)} className="rounded-md px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40">Detail</button>
@@ -143,6 +146,47 @@ function DebtorsTab({ canManage, onOpen }: { canManage: boolean; onOpen: (id: st
       </div> : null}
     </div>
     {sendTarget ? <SendReminderModal debtor={sendTarget} onClose={() => setSendTarget(null)} onSent={() => { setSendTarget(null); void load(); }} /> : null}
+  </div>;
+}
+
+// ---------------- Match incoming payment ----------------
+
+function MatchPaymentBox({ currency }: { currency: string }) {
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<Array<{ invoiceId: string; invoiceNumber: string; customerName: string; customerCode: string; balance: number; dueDate: string | null }> | null>(null);
+  const [open, setOpen] = useState(false);
+  const req = useRef(0);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) { setResults(null); setOpen(false); return; }
+    const id = ++req.current;
+    const t = window.setTimeout(() => {
+      collectionsAPI.matchPayment(q)
+        .then((r) => { if (id === req.current) { setResults(r.data); setOpen(true); } })
+        .catch(() => { if (id === req.current) { setResults([]); setOpen(true); } });
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [query]);
+
+  return <div className="relative w-full sm:w-72">
+    <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-3)]" />
+    <Input className={`${input} pl-9`} placeholder="Match incoming payment…" value={query}
+      onChange={(e) => setQuery(e.target.value)}
+      onFocus={() => { if (results?.length) setOpen(true); }}
+      onBlur={() => window.setTimeout(() => setOpen(false), 150)} />
+    {open && query.trim().length >= 2 ? <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border border-[var(--border-1)] bg-white shadow-lg dark:border-white/10 dark:bg-[var(--surface-0)]">
+      {results === null ? <p className="px-3 py-2.5 text-xs text-[var(--text-3)]">Searching…</p>
+        : results.length === 0 ? <p className="px-3 py-2.5 text-xs text-[var(--text-3)]">No matching open invoice found.</p>
+        : results.map((r) => <Link key={r.invoiceId} href={`/dashboard/sales/invoices/${r.invoiceId}`}
+            className="block px-3 py-2 hover:bg-[var(--surface-2)] dark:hover:bg-white/5" onClick={() => { setOpen(false); setQuery(''); setResults(null); }}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate text-sm font-semibold text-[var(--text-1)] dark:text-white">{r.invoiceNumber}</span>
+              <span className="shrink-0 text-sm font-bold tabular-nums text-[#ff7600]">{currency} {money(r.balance)}</span>
+            </div>
+            <p className="mt-0.5 truncate text-xs text-[var(--text-3)]">{r.customerName} · {r.customerCode}{r.dueDate ? ` · due ${formatBusinessDate(r.dueDate)}` : ''}</p>
+          </Link>)}
+    </div> : null}
   </div>;
 }
 
@@ -454,7 +498,8 @@ function DebtorDetailModal({ detail, canManage, onClose, onChanged }: { detail: 
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
     <div className={`${surface} max-h-[90vh] w-full max-w-3xl overflow-y-auto`} onClick={(e) => e.stopPropagation()}>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h2 className="text-lg font-bold">{detail.name}</h2><p className="text-sm text-[var(--text-3)]">{detail.customerCode} · {detail.phone} · {detail.email}</p></div>
+        <div><h2 className="text-lg font-bold">{detail.name}</h2><p className="text-sm text-[var(--text-3)]">{detail.customerCode} · {detail.phone} · {detail.email}</p>
+          {detail.riskLevel ? <p className="mt-1.5 flex items-center gap-2 text-xs"><span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${riskClass[detail.riskLevel]}`}>Risk: {detail.riskLevel} · {detail.riskScore}/100</span>{detail.creditLimit ? <span className="text-[var(--text-3)]">Credit limit: TZS {money(detail.creditLimit)}</span> : null}</p> : null}</div>
         <div className="flex gap-2">
           {canManage ? <button className={btnGhost} disabled={busy} onClick={() => void opt()}>{detail.preference?.optedOut ? 'Opt back in' : 'Opt out'}</button> : null}
           <Link href={`/dashboard/customers/${detail.customerId}`} className={btnGhost}>Customer profile</Link>

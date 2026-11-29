@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/dto';
-import { DebtCalculationService, DebtorInvoice } from './debt-calculation.service';
+import { ACTIVE_PAYMENT_STATUSES, DebtCalculationService, DebtorInvoice } from './debt-calculation.service';
 import {
   listReminderTemplates,
   renderReminderTemplate,
@@ -84,18 +84,41 @@ export class CollectionsService {
       where: { businessId, customerId: { in: debtors.map((d) => d.customer.id) } },
     });
     const prefByCustomer = new Map(prefs.map((p) => [p.customerId, p]));
+    const debtorIds = debtors.map((d) => d.customer.id);
+    const paymentStats = debtorIds.length
+      ? await this.prisma.payment.groupBy({
+          by: ['customerId'],
+          where: { businessId, customerId: { in: debtorIds }, status: { in: ACTIVE_PAYMENT_STATUSES } },
+          _count: { _all: true },
+        })
+      : [];
+    const paidCountByCustomer = new Map(paymentStats.map((p) => [p.customerId, p._count._all]));
     let rows = debtors.map((d) => {
       const pref = prefByCustomer.get(d.customer.id);
       const hasEmail = Boolean(d.customer.email?.includes('@'));
       const phone = normalizeTzPhone(d.customer.phone) || normalizeTzPhone(d.customer.secondaryPhone);
       const buckets = { current: 0, '30': 0, '60': 0, '90': 0, '120': 0 };
-      for (const inv of d.invoices) buckets[this.debt.agingBucket(inv.daysOverdue)] += inv.balance;
+      let overdueCount = 0;
+      for (const inv of d.invoices) {
+        buckets[this.debt.agingBucket(inv.daysOverdue)] += inv.balance;
+        if (inv.daysOverdue > 0) overdueCount += 1;
+      }
+      const optedOut = pref?.optedOut || false;
+      const risk = this.riskFor({
+        maxDaysOverdue: d.maxDaysOverdue,
+        overdueCount,
+        debt: d.debt,
+        creditLimit: d.customer.creditLimit || 0,
+        paidCount: paidCountByCustomer.get(d.customer.id) || 0,
+        optedOut,
+      });
       return {
         customerId: d.customer.id,
         name: d.customer.name,
         customerCode: d.customer.customerCode,
         phone: d.customer.phone,
         email: d.customer.email,
+        creditLimit: d.customer.creditLimit || 0,
         debt: d.debt,
         openingBalance: d.openingBalance,
         invoiceDebt: d.invoiceDebt,
@@ -106,7 +129,9 @@ export class CollectionsService {
         contactable: Boolean(hasEmail || phone),
         preferredChannel: pref?.preferredChannel || (hasEmail ? 'EMAIL' : phone ? 'SMS' : null),
         preferredLanguage: pref?.preferredLanguage || 'sw',
-        optedOut: pref?.optedOut || false,
+        optedOut,
+        riskScore: risk.score,
+        riskLevel: risk.level,
       };
     });
 
@@ -126,6 +151,7 @@ export class CollectionsService {
     rows.sort((a, b) => {
       if (sortBy === 'name') return dir * a.name.localeCompare(b.name);
       if (sortBy === 'daysOverdue') return dir * (a.maxDaysOverdue - b.maxDaysOverdue);
+      if (sortBy === 'risk') return dir * (a.riskScore - b.riskScore);
       return query.sortOrder === 'asc' ? a.debt - b.debt : b.debt - a.debt;
     });
 
@@ -154,6 +180,7 @@ export class CollectionsService {
         totalDebt: roundMoney(totals.totalDebt),
         overdueDebt: roundMoney(totals.overdueDebt),
         optedOutCount: totals.optedOut,
+        highRiskCount: rows.filter((r) => r.riskLevel === 'HIGH' || r.riskLevel === 'CRITICAL').length,
         currency: await this.businessCurrency(businessId),
       },
     };
@@ -178,6 +205,30 @@ export class CollectionsService {
     };
   }
 
+  /** Heuristic debtor risk score (0-100) from overdue severity, breadth, credit utilization and payment history. */
+  private riskFor(input: {
+    maxDaysOverdue: number;
+    overdueCount: number;
+    debt: number;
+    creditLimit: number;
+    paidCount: number;
+    optedOut: boolean;
+  }): { score: number; level: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL' } {
+    const severity = Math.min(input.maxDaysOverdue / 3, 35);
+    const breadth = Math.min(input.overdueCount * 8, 20);
+    const utilization =
+      input.creditLimit > 0
+        ? Math.min(input.debt / input.creditLimit, 1) * 20
+        : input.debt > 0
+          ? 10
+          : 0;
+    const history = input.paidCount === 0 ? 15 : input.paidCount < 3 ? 8 : 0;
+    const optOut = input.optedOut ? 5 : 0;
+    const score = Math.min(100, Math.round(severity + breadth + utilization + history + optOut));
+    const level = score >= 80 ? 'CRITICAL' : score >= 55 ? 'HIGH' : score >= 30 ? 'MEDIUM' : 'LOW';
+    return { score, level };
+  }
+
   async getDebtorDetail(businessId: string, customerId: string) {
     const debtors = await this.debt.customerDebts(businessId);
     const debtor = debtors.find((d) => d.customer.id === customerId);
@@ -197,16 +248,31 @@ export class CollectionsService {
         reminders: [],
       };
     }
-    const [pref, reminders] = await Promise.all([
+    const [pref, reminders, paidAgg] = await Promise.all([
       this.prisma.customerReminderPreference.findUnique({
         where: { businessId_customerId: { businessId, customerId } },
       }),
       this.reminderHistory(businessId, { customerId, limit: 50 }),
+      this.prisma.payment.aggregate({
+        where: { businessId, customerId, status: { in: ACTIVE_PAYMENT_STATUSES } },
+        _count: { _all: true },
+      }),
     ]);
+    const risk = this.riskFor({
+      maxDaysOverdue: debtor.maxDaysOverdue,
+      overdueCount: debtor.invoices.filter((i) => i.daysOverdue > 0).length,
+      debt: debtor.debt,
+      creditLimit: debtor.customer.creditLimit || 0,
+      paidCount: paidAgg._count._all,
+      optedOut: pref?.optedOut || false,
+    });
     return {
       customerId: debtor.customer.id,
       name: debtor.customer.name,
       customerCode: debtor.customer.customerCode,
+      creditLimit: debtor.customer.creditLimit || 0,
+      riskScore: risk.score,
+      riskLevel: risk.level,
       phone: debtor.customer.phone,
       email: debtor.customer.email,
       openingBalance: debtor.openingBalance,
@@ -639,6 +705,60 @@ export class CollectionsService {
 
   listTemplates() {
     return { data: listReminderTemplates() };
+  }
+
+  // ---------- Payment matching ----------
+
+  /** Find open invoices/customers matching an incoming payment reference (M-Pesa code, invoice no, customer code/name, phone). */
+  async matchPaymentReference(businessId: string, query: string) {
+    const q = query.trim();
+    if (q.length < 2) return { data: [] };
+    const digits = q.replace(/\D/g, '');
+    const invoices = await this.prisma.salesInvoice.findMany({
+      where: {
+        businessId,
+        status: { notIn: ['DRAFT', 'CANCELLED', 'PAID'] },
+        OR: [
+          { invoiceNumber: { contains: q, mode: 'insensitive' } },
+          ...(digits.length >= 4
+            ? [
+                { customer: { phone: { contains: digits.slice(-9) } } },
+                { customer: { secondaryPhone: { contains: digits.slice(-9) } } },
+              ]
+            : []),
+          { customer: { customerCode: { contains: q, mode: 'insensitive' } } },
+          { customer: { name: { contains: q, mode: 'insensitive' } } },
+        ],
+      },
+      include: {
+        customer: { select: { id: true, name: true, customerCode: true, phone: true } },
+      },
+      orderBy: { invoiceDate: 'desc' },
+      take: 15,
+    });
+    const withBalances = await Promise.all(
+      invoices.map(async (inv) => {
+        const calc = await this.debt.invoiceBalance(this.prisma, businessId, inv.id);
+        return {
+          invoiceId: inv.id,
+          invoiceNumber: inv.invoiceNumber,
+          customerId: inv.customer.id,
+          customerName: inv.customer.name,
+          customerCode: inv.customer.customerCode,
+          phone: inv.customer.phone,
+          balance: calc?.balance ?? inv.balance ?? 0,
+          status: inv.status,
+          dueDate: inv.dueDate,
+          invoiceDate: inv.invoiceDate,
+        };
+      }),
+    );
+    return {
+      data: withBalances
+        .filter((i) => i.balance > 0)
+        .sort((a, b) => b.invoiceDate.getTime() - a.invoiceDate.getTime())
+        .slice(0, 10),
+    };
   }
 
   // ---------- Payment instructions ----------

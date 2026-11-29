@@ -487,23 +487,36 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     const values = Object.values(NotificationEventType);
     const saved = await this.prisma.notificationPreference.findMany({
       where: { userId, eventType: { in: values } },
-      select: { eventType: true, inAppEnabled: true },
+      select: { eventType: true, inAppEnabled: true, emailEnabled: true, smsEnabled: true },
     });
-    const byType = new Map(saved.map((item) => [item.eventType, item.inAppEnabled]));
-    return values.map((eventType) => ({ eventType, inAppEnabled: byType.get(eventType) ?? true }));
+    const byType = new Map(saved.map((item) => [item.eventType, item]));
+    return values.map((eventType) => {
+      const pref = byType.get(eventType);
+      return {
+        eventType,
+        inAppEnabled: pref?.inAppEnabled ?? true,
+        emailEnabled: pref?.emailEnabled ?? true,
+        smsEnabled: pref?.smsEnabled ?? true,
+      };
+    });
   }
 
   async updateInAppPreference(
     businessId: string,
     userId: string,
-    dto: { eventType: NotificationEventType; inAppEnabled: boolean },
+    dto: { eventType: NotificationEventType; inAppEnabled?: boolean; emailEnabled?: boolean; smsEnabled?: boolean },
   ) {
     await this.assertBusinessUsers(businessId, [userId]);
+    const data = {
+      ...(dto.inAppEnabled !== undefined ? { inAppEnabled: dto.inAppEnabled } : {}),
+      ...(dto.emailEnabled !== undefined ? { emailEnabled: dto.emailEnabled } : {}),
+      ...(dto.smsEnabled !== undefined ? { smsEnabled: dto.smsEnabled } : {}),
+    };
     const preference = await this.prisma.notificationPreference.upsert({
       where: { userId_eventType: { userId, eventType: dto.eventType } },
-      create: { userId, eventType: dto.eventType, inAppEnabled: dto.inAppEnabled },
-      update: { inAppEnabled: dto.inAppEnabled },
-      select: { eventType: true, inAppEnabled: true },
+      create: { userId, eventType: dto.eventType, ...data },
+      update: data,
+      select: { eventType: true, inAppEnabled: true, emailEnabled: true, smsEnabled: true },
     });
     return preference;
   }
@@ -868,7 +881,13 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         if ((error as Prisma.PrismaClientKnownRequestError)?.code !== 'P2002') this.logError(error);
       }
     }
-    for (const recipient of input.externalRecipients || []) {
+    // Honour per-user channel preferences: external recipients that match an
+    // active user's email/phone inherit that user's opt-outs for this event.
+    const externalRecipients = input.externalRecipients || [];
+    const prefFiltered = externalRecipients.length
+      ? await this.filterExternalRecipientsByPreference(input.businessId, input.eventType, externalRecipients)
+      : externalRecipients;
+    for (const recipient of prefFiltered) {
       const destination = recipient.email || recipient.phoneNumber;
       if (!destination) continue;
       try {
@@ -1126,6 +1145,45 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     if (new Set(users.map((user) => user.id)).size !== new Set(userIds).size) {
       throw new NotFoundException('One or more active recipients were not found in this business');
     }
+  }
+
+  /** Drop external recipients whose matching user disabled this channel for the event. */
+  private async filterExternalRecipientsByPreference(
+    businessId: string,
+    eventType: NotificationEventType,
+    recipients: Array<{ email?: string; phoneNumber?: string; name: string }>,
+  ) {
+    const emails = recipients.map((r) => r.email?.toLowerCase()).filter((e): e is string => Boolean(e));
+    const phones = recipients.map((r) => r.phoneNumber).filter((p): p is string => Boolean(p));
+    if (!emails.length && !phones.length) return recipients;
+    const users = await this.prisma.user.findMany({
+      where: {
+        businessId,
+        isActive: true,
+        OR: [
+          ...(emails.length ? [{ email: { in: emails, mode: 'insensitive' as const } }] : []),
+          ...(phones.length ? [{ phone: { in: phones } }] : []),
+        ],
+      },
+      select: { id: true, email: true, phone: true },
+    });
+    if (!users.length) return recipients;
+    const prefs = await this.prisma.notificationPreference.findMany({
+      where: { userId: { in: users.map((u) => u.id) }, eventType },
+      select: { userId: true, emailEnabled: true, smsEnabled: true },
+    });
+    const prefByUser = new Map(prefs.map((p) => [p.userId, p]));
+    const userByEmail = new Map(users.map((u) => [u.email.toLowerCase(), u.id]));
+    const userByPhone = new Map(users.filter((u) => u.phone).map((u) => [u.phone as string, u.id]));
+    return recipients.filter((r) => {
+      const userId = (r.email && userByEmail.get(r.email.toLowerCase())) || (r.phoneNumber && userByPhone.get(r.phoneNumber));
+      if (!userId) return true; // not a registered user — business-configured recipient, keep it
+      const pref = prefByUser.get(userId);
+      if (!pref) return true;
+      if (r.email && !pref.emailEnabled) return false;
+      if (r.phoneNumber && !pref.smsEnabled) return false;
+      return true;
+    });
   }
 
   private async findEventUsers(businessId: string, eventType: NotificationEventType) {

@@ -1,21 +1,21 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import { AlertCircle, ArrowRight, Clock3, Moon, RefreshCw, Sun, Sunrise, Sunset, X } from 'lucide-react';
+import { AlertCircle, ArrowRight, Clock3, Moon, RefreshCw, Sun, Sunrise, Sunset } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { useBusinessProfileStore } from '@/store/businessProfileStore';
 import { useWorkspaceStore } from '@/store/workspaceStore';
 import { formatBusinessCalendarDate, formatBusinessDateTime, getBusinessFinancialYear, getBusinessLanguage, getBusinessTimezone, getBusinessWeekStart } from '@/lib/format/businessDate';
-import { dashboardAPI, type DashboardExecutiveData, type DashboardFilter, type DashboardMetric, type DashboardTransaction, type ExpenseBreakdownRow, type LowStockRow } from '@/lib/api/dashboard';
+import { dashboardAPI, type CashFlowForecast, type DashboardExecutiveData, type DashboardFilter, type DashboardMetric, type DashboardTransaction, type ExpenseBreakdownRow, type LowStockRow } from '@/lib/api/dashboard';
 import { getApiError } from '@/lib/api';
 import { AuthLoadingOverlay } from '@/components/auth/AuthLoadingOverlay';
 import { CashFlowPanel, ExpenseBreakdown, InventoryAlerts, MetricCard, ProfitMarginSphere, RecentActivity, RevenueExpenseChart, TopProducts } from '@/components/dashboard/DashboardWidgets';
 import { notify } from '@/components/ui/AppToaster';
 import { intelligenceAPI } from '@/lib/api/intelligence';
+import { collectionsAPI } from '@/lib/api/collections';
 import { Select } from '@/components/ui/forms/select';
 
 type PeriodKey = 'week' | 'month' | 'quarter' | 'year';
@@ -80,6 +80,25 @@ function greetingFor(timestamp: number, language: 'sw' | 'en', timezone: string)
   return { text: (language === 'sw' ? swahili : english)[period], Icon };
 }
 
+function useTypewriter(text: string, speed = 26, delay = 0) {
+  const [out, setOut] = useState('');
+  useEffect(() => {
+    setOut('');
+    if (!text) return;
+    let i = 0;
+    let interval: number | undefined;
+    const timeout = window.setTimeout(() => {
+      interval = window.setInterval(() => {
+        i += 1;
+        setOut(text.slice(0, i));
+        if (i >= text.length && interval !== undefined) window.clearInterval(interval);
+      }, speed);
+    }, delay);
+    return () => { window.clearTimeout(timeout); if (interval !== undefined) window.clearInterval(interval); };
+  }, [text, speed, delay]);
+  return out;
+}
+
 export default function DashboardPage() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
@@ -110,8 +129,8 @@ export default function DashboardPage() {
   const [definitionsLanguage, setDefinitionsLanguage] = useState<'sw' | 'en'>('sw');
   const [businessSettingsVersion, setBusinessSettingsVersion] = useState(0);
   const [greetingTime, setGreetingTime] = useState(0);
-  const [showWelcomePrompt, setShowWelcomePrompt] = useState(false);
-  const welcomeButtonRef = useRef<HTMLButtonElement>(null);
+  const [attention, setAttention] = useState<{ overdueDebt: number; debtorCount: number; currency: string } | null>(null);
+  const [cashFlow, setCashFlow] = useState<CashFlowForecast | null>(null);
   const [asOfTime, setAsOfTime] = useState(0);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [executive, setExecutive] = useState<DashboardExecutiveData | null>(null);
@@ -150,79 +169,27 @@ export default function DashboardPage() {
   const greeting = greetingTime ? greetingFor(greetingTime, definitionsLanguage, getBusinessTimezone()) : null;
   const firstName = user?.firstName?.trim() || user?.name?.trim().split(/\s+/)[0] || '';
 
+  const canViewCollections = permissions.includes('collections.view');
   useEffect(() => {
-    if (!user || !executive || isLoading || error) return;
-    const pendingKey = 'mizania.welcome.after-login.v1';
-    const lastShownKey = `mizania.welcome.last-shown.v1.${user.businessId || 'business'}.${user.id}`;
-    try {
-      if (window.sessionStorage.getItem(pendingKey) !== 'yes') return;
-      window.sessionStorage.removeItem(pendingKey);
-      const lastShown = Number(window.localStorage.getItem(lastShownKey) || 0);
-      const welcomeCooldownMs = 24 * 60 * 60 * 1000;
-      if (Number.isFinite(lastShown) && Date.now() - lastShown < welcomeCooldownMs) return;
-      window.localStorage.setItem(lastShownKey, String(Date.now()));
-    } catch {
-      // Allow the welcome prompt when browser storage is unavailable.
-    }
-    setShowWelcomePrompt(true);
-  }, [user, executive, isLoading, error]);
+    if (!canViewCollections) { setAttention(null); return; }
+    collectionsAPI.debtors({ limit: 1 })
+      .then((res) => setAttention({ overdueDebt: res.summary.overdueDebt, debtorCount: res.summary.debtorCount, currency: res.summary.currency }))
+      .catch(() => setAttention(null));
+  }, [canViewCollections, refreshVersion]);
 
-  const welcomeLanguage = definitionsLanguage;
-  const welcomeSalutation = greeting?.text || (welcomeLanguage === 'sw' ? 'Karibu' : 'Welcome');
-  const welcomeName = firstName ? `, ${firstName}` : '';
-  const hasReceivables = !!executive && executive.summary.outstandingReceivables.value > 0
-    && (permissions.includes('sales.view') || permissions.includes('customers.view'));
+  const canViewCashFlow = canViewReports || canViewCollections;
+  useEffect(() => {
+    if (!canViewCashFlow) { setCashFlow(null); return; }
+    dashboardAPI.getCashFlow().then(setCashFlow).catch(() => setCashFlow(null));
+  }, [canViewCashFlow, refreshVersion]);
+
+
   useEffect(() => {
     if (!permissions.includes('insights.view')) return;
     intelligenceAPI.summary().then((sum) => setActiveInsights(sum.byStatus?.find((r) => r.status === 'ACTIVE')?._count?._all ?? null)).catch(() => setActiveInsights(null));
   }, [permissions]);
 
   const hasStockAttention = canViewInventory && lowStockTotal > 0;
-  const hasSales = !!executive && executive.summary.totalRevenue.value > 0;
-  const currencyAmount = (value: number) => new Intl.NumberFormat(welcomeLanguage === 'sw' ? 'sw-TZ' : 'en-TZ', { maximumFractionDigits: 2 }).format(value);
-  const welcomeDetail = welcomeLanguage === 'sw'
-    ? hasReceivables && executive
-      ? `Kuna salio la wateja la ${executive.currency} ${currencyAmount(executive.summary.outstandingReceivables.value)} linaloweza kufuatiliwa.`
-      : hasStockAttention
-        ? `Bidhaa ${lowStockTotal} zinahitaji uangalizi wa stock.`
-        : hasSales && executive
-          ? `Mapato ya kipindi hiki ni ${currencyAmount(executive.summary.totalRevenue.value)} ${executive.currency}. Endelea kufuatilia mwenendo wake.`
-          : 'Rekodi mauzo, manunuzi na stock hapa ili uone biashara yako ikikua.'
-    : hasReceivables && executive
-      ? `Customer balances of ${executive.currency} ${currencyAmount(executive.summary.outstandingReceivables.value)} are ready for follow-up.`
-      : hasStockAttention
-        ? `${lowStockTotal} products need stock attention.`
-        : hasSales && executive
-          ? `Revenue for this period is ${executive.currency} ${currencyAmount(executive.summary.totalRevenue.value)}. Keep tracking its progress.`
-          : 'Record sales, purchases and stock here to see your business take shape.';
-  const welcomeAction = hasReceivables
-    ? { href: permissions.includes('sales.view') ? '/dashboard/sales/invoices' : '/dashboard/customers', label: welcomeLanguage === 'sw' ? 'Fuatilia salio' : 'Follow up balances' }
-    : hasStockAttention
-      ? { href: '/dashboard/inventory', label: welcomeLanguage === 'sw' ? 'Angalia stock' : 'Review stock' }
-      : hasSales
-        ? { href: '/dashboard/reports?tab=sales', label: welcomeLanguage === 'sw' ? 'Angalia mwenendo' : 'View performance' }
-        : permissions.includes('sales.create')
-          ? { href: '/dashboard/sales/invoices/new', label: welcomeLanguage === 'sw' ? 'Anza mauzo' : 'Start a sale' }
-          : permissions.includes('products.create')
-            ? { href: '/dashboard/products/new', label: welcomeLanguage === 'sw' ? 'Ongeza bidhaa' : 'Add a product' }
-            : permissions.includes('purchases.create')
-              ? { href: '/dashboard/purchases/orders/new', label: welcomeLanguage === 'sw' ? 'Rekodi manunuzi' : 'Record a purchase' }
-              : null;
-
-  useEffect(() => {
-    if (!showWelcomePrompt) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    welcomeButtonRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setShowWelcomePrompt(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [showWelcomePrompt]);
 
   useEffect(() => {
     let active = true;
@@ -324,12 +291,17 @@ export default function DashboardPage() {
     { metric: { ...availableMetrics.inventoryValue, changePercent: null }, href: canViewInventory ? '/dashboard/inventory' : '/dashboard/reports?tab=inventory' },
   ] : [];
 
+  const greetingLine = `${greeting?.text || (definitionsLanguage === 'sw' ? 'Karibu' : 'Welcome')}${firstName ? `, ${firstName}` : ''}`;
+  const typedGreeting = useTypewriter(greeting ? greetingLine : '', 24, 150);
+  const typedBusiness = useTypewriter(user?.businessName ? `${user.businessName} · ${dateRangeLabel(filter)}` : '', 14, 650);
+  const typedLocation = useTypewriter(activeLocation?.name ? (definitionsLanguage === 'sw' ? `Takwimu za biashara nzima. Location ya shughuli mpya: ${activeLocation.name}` : `Business-wide totals across locations. Active location for new activity: ${activeLocation.name}`) : '', 12, 1100);
+
   if (isLoading && !executive) return <AuthLoadingOverlay message="Loading your dashboard…" />;
 
   return (
     <div className="min-w-0 space-y-6 sm:space-y-8">
       <section className="flex flex-col gap-5 rounded-2xl border border-amber-200/80 bg-amber-50/80 p-5 shadow-sm shadow-amber-950/[0.03] sm:flex-row sm:items-end sm:justify-between sm:p-7 dark:border-amber-900/60 dark:bg-[#282317] dark:shadow-black/20">
-        <div className="min-w-0"><p className="text-xs font-bold uppercase tracking-[0.15em] text-[var(--accent-strong)]">Mizania · {definitionsLanguage === 'sw' ? 'muhtasari wa biashara' : 'business pulse'}</p><h1 className="mt-1.5 flex flex-wrap items-center gap-x-2.5 text-2xl font-semibold tracking-tight text-[var(--text-1)] sm:text-3xl">{greeting ? <greeting.Icon aria-hidden="true" size={25} className="shrink-0 text-amber-600 dark:text-amber-300" /> : null}<span>{greeting?.text || (definitionsLanguage === 'sw' ? 'Karibu' : 'Welcome')}{firstName ? `, ${firstName}` : ''}</span></h1><p className="mt-2 text-sm font-medium text-[var(--text-3)]">{user?.businessName || 'Your business'} · {dateRangeLabel(filter)}</p><p className="mt-1 text-xs text-[var(--text-3)]">{definitionsLanguage === 'sw' ? 'Takwimu za biashara nzima. Location ya shughuli mpya:' : 'Business-wide totals across locations. Active location for new activity:'} <span className="font-semibold text-[#315c45]">{activeLocation?.name || (definitionsLanguage === 'sw' ? 'Chagua location' : 'Choose a location')}</span>.</p></div>
+        <div className="min-w-0"><p className="text-xs font-bold uppercase tracking-[0.15em] text-[var(--accent-strong)]">Mizania · {definitionsLanguage === 'sw' ? 'muhtasari wa biashara' : 'business pulse'}</p><h1 className="mt-1.5 flex flex-wrap items-center gap-x-2.5 text-2xl font-semibold tracking-tight text-[var(--text-1)] sm:text-3xl">{greeting ? <greeting.Icon aria-hidden="true" size={25} className="shrink-0 text-amber-600 dark:text-amber-300" /> : null}<span>{typedGreeting}<span className="ml-0.5 inline-block h-[1em] w-[2px] animate-pulse bg-amber-600 align-[-0.15em] dark:bg-amber-300" aria-hidden="true" /></span></h1><p className="mt-2 text-sm font-medium text-[var(--text-3)]">{typedBusiness}<span className="ml-0.5 inline-block h-[1em] w-[2px] bg-[var(--text-3)]/40 align-[-0.15em]" aria-hidden="true" /></p><p className="mt-1 text-xs text-[var(--text-3)]">{typedLocation}<span className="ml-0.5 inline-block h-[1em] w-[2px] bg-[var(--text-3)]/40 align-[-0.15em]" aria-hidden="true" /></p></div>
         <div className="flex flex-wrap items-center gap-2.5">
           <label htmlFor="dashboard-period" className="sr-only">Dashboard date range</label>
           <Select id="dashboard-period" value={period} onChange={(event) => setPeriod(event.target.value as PeriodKey)} disabled={isRefreshing} className="h-10 rounded-xl border border-[#e1e4dc] bg-white px-3 text-sm font-medium text-[var(--text-2)] outline-none transition focus:border-[#315c45] focus:ring-2 focus:ring-[#315c45]/10 disabled:opacity-60">
@@ -344,7 +316,71 @@ export default function DashboardPage() {
       {error ? <div role="alert" className="flex items-start gap-3 rounded-xl border border-[#efcfcb] bg-[#fff5f3] p-4 text-sm text-[#9d443e]"><AlertCircle size={18} className="mt-0.5 shrink-0" /><div className="flex-1"><p className="font-semibold">Dashboard unavailable</p><p className="mt-1">{error}</p><button type="button" onClick={() => setAsOfTime(Date.now())} className="mt-2 font-semibold underline underline-offset-2">Try again</button></div></div> : null}
       {optionalDataWarning && executive ? <p role="status" className="rounded-xl border border-[#eadfbf] bg-[#fffaf0] px-4 py-3 text-xs leading-5 text-[#806522]">Some optional panels could not be loaded. The summary remains based on the analytics service; refresh to retry the missing panels.</p> : null}
 
+      {(attention && (attention.overdueDebt > 0 || attention.debtorCount > 0)) || hasStockAttention ? (
+        <section aria-label="Needs attention" className="rounded-2xl border border-amber-200/80 bg-amber-50/70 p-4 shadow-sm sm:p-5 dark:border-amber-900/50 dark:bg-amber-950/20">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-amber-800 dark:text-amber-300">Needs attention</p>
+            <p className="text-[11px] text-[var(--text-3)]">Before moving on to other work</p>
+          </div>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {attention && (attention.overdueDebt > 0 || attention.debtorCount > 0) ? (
+              <Link href="/dashboard/collections" className="group flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white/80 px-4 py-3 transition hover:border-amber-300 hover:shadow-sm dark:border-amber-900/60 dark:bg-black/20">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[var(--text-1)] dark:text-white">Overdue receivables</p>
+                  <p className="mt-0.5 text-xs text-[var(--text-3)]">{attention.currency} {attention.overdueDebt.toLocaleString(undefined, { maximumFractionDigits: 0 })} · {attention.debtorCount} customers</p>
+                </div>
+                <ArrowRight size={16} className="shrink-0 text-amber-700 transition group-hover:translate-x-0.5 dark:text-amber-300" />
+              </Link>
+            ) : null}
+            {hasStockAttention ? (
+              <Link href="/dashboard/inventory" className="group flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white/80 px-4 py-3 transition hover:border-amber-300 hover:shadow-sm dark:border-amber-900/60 dark:bg-black/20">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[var(--text-1)] dark:text-white">Low stock alerts</p>
+                  <p className="mt-0.5 text-xs text-[var(--text-3)]">{lowStockTotal} products</p>
+                </div>
+                <ArrowRight size={16} className="shrink-0 text-amber-700 transition group-hover:translate-x-0.5 dark:text-amber-300" />
+              </Link>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
+      {cashFlow && (cashFlow.receivables.total > 0 || cashFlow.payables.committedUnpaid > 0) ? (
+        <section aria-label="Cash flow forecast" className="rounded-2xl border border-[var(--border-1)] bg-white p-4 shadow-sm sm:p-5 dark:border-white/10 dark:bg-[var(--surface-1)]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#315c45] dark:text-emerald-300">Cash flow forecast</p>
+            <Link href="/dashboard/collections" className="text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-300">Open collections →</Link>
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div><p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)]">Expected in 7 days</p><p className="mt-1 text-lg font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{cashFlow.currency} {cashFlow.expectedInflow.next7.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p></div>
+            <div><p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)]">Expected in 30 days</p><p className="mt-1 text-lg font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{cashFlow.currency} {cashFlow.expectedInflow.next30.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p></div>
+            <div><p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)]">Committed payables</p><p className="mt-1 text-lg font-bold tabular-nums text-rose-700 dark:text-rose-300">{cashFlow.currency} {cashFlow.payables.committedUnpaid.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p></div>
+            <div><p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)]">Net next 30 days</p><p className={`mt-1 text-lg font-bold tabular-nums ${cashFlow.netNext30 >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>{cashFlow.currency} {cashFlow.netNext30.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p></div>
+          </div>
+          <p className="mt-3 text-[11px] text-[var(--text-3)]">Receivables: {cashFlow.receivables.count} open invoices totalling {cashFlow.currency} {cashFlow.receivables.total.toLocaleString(undefined, { maximumFractionDigits: 0 })}. Payables: {cashFlow.payables.count} approved unpaid expenses.</p>
+        </section>
+      ) : null}
+
       {executive ? <>
+        <Link href="/dashboard/uliza" className="group flex min-w-0 items-center gap-3 rounded-2xl border border-emerald-200/80 bg-gradient-to-r from-emerald-50 to-teal-50/50 px-4 py-3 shadow-sm transition hover:border-emerald-300 hover:shadow-md dark:border-emerald-900/50 dark:from-emerald-950/20 dark:to-teal-950/10">
+          <span className="relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-emerald-800 text-xs font-bold text-white shadow-sm transition group-hover:scale-105 dark:bg-emerald-700">
+            {brand?.logoUrl && !askLogoFailed ? (
+              <Image src={brand.logoUrl} alt={brand.name || 'Business'} width={36} height={36} unoptimized onError={() => setAskLogoFailed(true)} className="h-full w-full object-cover" />
+            ) : (
+              (brand?.name || 'B').trim().charAt(0).toUpperCase()
+            )}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-bold text-[var(--text-1)] dark:text-white">Ask your business anything</span>
+            <span className="mt-0.5 block truncate text-xs text-[var(--text-3)] dark:text-white/55">
+              {activeInsights !== null && activeInsights > 0
+                ? `${activeInsights} active insight${activeInsights === 1 ? '' : 's'} — Ask can explain them`
+                : 'Sales, stock, cash flow, risks — answered from your live data'}
+            </span>
+          </span>
+          <ArrowRight size={16} className="shrink-0 text-emerald-700 transition group-hover:translate-x-1 dark:text-emerald-300" />
+        </Link>
+
         <section aria-labelledby="kpi-heading">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-2"><div><p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--accent-strong)]">Key indicators</p><h2 id="kpi-heading" className="mt-1 text-lg font-semibold text-[var(--text-1)]">Financial and stock position</h2></div><p className="text-[11px] text-[var(--text-3)]">Based on {executive.period}</p></div>
         <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{metricCards.map(({ metric, href, invertTrend }) => <MetricCard key={metric.name} metric={metric} currency={executive.currency} href={href} invertTrend={invertTrend} />)}</div>
@@ -359,33 +395,15 @@ export default function DashboardPage() {
           </div>
         </section>
 
-        <section className="grid min-w-0 gap-5 xl:grid-cols-2">
+        <section className="grid min-w-0 gap-5 xl:grid-cols-3">
           <CashFlowPanel data={executive} currency={executive.currency} />
           <TopProducts data={executive} currency={executive.currency} />
           <InventoryAlerts rows={lowStockRows} total={lowStockTotal} canView={canViewInventory} canViewProducts={canViewProducts} unavailable={inventoryUnavailable} />
         </section>
 
         <section className="grid min-w-0 gap-5 xl:grid-cols-2">
-          <Link href="/dashboard/uliza" className="group flex min-w-0 items-center gap-4 rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50 to-teal-50/60 p-5 shadow-sm transition hover:border-emerald-300 hover:shadow-md dark:border-emerald-900/50 dark:from-emerald-950/30 dark:to-teal-950/20 sm:p-6">
-            <span className="relative grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-full bg-emerald-800 text-sm font-bold text-white shadow-sm transition group-hover:scale-105 dark:bg-emerald-700">
-              {brand?.logoUrl && !askLogoFailed ? (
-                <Image src={brand.logoUrl} alt={brand.name || 'Business'} width={48} height={48} unoptimized onError={() => setAskLogoFailed(true)} className="h-full w-full object-cover" />
-              ) : (
-                (brand?.name || 'B').trim().charAt(0).toUpperCase()
-              )}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-bold text-[var(--text-1)] dark:text-white">Ask your business anything</span>
-              <span className="mt-0.5 block text-xs leading-5 text-[var(--text-3)] dark:text-white/55">
-                {activeInsights !== null && activeInsights > 0
-                  ? `${activeInsights} active insight${activeInsights === 1 ? '' : 's'} — Ask can explain them`
-                  : 'Sales, stock, cash flow, risks — answered from your live data'}
-              </span>
-            </span>
-            <ArrowRight size={18} className="shrink-0 text-emerald-700 transition group-hover:translate-x-1 dark:text-emerald-300" />
-          </Link>
-          <RecentActivity transactions={transactions} unavailableSources={unavailableActivitySources} currency={executive.currency} />
-          <section className="rounded-2xl border border-violet-200/80 bg-violet-50/80 p-5 shadow-sm shadow-violet-950/[0.03] sm:p-6 dark:border-[#343b33] dark:bg-[#191d19] dark:shadow-black/20" aria-label="Dashboard data definitions">
+          <div className="xl:col-span-2"><RecentActivity transactions={transactions} unavailableSources={unavailableActivitySources} currency={executive.currency} /></div>
+          <section className="rounded-2xl border border-violet-200/80 bg-violet-50/80 p-5 shadow-sm shadow-violet-950/[0.03] sm:p-6 xl:col-span-2 dark:border-[#343b33] dark:bg-[#191d19] dark:shadow-black/20" aria-label="Dashboard data definitions">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div><p className="text-xs font-bold uppercase tracking-[0.14em] text-emerald-800 dark:text-emerald-300">{definitionsLanguage === 'sw' ? 'Mwongozo wa takwimu' : 'About these figures'}</p><h2 className="mt-1 text-base font-semibold text-[var(--text-1)] dark:text-[#f0f1ed]">{definitionsLanguage === 'sw' ? 'Hesabu kwa lugha rahisi' : 'Clear numbers, real rules'}</h2><p className="mt-1 text-xs text-[var(--text-3)]">{definitionsLanguage === 'sw' ? 'Takwimu hizi zinamaanisha nini kwenye biashara yako.' : 'What each figure means for your business.'}</p></div>
               <div role="group" aria-label="Choose explanation language" className="inline-flex items-center gap-1 border-b border-violet-200 dark:border-violet-900/60">
@@ -404,35 +422,6 @@ export default function DashboardPage() {
           </section>
         </section>
       </> : !error ? <AuthLoadingOverlay message="Loading your dashboard…" /> : null}
-      {showWelcomePrompt && executive && typeof document !== 'undefined' ? createPortal(<div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowWelcomePrompt(false); }} className="fixed inset-0 ui-modal-backdrop z-[120] grid place-items-center overflow-y-auto p-4 sm:p-6">
-        <section role="dialog" aria-modal="true" aria-labelledby="welcome-prompt-title" aria-describedby="welcome-prompt-description" className="relative my-auto w-full max-w-xl overflow-hidden rounded-[28px] border border-white/70 bg-[#fbfcf9] text-[var(--text-1)] shadow-[0_32px_100px_rgba(0,0,0,0.38)] dark:border-white/10 dark:bg-[#18211d]">
-          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-emerald-300/15 blur-3xl dark:bg-emerald-500/10" />
-          <div className="relative p-6 sm:p-8">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <Image src="/MIZANIA_BRAND_PACKAGE/logos/png/mizania-app-icon-64x64.png" alt="Mizania" width={48} height={48} priority className="h-12 w-12 rounded-xl" />
-                <div><p className="text-sm font-extrabold tracking-tight text-[var(--text-1)]">Mizania</p><p className="mt-0.5 text-[9px] font-bold uppercase tracking-[0.15em] text-[#8a6920] dark:text-[#e0c16e]">REKODI · FUATILIA · ENDELEA</p></div>
-              </div>
-              <button type="button" onClick={() => setShowWelcomePrompt(false)} aria-label={welcomeLanguage === 'sw' ? 'Funga salamu' : 'Close welcome'} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[var(--text-3)] transition hover:bg-black/5 hover:text-[var(--text-1)] dark:text-white/65 dark:hover:bg-white/10 dark:hover:text-white"><X size={19} /></button>
-            </div>
-            <p className="mt-8 text-sm font-semibold text-emerald-800 dark:text-emerald-300">{welcomeSalutation}{welcomeName}</p>
-            <h2 id="welcome-prompt-title" className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">{welcomeLanguage === 'sw' ? 'Karibu kwenye biashara yako.' : 'Welcome to your business.'}</h2>
-            <p id="welcome-prompt-description" className="mt-3 max-w-lg text-sm leading-6 text-[var(--text-3)] dark:text-[#c0cbc2]">{welcomeLanguage === 'sw' ? `Muhtasari wa ${user?.businessName || 'biashara yako'} uko tayari.` : `The latest overview for ${user?.businessName || 'your business'} is ready.`}</p>
-
-            <div className="mt-6 rounded-2xl border border-emerald-200/80 bg-white/75 p-4 dark:border-emerald-900/70 dark:bg-black/15">
-              <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-emerald-800 dark:text-emerald-300">{welcomeLanguage === 'sw' ? 'Cha kuangalia' : 'Worth a look'}</p>
-              <p className="mt-2 text-sm font-medium leading-6 text-[var(--text-1)] dark:text-[#e1e9e2]">{welcomeDetail}</p>
-              {activeLocation?.name ? <p className="mt-3 text-xs text-[var(--text-3)] dark:text-[#aab7ad]">{welcomeLanguage === 'sw' ? 'Location ya shughuli mpya:' : 'Location for new activity:'} <span className="font-semibold text-[var(--text-2)] dark:text-[#d6e3d8]">{activeLocation.name}</span></p> : null}
-            </div>
-
-            <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <button type="button" onClick={() => setShowWelcomePrompt(false)} className="min-h-11 rounded-xl px-4 text-sm font-semibold text-[var(--text-3)] transition hover:bg-black/5 dark:text-[#c1ccc2] dark:hover:bg-white/[0.06]">{welcomeLanguage === 'sw' ? 'Endelea kwenye dashboard' : 'Continue to dashboard'}</button>
-              {welcomeAction ? <button ref={welcomeButtonRef} type="button" onClick={() => { setShowWelcomePrompt(false); router.push(welcomeAction.href); }} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#16734a] px-5 text-sm font-bold text-white shadow-lg shadow-emerald-950/15 transition hover:bg-[#125e3d] focus:outline-none focus:ring-4 focus:ring-emerald-500/25">{welcomeAction.label}<ArrowRight size={17} /></button> : <button ref={welcomeButtonRef} type="button" onClick={() => setShowWelcomePrompt(false)} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#16734a] px-5 text-sm font-bold text-white shadow-lg shadow-emerald-950/15 transition hover:bg-[#125e3d] focus:outline-none focus:ring-4 focus:ring-emerald-500/25">{welcomeLanguage === 'sw' ? 'Twende kazi' : 'Let’s get started'}<ArrowRight size={17} /></button>}
-            </div>
-            <p className="mt-5 text-center text-[11px] leading-5 text-[var(--text-3)] dark:text-[#87958a]">{welcomeLanguage === 'sw' ? 'Unaweza kufunga salamu hii na kuendelea na dashboard yako.' : 'You can close this welcome and continue to your dashboard.'}</p>
-          </div>
-        </section>
-      </div>, document.body) : null}
     </div>
   );
 }

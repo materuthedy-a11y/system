@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { AuthField, AuthFrame, FormError, reportAuthError, SubmitButton } from '@/components/auth/AuthFrame';
 import { AuthLoadingOverlay } from '@/components/auth/AuthLoadingOverlay';
+import { PasswordToggle } from '@/components/ui/forms/password-input';
 import { authAPI, getApiError } from '@/lib/api';
 
 export default function ResetPasswordPage() {
@@ -66,8 +67,8 @@ export default function ResetPasswordPage() {
       ) : (
         <form onSubmit={handleSubmit} className="space-y-5" noValidate>
           <FormError message={error} />
-          <AuthField label="New password" id="password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="8+ chars, upper/lowercase, number, symbol" value={password} onChange={setPassword} disabled={isSubmitting} suffix={<button type="button" onClick={() => setShowPassword((shown) => !shown)} aria-label={showPassword ? 'Hide password' : 'Show password'} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-[var(--text-3)] hover:text-[var(--text-1)]">{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button>} />
-          <AuthField label="Confirm new password" id="confirmPassword" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="Type the new password again" value={confirmPassword} onChange={setConfirmPassword} disabled={isSubmitting} />
+          <AuthField label="New password" id="password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="8+ chars, upper/lowercase, number, symbol" value={password} onChange={setPassword} disabled={isSubmitting} suffix={<PasswordToggle show={showPassword} disabled={isSubmitting} onToggle={() => setShowPassword((shown) => !shown)} />} />
+          <AuthField label="Confirm new password" id="confirmPassword" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="Type the new password again" value={confirmPassword} onChange={setConfirmPassword} disabled={isSubmitting} suffix={<PasswordToggle show={showPassword} disabled={isSubmitting} onToggle={() => setShowPassword((shown) => !shown)} />} />
           <SubmitButton loading={isSubmitting}>Update password <span aria-hidden="true">→</span></SubmitButton>
           {!token ? <p className="text-center text-xs text-red-200">Reset token not found. <Link href="/forgot-password" className="font-semibold underline">Request a new link</Link></p> : null}
         </form>

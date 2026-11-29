@@ -99,6 +99,63 @@
 - [ ] 9.2 Regression: existing notifications, payments, sales invoice, customer flows unaffected.
 - [ ] 9.3 Real provider delivery verified only with authorized test credentials (do NOT use production SMS/email in local acceptance).
 
+## 10. Pro upgrades — activity, matching, forecast, risk, offline, prefs (added 2026-12-01)
+
+### 10a. My Activity — action detail + Ask AI
+- [x] `getMyActivity` returns `recentActions` (audit actions + Ask AI user messages via CopilotConversation join).
+- [x] Ask AI counts into modules/daily/activeDays as `Ask AI` module.
+- [x] Activity page: "Recent activity" feed; `MODULE_LABELS` friendly names; Ask AI items link to `/dashboard/uliza`.
+- [ ] 10a.1 Open `/dashboard/activity` → recent feed shows latest audited actions + Ask AI queries with timestamps.
+- [ ] 10a.2 Ask a question in `/dashboard/uliza` → it appears under "Ask AI" in Most used modules + Recent activity.
+- [ ] 10a.3 Module labels render friendly (e.g. "Sales", "Payments", "Collections") not raw entity names.
+
+### 10b. Payment matching (collections)
+- [x] `GET /collections/match-payment?query=` — matches invoice number, customer code/name, phone/secondaryPhone (last 9 digits); recomputes balance via debt engine; returns top 10.
+- [x] Collections → Debtors tab: "Match incoming payment…" search box with debounced dropdown → links to invoice detail for Record payment.
+- [ ] 10b.1 Enter an invoice number → correct invoice + live balance appears.
+- [ ] 10b.2 Enter customer phone (any format) → their open invoices appear.
+- [ ] 10b.3 Paid/closed invoices never appear; balance matches debt engine.
+- [ ] 10b.4 Works for user with `collections.view` OR `payments.view` only.
+
+### 10c. Cash-flow forecast
+- [x] `GET /analytics/cash-flow` — receivables buckets (overdue/7/14/30/60/later/undated), expectedInflow 7/14/30/60, committed payables (APPROVED unpaid expenses), netNext30.
+- [x] Dashboard "Cash flow forecast" card (4 metrics + link to collections); permission `reports.view` OR `collections.view`; hidden when no data or on API failure.
+- [ ] 10c1. Card shows expected-inflow numbers matching open invoices by due date.
+- [ ] 10c.2 Net 30 days = inflow30 − committed payables; turns red when negative.
+- [ ] 10c.3 User without reports/collections permission sees no card and API returns 403.
+
+### 10d. Debtor risk score
+- [x] `riskFor()` score 0–100: severity (days overdue), breadth (overdue invoice count), credit utilization (debt/creditLimit), payment history, opt-out penalty. Levels LOW/MEDIUM/HIGH/CRITICAL.
+- [x] `GET /collections/debtors` returns riskScore/riskLevel/creditLimit + `summary.highRiskCount` + `sortBy=risk`; debtor detail includes risk + creditLimit.
+- [x] Debtors table "Risk" badge column; detail modal shows risk + credit limit.
+- [ ] 10d.1 Risk badge matches score (e.g. 39-day overdue → HIGH/CRITICAL).
+- [ ] 10d.2 `sortBy=risk&sortOrder=desc` returns riskiest debtors first.
+- [ ] 10d.3 Customer with creditLimit=0 and debt>0 gets utilization fallback (+10), not div-by-zero.
+
+### 10e. Offline PWA — read cache + write queue
+- [x] `lib/offlineCache.ts` — localStorage read cache (15min TTL, 60 entries, per-businessId key) for GET /products /customers /suppliers /inventory only; auth/mutations never cached.
+- [x] `lib/api.ts` interceptor — caches safe GETs, serves stale on network failure.
+- [x] `lib/pwa/offlineWorkQueue.ts` — IndexedDB v2 stores `sale-drafts` + `payment-drafts` (upgrade-safe, keeps purchase-drafts).
+- [x] New invoice page: offline → saves draft with `idempotencyKey`; notice shown.
+- [x] Invoice detail Record payment: offline → saves draft; replay uses existing `Idempotency-Key` header.
+- [x] `SalesInvoice.idempotencyKey` + unique index (migration `20261201000000_sales_invoice_idempotency`); `createSalesInvoice` dedupes by sha256 hash → replay returns same invoice.
+- [x] PWAExperience: "sales items saved" banner + Sync now + per-draft discard; permission checks sales.create / payments.create.
+- [ ] 10e.1 Offline → open products/customers list → last data renders (within 15min TTL).
+- [ ] 10e.2 Offline → create draft invoice → sync online → exactly ONE DRAFT invoice (no duplicate on double-sync).
+- [ ] 10e.3 Offline → record payment → sync → exactly ONE payment (idempotency header).
+- [ ] 10e.4 Discard draft → removed from IDB + banner count updates.
+- [ ] 10e.5 Existing purchase drafts still sync (no regression from DB v1→v2 upgrade).
+
+### 10f. Per-user notification channel preferences
+- [x] `NotificationPreference.emailEnabled`/`smsEnabled` columns (migration `20261201010000_notification_channel_preferences`).
+- [x] Preferences API accepts/returns all three channels; PATCH partial-update safe.
+- [x] `filterExternalRecipientsByPreference()` — external email/SMS recipients matching a user account inherit that user's channel opt-outs.
+- [x] Notifications → Preferences tab: In-app/Email/SMS toggles per event type; optimistic + rollback.
+- [ ] 10f.1 Toggle Email off for LOW_STOCK → trigger low stock → user gets in-app but no email (if their address was an external recipient).
+- [ ] 10f.2 Toggle SMS off → no SMS queued for that user+event.
+- [ ] 10f.3 Non-user business recipients (owner alerts) unaffected.
+- [ ] 10f.4 PATCH with only `{smsEnabled:false}` doesn't reset inApp/email flags.
+
 ## Out of scope (future)
 
 - WhatsApp channel — no provider selected.

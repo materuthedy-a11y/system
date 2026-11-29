@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, CalendarDays, MousePointerClick, MonitorSmartphone, RefreshCw } from 'lucide-react';
 import { dashboardAPI, MyActivityResponse } from '@/lib/api/dashboard';
@@ -17,7 +18,16 @@ function niceDevice(userAgent: string | null) {
   return `${browser} · ${os}`;
 }
 
+const MODULE_LABELS: Record<string, string> = {
+  AskAI: 'Ask AI', SalesInvoice: 'Sales', Payment: 'Payments', SalesReturn: 'Returns',
+  PurchaseOrder: 'Purchases', Expense: 'Expenses', Product: 'Products',
+  Customer: 'Customers', Supplier: 'Suppliers', InventoryAdjustment: 'Inventory',
+  StockTransfer: 'Transfers', ReminderLog: 'Collections', CustomerReminderPreference: 'Collections',
+  ReminderSchedule: 'Collections', BusinessSettings: 'Settings', User: 'Team',
+  Role: 'Roles', Permission: 'Permissions', Notification: 'Notifications',
+};
 function moduleLabel(module: string) {
+  if (MODULE_LABELS[module]) return MODULE_LABELS[module];
   return module.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (s) => s.toUpperCase());
 }
 
@@ -132,6 +142,28 @@ export default function MyActivityPage() {
             </ul> : <p className="mt-6 text-sm text-[var(--text-3)] dark:text-white/45">No module activity in this period.</p>}
           </section>
         </div>
+
+        {data.recentActions?.length ? (
+          <section className={card} aria-labelledby="recent-actions">
+            <h2 id="recent-actions" className="text-sm font-bold text-[var(--text-1)] dark:text-white">Recent activity</h2>
+            <p className="mt-1 text-xs text-[var(--text-3)] dark:text-white/50">Your latest audited actions and Ask AI queries</p>
+            <ul className="mt-4 divide-y divide-[var(--border-1)] dark:divide-white/5">
+              {data.recentActions.map((a) => (
+                <li key={`${a.kind}-${a.id}`} className="flex items-start justify-between gap-3 py-2.5">
+                  <div className="min-w-0">
+                    {a.kind === 'ASK_AI' ? (
+                      <Link href="/dashboard/uliza" className="block truncate text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-300">{a.label}</Link>
+                    ) : (
+                      <p className="truncate text-sm text-[var(--text-2)] dark:text-white/75">{a.label}</p>
+                    )}
+                    <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">{a.kind === 'ASK_AI' ? 'Ask AI' : moduleLabel(a.module)}</p>
+                  </div>
+                  <time className="shrink-0 text-[11px] text-[var(--text-3)] dark:text-white/45">{formatBusinessDateTime(a.createdAt)}</time>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         <section className={card} aria-labelledby="recent-sessions">
           <h2 id="recent-sessions" className="text-sm font-bold text-[var(--text-1)] dark:text-white">Recent sessions</h2>

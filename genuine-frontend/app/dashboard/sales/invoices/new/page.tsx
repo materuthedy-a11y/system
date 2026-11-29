@@ -5,7 +5,9 @@ import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getApiError } from '@/lib/api';
 import { notify } from '@/components/ui/AppToaster';
+import { useRef } from 'react';
 import { salesAPI, type CreateSalesInvoiceInput, type Customer, type PaymentTerms } from '@/lib/api/sales';
+import { saveOfflineSaleDraft } from '@/lib/pwa/offlineWorkQueue';
 import type { Product } from '@/lib/api/products';
 import type { LocationOption } from '@/lib/api/purchases';
 import { useSalesStore } from '@/store/salesStore';
@@ -46,6 +48,8 @@ export default function NewSalesInvoicePage() {
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [savedOffline, setSavedOffline] = useState(false);
+  const idemRef = useRef<{ signature: string; key: string } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -113,9 +117,20 @@ export default function NewSalesInvoicePage() {
     if (!Number.isFinite(Number(taxPercentage)) || Number(taxPercentage) < 0 || Number(taxPercentage) > 100 || hasMoreThanDecimals(Number(taxPercentage), 2)) { setError('Tax rate must be between 0 and 100 with at most two decimal places.'); return; }
     if (!Number.isFinite(Number(discountAmount)) || Number(discountAmount) < 0 || Number(discountAmount) > subtotal || hasMoreThanDecimals(Number(discountAmount), 2)) { setError('Invoice discount must be nonnegative, no more than the discounted subtotal, and use at most two decimal places.'); return; }
     const payload: CreateSalesInvoiceInput = { customerId, locationId, invoiceDate, dueDate: dueDate || undefined, paymentTerms, items: cleanLines, discountAmount: Number(discountAmount), ...(permissions.canEditSettings ? { taxPercentage: Number(taxPercentage) } : {}), notes: notes.trim() || undefined };
-    setSaving(true);
+    const signature = JSON.stringify(payload);
+    if (!idemRef.current || idemRef.current.signature !== signature) idemRef.current = { signature, key: crypto.randomUUID() };
+    const request = { ...payload, idempotencyKey: idemRef.current.key };
+    setSaving(true); setSavedOffline(false);
     try {
-      const created = await createInvoice(payload);
+      if (!navigator.onLine) {
+        if (!user?.id || !user.businessId) throw new Error('Sign in again before saving a draft offline.');
+        await saveOfflineSaleDraft({ id: idemRef.current.key, userId: user.id, businessId: user.businessId, createdAt: Date.now(), input: request });
+        setSavedOffline(true);
+        window.dispatchEvent(new Event('genuine:offline-work-drafts-changed'));
+        notify.info('Draft invoice saved on this device. It will sync when you are back online.');
+        return;
+      }
+      const created = await createInvoice(request);
       notify.success(`Draft invoice ${created.invoiceNumber} created.`);
       if (permissions.canView) router.push(`/dashboard/sales/invoices/${encodeURIComponent(created.id)}`);
       else {
@@ -133,6 +148,7 @@ export default function NewSalesInvoicePage() {
     <Link href={permissions.canView ? '/dashboard/sales/invoices' : '/dashboard'} className="ui-back-link mb-4 inline-flex min-h-9 items-center gap-2 text-sm font-semibold text-[#5b6554] hover:text-[var(--text-1)]"><span aria-hidden="true">←</span>{permissions.canView ? 'All invoices' : 'Back to workspace'}</Link>
     <SalesHeading title="New invoice" description="Create a draft. Stock changes only after an authorized user issues it." />
     {error || storeError ? <SalesNotice>{error || storeError}</SalesNotice> : null}
+    {savedOffline ? <SalesNotice>A draft invoice is saved on this device and will sync automatically when you are back online.</SalesNotice> : null}
     {loadingOptions ? <p role="status" className="mb-4 text-sm text-[var(--text-3)]">Loading customers, products and locations…</p> : null}
     <form onSubmit={submit} className="space-y-5">
       <section className="grid grid-cols-1 gap-4 ui-form-mint rounded-xl border border-[var(--border-1)] bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">

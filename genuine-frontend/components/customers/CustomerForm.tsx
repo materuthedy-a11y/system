@@ -41,9 +41,9 @@ function PhoneInput({ label, value, onChange, required = false, error, inputRef 
   const errorId = `${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-error`;
   useEffect(() => { setSelectedCode(parts.code); }, [value, parts.code]);
   const displayedNumber = selectedCode === 'OTHER' ? value : parts.code === 'OTHER' ? '' : parts.number;
-  const selectClass = 'min-h-10 w-[46%] shrink-0 rounded-lg border border-[var(--border-1)] bg-white px-2 text-xs text-[var(--text-1)] outline-none transition focus-visible:ring-2 focus-visible:ring-emerald-600/70 sm:w-[44%] dark:border-white/15 dark:bg-[var(--surface-0)] dark:text-white dark:focus-visible:ring-emerald-400/70';
-  return <label className={labelClass}>{label}<span className="mt-1.5 flex min-w-0 gap-2">
-    <Select aria-label={`${label} country code`} className={selectClass} value={selectedCode} onChange={(event) => {
+  const selectClass = 'min-h-11 w-full rounded-lg border border-[var(--border-1)] bg-white px-3 text-sm text-[var(--text-1)] outline-none transition focus-visible:ring-2 focus-visible:ring-emerald-600/70 dark:border-white/15 dark:bg-[var(--surface-0)] dark:text-white dark:focus-visible:ring-emerald-400/70';
+  return <label className={labelClass}>{label}{required ? '' : ' (optional)'}<span className="mt-1.5 flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
+    <span className="block w-full min-w-0 sm:w-48 sm:flex-none"><Select aria-label={`${label} country code`} className={selectClass} value={selectedCode} onChange={(event) => {
       const nextCode = event.target.value;
       setSelectedCode(nextCode);
       if (nextCode === 'OTHER') return;
@@ -52,8 +52,8 @@ function PhoneInput({ label, value, onChange, required = false, error, inputRef 
     }}>
       {phoneCountries.map((item) => <option key={item.code} value={item.code}>{item.name} ({item.code})</option>)}
       <option value="OTHER">Other (international)</option>
-    </Select>
-    <Input ref={inputRef} required={required} type="tel" inputMode={selectedCode === 'OTHER' ? 'tel' : 'numeric'} autoComplete={required ? 'tel' : 'off'} maxLength={selectedCode === 'OTHER' ? 30 : 18} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} className={`${inputClass} min-w-0 flex-1 ${error ? 'border-rose-500' : ''}`} value={displayedNumber} onChange={(event) => {
+    </Select></span>
+    <Input ref={inputRef} required={required} type="tel" inputMode={selectedCode === 'OTHER' ? 'tel' : 'numeric'} autoComplete={required ? 'tel' : 'off'} maxLength={selectedCode === 'OTHER' ? 30 : 18} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} className={`${inputClass} min-w-[9rem] flex-1 ${error ? 'border-rose-500' : ''}`} value={displayedNumber} onChange={(event) => {
       const raw = event.target.value;
       if (selectedCode === 'OTHER') { onChange(raw.trim()); return; }
       const digits = raw.replace(/\D/g, '').replace(/^0+/, '');
@@ -197,7 +197,7 @@ export function CustomerForm({ customerId }: { customerId?: string }) {
         <label className={labelClass}>Email address *<Input required type="email" autoComplete="email" maxLength={254} aria-invalid={emailError ? true : undefined} aria-describedby={emailError ? 'customer-email-error' : undefined} onInvalid={(e) => { e.preventDefault(); setEmailError(validateEmail(email)); e.currentTarget.focus(); }} onBlur={() => { if (email.trim()) setEmailError(validateEmail(email)); }} className={`${inputClass} mt-1.5 ${emailError ? 'border-rose-500' : ''}`} value={email} onChange={(e) => { const value = e.target.value; setEmail(value); if (emailError) setEmailError(value.trim() ? validateEmail(value) : ''); }} />{emailError ? <span id="customer-email-error" role="alert" className="mt-1 block text-xs font-medium text-rose-700 dark:text-rose-300">{emailError}</span> : null}</label>
         <PhoneInput label="Phone number *" required value={phone} inputRef={phoneRef} error={phoneError} onChange={(value) => { setPhone(value); if (phoneError) setPhoneError(''); }} />
         <PhoneInput label="Other phone" value={secondaryPhone} inputRef={secondaryPhoneRef} error={secondaryPhoneError} onChange={(value) => { setSecondaryPhone(value); if (secondaryPhoneError) setSecondaryPhoneError(''); }} />
-        <label className={labelClass}>Tax ID<Input maxLength={80} className={`${inputClass} mt-1.5`} value={taxId} onChange={(e) => setTaxId(e.target.value)} /></label>
+        <label className={labelClass}>Tax ID (optional)<Input maxLength={80} className={`${inputClass} mt-1.5`} value={taxId} placeholder="TIN / VAT number" onChange={(e) => setTaxId(e.target.value)} /></label>
         <label className={labelClass}>Credit limit (TZS) *<Input required type="number" min="0" step="0.01" className={`${inputClass} mt-1.5`} value={creditLimit} onChange={(e) => setCreditLimit(e.target.value)} /></label>
         <label className={labelClass}>Payment terms *<Select className={`${inputClass} mt-1.5`} value={paymentTerms} onChange={(e) => setPaymentTerms(e.target.value)}>{['COD', 'PREPAID', 'NET-7', 'NET-14', 'NET-30', 'NET-45', 'NET-60'].map((term) => <option key={term}>{term}</option>)}</Select></label>
         {!editing ? <label className={labelClass}>Opening balance (TZS)<Input type="number" min="0" step="0.01" className={`${inputClass} mt-1.5`} value={openingBalance} onChange={(e) => setOpeningBalance(e.target.value)} /></label> : null}

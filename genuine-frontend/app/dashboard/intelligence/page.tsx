@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  BrainCircuit,
   ChevronDown,
   ChevronUp,
   CircleDollarSign,
@@ -14,7 +13,6 @@ import {
   PackagePlus,
   RefreshCw,
   Search,
-  Sparkles,
   TrendingDown,
   LineChart,
   Users,
@@ -96,7 +94,7 @@ const CATEGORY_META: Record<InsightCategory, { label: string; icon: typeof Packa
   CUSTOMERS: { label: 'Customers', icon: Users },
   SUPPLIERS: { label: 'Suppliers', icon: Package },
   FINANCE: { label: 'Finance', icon: CircleDollarSign },
-  OPERATIONS: { label: 'Operations', icon: Sparkles },
+  OPERATIONS: { label: 'Operations', icon: LineChart },
 };
 
 const STATUS_LABEL: Record<InsightStatus, string> = {
@@ -604,11 +602,11 @@ export default function IntelligencePage() {
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-800 to-emerald-600 text-white shadow-sm">
-              <BrainCircuit size={20} />
+              <LineChart size={20} />
             </div>
             <div className="min-w-0">
               <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-emerald-800 dark:text-emerald-300">Business insights</p>
-              <h1 className="mt-1 text-2xl font-bold tracking-tight text-[var(--text-1)] dark:text-white sm:text-3xl">Intelligence</h1>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-[var(--text-1)] dark:text-white sm:text-3xl">Business Insights</h1>
               <p className="mt-1 max-w-3xl text-sm text-[var(--text-3)] dark:text-white/65">
                 What is happening in your business and what needs attention today.
               </p>
@@ -660,7 +658,7 @@ export default function IntelligencePage() {
       </section>
 
       {/* Tabs */}
-      <nav className="flex min-w-0 gap-1 rounded-2xl border border-[var(--border-1)] bg-white p-1.5 shadow-sm dark:border-white/10 dark:bg-[var(--surface-1)]" role="tablist" aria-label="Intelligence sections">
+      <nav className="flex min-w-0 gap-1 rounded-2xl border border-[var(--border-1)] bg-white p-1.5 shadow-sm dark:border-white/10 dark:bg-[var(--surface-1)]" role="tablist" aria-label="Business insights sections">
         {(
           [
             ['insights', `Insights${activeTotal ? ` (${activeTotal})` : ''}`, AlertTriangle],

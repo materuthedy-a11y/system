@@ -23,12 +23,12 @@ async function main() {
   // Create test business
   const business = await prisma.business.create({
     data: {
-      name: 'Genuine Liquor Store',
-      description: 'Premium liquor distribution business',
-      businessType: 'Distribution',
-      phone: '+255 787 123456',
-      email: 'info@genuineliquor.co.tz',
-      address: 'Dar es Salaam, Tanzania',
+      name: 'Materuni Home',
+      description: 'General retail & wholesale store — groceries, beverages, household goods',
+      businessType: 'Retail',
+      phone: '+255 754 221187',
+      email: 'materugervas5@gmail.com',
+      address: 'Sinza, Dar es Salaam, Tanzania',
       currency: 'TZS',
       taxPercentage: 18.0,
       allowNegativeStock: false,
@@ -191,7 +191,7 @@ async function main() {
   const adminUser = await prisma.user.create({
     data: {
       businessId: business.id,
-      email: 'admin@genuineliquor.co.tz',
+      email: 'materugervas5@gmail.com',
       passwordHash,
       firstName: 'Admin',
       lastName: 'User',
@@ -342,8 +342,8 @@ async function main() {
   const testSupplier = await prisma.supplier.create({
     data: {
       businessId: business.id,
-      name: 'Test Supplier Ltd',
-      supplierCode: 'SUP-00001',
+      name: 'Kariakoo Wholesalers Ltd',
+      supplierCode: 'SUP-00000',
       phone: '+255 789 654321',
       email: 'supplier@example.com',
       paymentTerms: 'NET-30',
@@ -384,7 +384,7 @@ async function main() {
   const testProduct = await prisma.product.create({
     data: {
       businessId: business.id,
-      sku: 'BEV-001',
+      sku: 'BEV-000',
       name: 'Coca Cola 500ml',
       barcode: '123456789',
       categoryId: beverageCategory.id,
@@ -417,7 +417,7 @@ async function main() {
     data: {
       businessId: business.id,
       name: 'Test Customer',
-      customerCode: 'CUST-00001',
+      customerCode: 'CUST-00000',
       customerType: 'RETAIL',
       phone: '+255 700 123456',
       email: 'customer@example.com',
@@ -471,9 +471,27 @@ async function main() {
 
   console.log('✅ Accounting period created');
 
+  // ---------- Rich demo dataset (Materuni Home, trading since July 2026) ----------
+  const { seedDemoData } = await import('./demo-data');
+  const unitRows = await prisma.unit.findMany({ where: { isSystem: true } });
+  const unitIds: Record<string, string> = {};
+  for (const u of unitRows) unitIds[u.symbol] = u.id;
+  const pmRows = await prisma.paymentMethod.findMany({ where: { businessId: business.id } });
+  const paymentMethodIds: Record<string, string> = {};
+  for (const m of pmRows) paymentMethodIds[m.name] = m.id;
+  const ecRows = await prisma.expenseCategory.findMany({ where: { businessId: business.id } });
+  await seedDemoData({
+    prisma, businessId: business.id, userId: adminUser.id,
+    locationIds: [mainLocation.id], categoryIds: [beverageCategory.id],
+    unitIds, supplierIds: [testSupplier.id], productIds: [testProduct.id],
+    productPrices: [{ id: testProduct.id, buying: testProduct.buyingPrice, selling: testProduct.sellingPrice }],
+    customerIds: [], paymentMethodIds,
+    expenseCategoryIds: ecRows.map((c) => c.id),
+  });
+
   console.log('\n✅ ✅ ✅ SEEDING COMPLETE! ✅ ✅ ✅\n');
-  console.log('Test Credentials:');
-  console.log('Email: admin@genuineliquor.co.tz');
+  console.log('Login Credentials:');
+  console.log('Email: materugervas5@gmail.com');
   console.log('Password: admin123');
   console.log('\nBusiness ID:', business.id);
 }

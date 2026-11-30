@@ -238,6 +238,9 @@ export async function seedDemoData(ctx: DemoContext) {
       data: {
         businessId, customerId, locationId, invoiceNumber: invNumber,
         invoiceDate, dueDate, status,
+        issuedDate: status === 'DRAFT' ? null : invoiceDate,
+        cancelledAt: status === 'CANCELLED' ? new Date(invoiceDate.getTime() + DAY) : null,
+        createdAt: invoiceDate,
         subtotal, discountAmount, discountPercent, taxAmount, totalAmount,
         totalPaid, balance, paymentTerms: terms,
         salespersonId: userId, createdBy: userId,
@@ -246,6 +249,27 @@ export async function seedDemoData(ctx: DemoContext) {
       },
     });
     invoiceIds.push(invoice.id);
+
+    // Stock out + SALE movements so COGS/valuation reflect real trading
+    for (const it of items) {
+      const cost = productPrices.find((p) => p.id === it.productId)?.buying ?? 0;
+      const bal = await prisma.stockBalance.findUnique({
+        where: { productId_locationId: { productId: it.productId, locationId } },
+      });
+      if (bal) {
+        await prisma.stockBalance.update({
+          where: { id: bal.id },
+          data: { quantity: Math.max(0, bal.quantity - it.quantity), lastMovementAt: invoiceDate },
+        });
+      }
+      await prisma.inventoryMovement.create({
+        data: {
+          businessId, productId: it.productId, locationId, type: 'SALE',
+          quantity: -it.quantity, unitCost: cost, referenceId: invoice.id, referenceType: 'SalesInvoice',
+          createdBy: userId, createdAt: invoiceDate,
+        },
+      });
+    }
 
     // Payments for paid/partial invoices
     if (totalPaid > 0) {
@@ -263,6 +287,7 @@ export async function seedDemoData(ctx: DemoContext) {
             customerId, invoiceId: invoice.id, direction: 'INFLOW',
             status: 'VERIFIED', reference: methodId ? `MPESA${Math.floor(rand() * 1e9)}` : null,
             notes: 'Customer payment', createdBy: userId,
+            createdAt: payDate, processedAt: payDate,
           },
         });
       }
@@ -286,7 +311,27 @@ export async function seedDemoData(ctx: DemoContext) {
         returnDate: new Date(inv.invoiceDate.getTime() + 3 * DAY),
         reason: pick(['Damaged goods', 'Wrong item', 'Customer changed mind', 'Expired product']),
         totalAmount: total, status: 'COMPLETED', createdBy: userId, authorizedBy: userId,
+        createdAt: new Date(inv.invoiceDate.getTime() + 3 * DAY),
         items: { create: [{ productId: item.productId, salesInvoiceItemId: item.id, quantity: qty, unitPrice: item.unitPrice, total, reason: 'Customer return' }] },
+      },
+    });
+    // Return stock + movement so inventory/COGS stay consistent
+    const retCost = productPrices.find((p) => p.id === item.productId)?.buying ?? 0;
+    const retBal = await prisma.stockBalance.findUnique({
+      where: { productId_locationId: { productId: item.productId, locationId: inv.locationId } },
+    });
+    if (retBal) {
+      await prisma.stockBalance.update({
+        where: { id: retBal.id },
+        data: { quantity: retBal.quantity + qty, lastMovementAt: ret.createdAt },
+      });
+    }
+    await prisma.inventoryMovement.create({
+      data: {
+        businessId, productId: item.productId, locationId: inv.locationId,
+        type: 'CUSTOMER_RETURN', quantity: qty, unitCost: retCost,
+        referenceId: ret.id, referenceType: 'SalesReturn',
+        createdBy: userId, createdAt: ret.createdAt,
       },
     });
   }
@@ -318,6 +363,7 @@ export async function seedDemoData(ctx: DemoContext) {
           paidAt: paid ? new Date(d.getTime() + DAY) : null,
           paymentMethodId: paid ? ctx.paymentMethodIds['Cash'] : null,
           locationId: pick(locationIds), createdBy: userId, approvedBy: userId,
+          createdAt: d,
         },
       });
     }
@@ -340,16 +386,39 @@ export async function seedDemoData(ctx: DemoContext) {
     const subtotal = round2(items.reduce((a, it) => a + it.lineTotal, 0));
     const orderDate = dateBetween(START, new Date(END.getTime() - 20 * DAY));
     const status = i < 7 ? 'RECEIVED' : i < 9 ? 'ORDERED' : 'DRAFT';
-    await prisma.purchaseOrder.create({
+    const po = await prisma.purchaseOrder.create({
       data: {
         businessId, poNumber: `PO-${String(poSeq++).padStart(5, '0')}`,
         supplierId, locationId, orderDate,
         expectedDeliveryDate: new Date(orderDate.getTime() + 7 * DAY),
         status, subtotal, taxAmount: round2(subtotal * 0.18), totalAmount: round2(subtotal * 1.18),
-        createdBy: userId, notes: 'Restock order',
+        createdBy: userId, notes: 'Restock order', createdAt: orderDate,
         items: { create: items.map(({ lineNo, ...it }) => it) },
       },
     });
+    // Received POs restock inventory so purchases/sales/stock tell one story
+    if (status === 'RECEIVED') {
+      const receivedAt = new Date(orderDate.getTime() + 5 * DAY);
+      for (const it of items) {
+        const bal = await prisma.stockBalance.findUnique({
+          where: { productId_locationId: { productId: it.productId, locationId } },
+        });
+        if (bal) {
+          await prisma.stockBalance.update({
+            where: { id: bal.id },
+            data: { quantity: bal.quantity + it.quantity, lastMovementAt: receivedAt },
+          });
+        }
+        await prisma.inventoryMovement.create({
+          data: {
+            businessId, productId: it.productId, locationId,
+            type: 'PURCHASE', quantity: it.quantity, unitCost: it.unitPrice,
+            referenceId: po.id, referenceType: 'PurchaseOrder',
+            createdBy: userId, createdAt: receivedAt,
+          },
+        });
+      }
+    }
   }
   log('10 purchase orders');
 

@@ -72,9 +72,15 @@ export async function seedDemoData(ctx: DemoContext) {
   log(`${supplierIds.length} suppliers`);
 
   // ---------- Categories ----------
-  const cats = ['Beverages', 'Household', 'Food & Staples', 'Personal Care'];
-  const categoryIds: string[] = [];
-  for (const name of cats) {
+  // Reuse the 'Beverages' category created by seed.ts; create only the extras.
+  const categoryIds: string[] = ctx.categoryIds.length ? [...ctx.categoryIds] : [];
+  if (!categoryIds.length) {
+    const existing = await prisma.category.findFirst({ where: { businessId, name: 'Beverages' } });
+    if (existing) categoryIds.push(existing.id);
+  }
+  for (const name of ['Household', 'Food & Staples', 'Personal Care']) {
+    const existing = await prisma.category.findFirst({ where: { businessId, name } });
+    if (existing) { categoryIds.push(existing.id); continue; }
     const c = await prisma.category.create({ data: { businessId, name, description: `${name} products` } });
     categoryIds.push(c.id);
   }

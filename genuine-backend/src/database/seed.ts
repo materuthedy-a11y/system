@@ -6,6 +6,17 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('🌱 Seeding database...');
 
+  // Deploy-safe guard: skip when a business already exists unless SEED_FORCE=true.
+  const force = process.env.SEED_FORCE === 'true';
+  const existingBusiness = await prisma.business.findFirst({ select: { id: true, name: true } });
+  if (existingBusiness && !force) {
+    console.log(`⏭️  Database already seeded (${existingBusiness.name}). Set SEED_FORCE=true to wipe and reseed.`);
+    return;
+  }
+  if (existingBusiness && force) {
+    console.log('⚠️  SEED_FORCE=true — wiping existing data before reseed.');
+  }
+
   // Clean up existing data
   const tablenames = await prisma.$queryRaw<
     Array<{ tablename: string }>

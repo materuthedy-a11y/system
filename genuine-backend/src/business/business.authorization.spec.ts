@@ -40,7 +40,7 @@ describe('Business user and role authorization boundaries', () => {
     const service = createService(prisma);
 
     await expect(
-      service.listManagedUsers('business-a', 'role-from-business-b'),
+      service.listManagedUsers('business-a', 'user-a', 'role-from-business-b'),
     ).rejects.toBeInstanceOf(NotFoundException);
 
     expect(prisma.role.findFirst).toHaveBeenCalledWith({

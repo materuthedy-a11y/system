@@ -32,6 +32,11 @@ export class CreateManagedUserDto {
   @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])/)
   password: string;
   @IsString() roleId: string;
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsString({ each: true })
+  locationIds?: string[];
 }
 
 export class UpdateManagedUserDto {
@@ -54,6 +59,11 @@ export class UpdateManagedUserDto {
   @IsOptional() @IsString() @MaxLength(30) phone?: string;
   @IsOptional() @IsString() roleId?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsString({ each: true })
+  locationIds?: string[];
 }
 
 export class ResetManagedUserPasswordDto {

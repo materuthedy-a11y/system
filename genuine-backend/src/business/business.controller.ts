@@ -159,10 +159,17 @@ export class BusinessController {
   @RequirePermission('users.view', 'users.edit', 'users.delete')
   listManagedUsers(
     @Business() businessId: string,
+    @UserId() userId: string,
     @Query('roleId') roleId?: string,
     @Query('status') status?: string,
   ) {
-    return this.businessService.listManagedUsers(businessId, roleId, status);
+    return this.businessService.listManagedUsers(businessId, userId, roleId, status);
+  }
+
+  @Get('user-location-options')
+  @RequirePermission('users.edit')
+  listUserLocationOptions(@Business() businessId: string, @UserId() userId: string) {
+    return this.businessService.getUserLocationOptions(businessId, userId);
   }
 
   @Post('users')

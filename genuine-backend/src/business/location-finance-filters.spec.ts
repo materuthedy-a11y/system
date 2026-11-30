@@ -13,7 +13,7 @@ function createPrismaMock() {
     user: {
       findFirst: jest.fn().mockResolvedValue({
         userRoles: [{ role: { name: 'Manager', isSystem: true } }],
-        assignedLocations: [{ id: 'location-a' }],
+        locationAccesses: [{ locationId: 'location-a' }],
       }),
     },
     location: { findFirst: jest.fn().mockResolvedValue(null) },

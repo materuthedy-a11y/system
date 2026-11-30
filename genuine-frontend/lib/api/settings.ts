@@ -20,7 +20,7 @@ export interface ExpenseCategory { id: string; name: string; code: string; descr
 export interface TaxRate { id: string; name: string; code: string; rate: number; description?: string | null; appliesTo: string; isDefault: boolean; isActive: boolean; }
 export interface BusinessExchangeRate { id: string; baseCurrency: string; currencyCode: string; rateToBase: number; effectiveFrom: string; note?: string | null; createdBy?: string | null; createdAt: string; }
 export interface ExchangeRateConversion { amount: number; result: number; currencyCode: string; baseCurrency: string; rateToBase: number; effectiveFrom: string; direction: 'TO_BASE' | 'FROM_BASE'; }
-export interface ManagedUser { id: string; email: string; firstName: string; lastName: string; phone?: string | null; isActive: boolean; status: 'ACTIVE' | 'INACTIVE'; roles: Array<{id:string;name:string}>; roleId: string | null; roleName: string; createdAt: string; lastLogin?: string | null; }
+export interface ManagedUser { id: string; email: string; firstName: string; lastName: string; phone?: string | null; isActive: boolean; status: 'ACTIVE' | 'INACTIVE'; roles: Array<{id:string;name:string}>; roleId: string | null; roleName: string; locationIds: string[]; createdAt: string; lastLogin?: string | null; }
 export interface ManagedRole { id: string; name: string; description?: string | null; isDefault: boolean; isSystem: boolean; permissions: string[]; usersCount: number; createdAt: string; }
 export interface Permission { id: string; key: string; name: string; description?: string | null; category: string; action: string; }
 
@@ -51,8 +51,9 @@ export const settingsAPI = {
   async createExchangeRate(input: {currencyCode:string;rateToBase:number;effectiveFrom:string;note?:string}) { return unwrap<BusinessExchangeRate>(await apiClient.post('/business/exchange-rates',input)); },
   async convertCurrency(input:{currencyCode:string;amount:number;asOf:string;direction:'TO_BASE'|'FROM_BASE'}) { return unwrap<ExchangeRateConversion>(await apiClient.post('/business/exchange-rates/convert',input)); },
   async users(filters?: {roleId?:string;status?:string}) { return unwrap<ManagedUser[]>(await apiClient.get('/business/users', { params: filters })); },
-  async createUser(input: {email:string;firstName:string;lastName:string;phone?:string;password:string;roleId:string}) { return unwrap<ManagedUser>(await apiClient.post('/business/users', input)); },
-  async updateUser(id:string,input:Partial<Pick<ManagedUser,'email'|'firstName'|'lastName'|'phone'|'roleId'|'isActive'>>) { return unwrap<ManagedUser>(await apiClient.patch(`/business/users/${encodeURIComponent(id)}`,input)); },
+  async userLocationOptions() { return unwrap<Array<Pick<Location,'id'|'name'|'code'|'type'|'isActive'>>>(await apiClient.get('/business/user-location-options')); },
+  async createUser(input: {email:string;firstName:string;lastName:string;phone?:string;password:string;roleId:string;locationIds?:string[]}) { return unwrap<ManagedUser>(await apiClient.post('/business/users', input)); },
+  async updateUser(id:string,input:Partial<Pick<ManagedUser,'email'|'firstName'|'lastName'|'phone'|'roleId'|'isActive'|'locationIds'>>) { return unwrap<ManagedUser>(await apiClient.patch(`/business/users/${encodeURIComponent(id)}`,input)); },
   async deactivateUser(id:string) { return unwrap<ManagedUser>(await apiClient.delete(`/business/users/${encodeURIComponent(id)}`)); },
   async resetUserPassword(id:string,newPassword:string) { return unwrap<{message:string}>(await apiClient.post(`/business/users/${encodeURIComponent(id)}/reset-password`,{newPassword})); },
   async roles() { return unwrap<ManagedRole[]>(await apiClient.get('/business/roles')); },

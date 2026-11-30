@@ -61,6 +61,7 @@ model Business {
   grns                  GoodsReceivedNote[]
   movements             InventoryMovement[]
   locations             Location[]
+  locationAccesses      UserLocationAccess[]
   payments              Payment[]
   paymentMethods        PaymentMethod[]
   permissions           Permission[]
@@ -115,6 +116,7 @@ model User {
   createdAuditLogs        AuditLog[]               @relation("AuditCreatedBy")
   customerActivities      CustomerActivity[]
   assignedLocations       Location[]               @relation("LocationManager")
+  locationAccesses        UserLocationAccess[]     @relation("UserLocationAccessUser")
   business                Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
   sessions                UserSession[]
   permissions             Permission[]             @relation("UserPermissions")
@@ -132,6 +134,7 @@ model User {
   sentReminderLogs        ReminderLog[]            @relation("ReminderSentBy")
 
   @@unique([businessId, email])
+  @@unique([businessId, id])
   @@index([businessId])
   @@index([email])
 }
@@ -542,6 +545,7 @@ model Location {
   movements       InventoryMovement[]
   business        Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
   manager         User?                 @relation("LocationManager", fields: [managerId], references: [id])
+  userAccesses    UserLocationAccess[]  @relation("UserLocationAccessLocation")
   photo           LocationPhoto?
   invoices        SalesInvoice[]
   audits          StockAuditItem[]
@@ -557,6 +561,19 @@ model Location {
   @@unique([businessId, id])
   @@index([businessId])
   @@index([managerId])
+}
+
+model UserLocationAccess {
+  businessId String
+  userId     String
+  locationId String
+  createdAt  DateTime @default(now())
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user       User     @relation("UserLocationAccessUser", fields: [businessId, userId], references: [businessId, id], onDelete: Cascade)
+  location   Location @relation("UserLocationAccessLocation", fields: [businessId, locationId], references: [businessId, id], onDelete: Cascade)
+
+  @@id([businessId, userId, locationId])
+  @@index([businessId, locationId])
 }
 
 model PaymentMethod {

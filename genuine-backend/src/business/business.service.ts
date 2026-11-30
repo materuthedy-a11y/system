@@ -54,20 +54,27 @@ export class BusinessService {
     private logger: LoggerService,
   ) {}
 
-  async listManagedUsers(businessId: string, roleId?: string, status?: string) {
+  async listManagedUsers(businessId: string, actorId: string, roleId?: string, status?: string) {
     if (status && !['ACTIVE', 'INACTIVE'].includes(status))
       throw new BadRequestException('Status must be ACTIVE or INACTIVE');
     if (roleId) {
       const role = await this.prisma.role.findFirst({ where: { id: roleId, businessId } });
       if (!role) throw new NotFoundException('Role not found');
     }
+    const manageableLocationIds = await this.getAssignableLocationIds(actorId, businessId);
     const users = await this.prisma.user.findMany({
       where: {
         businessId,
         ...(status ? { isActive: status === 'ACTIVE' } : {}),
         ...(roleId ? { userRoles: { some: { roleId } } } : {}),
       },
-      include: { userRoles: { include: { role: { select: { id: true, name: true } } } } },
+      include: {
+        userRoles: { include: { role: { select: { id: true, name: true } } } },
+        locationAccesses: {
+          where: { businessId, location: { isActive: true } },
+          select: { locationId: true },
+        },
+      },
       orderBy: [{ isActive: 'desc' }, { firstName: 'asc' }, { lastName: 'asc' }],
     });
     return users.map((user) => ({
@@ -81,9 +88,22 @@ export class BusinessService {
       roles: user.userRoles.map(({ role }) => ({ id: role.id, name: role.name })),
       roleId: user.userRoles[0]?.role.id ?? null,
       roleName: user.userRoles.map(({ role }) => role.name).join(', ') || 'No role',
+      locationIds: user.locationAccesses
+        .map(({ locationId }) => locationId)
+        .filter((locationId) => manageableLocationIds.includes(locationId)),
       createdAt: user.createdAt,
       lastLogin: user.lastLogin,
     }));
+  }
+
+  async getUserLocationOptions(businessId: string, actorId: string) {
+    const locationIds = await this.getAssignableLocationIds(actorId, businessId);
+    if (!locationIds.length) return [];
+    return this.prisma.location.findMany({
+      where: { businessId, isActive: true, id: { in: locationIds } },
+      orderBy: [{ name: 'asc' }, { code: 'asc' }],
+      select: { id: true, name: true, code: true, type: true, isActive: true },
+    });
   }
 
   async createManagedUser(businessId: string, actorId: string, dto: CreateManagedUserDto) {
@@ -91,6 +111,11 @@ export class BusinessService {
     const role = await this.prisma.role.findFirst({ where: { id: dto.roleId, businessId } });
     if (!role) throw new BadRequestException('Choose a role from this business');
     await this.assertRoleDelegable(businessId, actorId, role.id);
+    if (dto.locationIds !== undefined) await this.assertCanManageUserLocations(businessId, actorId);
+    const locationIds =
+      dto.locationIds === undefined
+        ? undefined
+        : await this.prepareUserLocationIds(businessId, actorId, dto.locationIds);
     const existing = await this.prisma.user.findUnique({ where: { email } });
     if (existing) throw new ConflictException('This email address is already registered');
     const passwordHash = await bcrypt.hash(dto.password, 10);
@@ -109,6 +134,11 @@ export class BusinessService {
           },
         });
         await tx.userRole.create({ data: { userId: user.id, roleId: role.id } });
+        if (locationIds?.length) {
+          await tx.userLocationAccess.createMany({
+            data: locationIds.map((locationId) => ({ businessId, userId: user.id, locationId })),
+          });
+        }
         await tx.auditLog.create({
           data: {
             businessId,
@@ -122,6 +152,7 @@ export class BusinessService {
               firstName: user.firstName,
               lastName: user.lastName,
               roleId: role.id,
+              ...(locationIds !== undefined && { locationIds }),
             }),
             description: 'CREATE managed user',
           },
@@ -137,6 +168,7 @@ export class BusinessService {
           roleId: role.id,
           roleName: role.name,
           roles: [{ id: role.id, name: role.name }],
+          locationIds: locationIds ?? [],
           createdAt: user.createdAt,
           lastLogin: user.lastLogin,
         };
@@ -156,7 +188,13 @@ export class BusinessService {
   ) {
     const before = await this.prisma.user.findFirst({
       where: { id, businessId },
-      include: { userRoles: { include: { role: true } } },
+      include: {
+        userRoles: { include: { role: true } },
+        locationAccesses: {
+          where: { businessId, location: { isActive: true } },
+          select: { locationId: true },
+        },
+      },
     });
     if (!before) throw new NotFoundException('User not found');
     const actorIsOwner = await this.isBusinessOwner(businessId, actorId);
@@ -173,6 +211,17 @@ export class BusinessService {
       : null;
     if (dto.roleId && !nextRole) throw new BadRequestException('Choose a role from this business');
     if (nextRole) await this.assertRoleDelegable(businessId, actorId, nextRole.id);
+    const manageableLocationIds = await this.getAssignableLocationIds(actorId, businessId);
+    if (dto.locationIds !== undefined) await this.assertCanManageUserLocations(businessId, actorId);
+    const locationIds =
+      dto.locationIds === undefined
+        ? undefined
+        : await this.prepareUserLocationIds(
+            businessId,
+            actorId,
+            dto.locationIds,
+            manageableLocationIds,
+          );
     const hadOwnerRole = before.userRoles.some(({ role }) => role.name === 'Owner');
     const removesOwner =
       hadOwnerRole && (dto.isActive === false || (nextRole && nextRole.name !== 'Owner'));
@@ -213,6 +262,25 @@ export class BusinessService {
       }
       if (dto.isActive === false || normalizedEmail !== undefined)
         await tx.userSession.deleteMany({ where: { userId: id } });
+      let beforeLocationIds: string[] = [];
+      if (locationIds !== undefined && manageableLocationIds?.length) {
+        const existingAccesses = await tx.userLocationAccess.findMany({
+          where: { businessId, userId: id },
+          select: { locationId: true },
+        });
+        const manageable = new Set(manageableLocationIds);
+        beforeLocationIds = existingAccesses
+          .map(({ locationId }) => locationId)
+          .filter((locationId) => manageable.has(locationId));
+        await tx.userLocationAccess.deleteMany({
+          where: { businessId, userId: id, locationId: { in: manageableLocationIds } },
+        });
+        if (locationIds.length) {
+          await tx.userLocationAccess.createMany({
+            data: locationIds.map((locationId) => ({ businessId, userId: id, locationId })),
+          });
+        }
+      }
       await tx.auditLog.create({
         data: {
           businessId,
@@ -225,14 +293,19 @@ export class BusinessService {
             email: before.email,
             isActive: before.isActive,
             roles: before.userRoles.map(({ role }) => role.name),
+            ...(locationIds !== undefined && { locationIds: beforeLocationIds }),
           }),
           afterData: JSON.stringify({
             id,
             email: user.email,
             isActive: user.isActive,
             role: nextRole?.name,
+            ...(locationIds !== undefined && { locationIds }),
           }),
-          description: 'UPDATE managed user',
+          description:
+            locationIds === undefined
+              ? 'UPDATE managed user'
+              : 'UPDATE managed user and location access',
         },
       });
       return user;
@@ -249,6 +322,11 @@ export class BusinessService {
       roles: assignedRole ? [{ id: assignedRole.id, name: assignedRole.name }] : [],
       roleId: assignedRole?.id ?? null,
       roleName: assignedRole?.name ?? 'No role',
+      locationIds:
+        locationIds ??
+        before.locationAccesses
+          .map(({ locationId }) => locationId)
+          .filter((locationId) => manageableLocationIds.includes(locationId)),
       createdAt: updated.createdAt,
       lastLogin: updated.lastLogin,
     };
@@ -656,6 +734,65 @@ export class BusinessService {
       actorId,
       role.permissions.map(({ key }) => key),
     );
+  }
+
+  private async getAssignableLocationIds(actorId: string, businessId: string): Promise<string[]> {
+    let accessibleIds: string[] | null;
+    try {
+      accessibleIds = await accessibleLocationIds(this.prisma, businessId, actorId);
+    } catch (error) {
+      if (
+        error instanceof ForbiddenException &&
+        error.message === 'Ask an administrator to assign you a business location'
+      ) {
+        return [];
+      }
+      throw error;
+    }
+
+    if (accessibleIds !== null) return accessibleIds;
+    const locations = await this.prisma.location.findMany({
+      where: { businessId, isActive: true },
+      select: { id: true },
+    });
+    return locations.map(({ id }) => id);
+  }
+
+  private async prepareUserLocationIds(
+    businessId: string,
+    actorId: string,
+    requestedIds: string[],
+    assignableIds?: string[],
+  ): Promise<string[]> {
+    const locationIds = [...new Set(requestedIds)];
+    const allowedIds = new Set(
+      assignableIds ?? (await this.getAssignableLocationIds(actorId, businessId)),
+    );
+    if (locationIds.some((locationId) => !allowedIds.has(locationId))) {
+      throw new BadRequestException('Choose active locations available to your account.');
+    }
+    return locationIds;
+  }
+
+  private async assertCanManageUserLocations(businessId: string, actorId: string) {
+    if (await this.isBusinessOwner(businessId, actorId)) return;
+    const actor = await this.prisma.user.findFirst({
+      where: { id: actorId, businessId, isActive: true },
+      include: {
+        userRoles: {
+          include: { role: { include: { permissions: { select: { key: true } } } } },
+        },
+        permissions: { select: { key: true } },
+      },
+    });
+    if (!actor) throw new ForbiddenException('Your account cannot assign location access');
+    const permissionKeys = new Set([
+      ...actor.userRoles.flatMap(({ role }) => role.permissions.map(({ key }) => key)),
+      ...actor.permissions.map(({ key }) => key),
+    ]);
+    if (!permissionKeys.has('users.edit')) {
+      throw new ForbiddenException('You need users.edit to assign location access');
+    }
   }
 
   private async assertPermissionsDelegable(

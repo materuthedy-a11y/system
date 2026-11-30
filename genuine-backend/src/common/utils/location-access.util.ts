@@ -1,7 +1,7 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 
-/** Location visibility: business owners/admins see all; staff see only locations they manage. */
+/** Location visibility: owners/admins see all; staff see their explicit business memberships. */
 export async function accessibleLocationIds(
   prisma: PrismaService,
   businessId: string,
@@ -11,13 +11,16 @@ export async function accessibleLocationIds(
     where: { id: userId, businessId, isActive: true },
     select: {
       userRoles: { select: { role: { select: { name: true, isSystem: true } } } },
-      assignedLocations: { where: { businessId, isActive: true }, select: { id: true } },
+      locationAccesses: {
+        where: { businessId, location: { isActive: true } },
+        select: { locationId: true },
+      },
     },
   });
   if (!user) throw new NotFoundException('User not found');
   if (user.userRoles.some(({ role }) => role.isSystem && ['Owner', 'Admin'].includes(role.name)))
     return null;
-  const ids = user.assignedLocations.map(({ id }) => id);
+  const ids = user.locationAccesses.map(({ locationId }) => locationId);
   if (!ids.length)
     throw new ForbiddenException('Ask an administrator to assign you a business location');
   return ids;

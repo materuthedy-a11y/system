@@ -57,7 +57,7 @@ describe('InventoryService location scope and thresholds', () => {
     const prisma = createPrismaMock();
     prisma.user.findFirst.mockResolvedValue({
       userRoles: [{ role: { name: 'Owner', isSystem: true } }],
-      assignedLocations: [],
+      locationAccesses: [],
     });
     prisma.product.findMany.mockResolvedValue([
       {
@@ -236,7 +236,7 @@ describe('InventoryService location scope and thresholds', () => {
     const prisma = createPrismaMock();
     prisma.user.findFirst.mockResolvedValue({
       userRoles: [{ role: { name: 'Owner', isSystem: true } }],
-      assignedLocations: [],
+      locationAccesses: [],
     });
     prisma.stockBalance.findMany.mockResolvedValue([
       {
@@ -291,7 +291,7 @@ describe('InventoryService location scope and thresholds', () => {
     const prisma = createPrismaMock();
     prisma.user.findFirst.mockResolvedValue({
       userRoles: [{ role: { name: 'Staff', isSystem: false } }],
-      assignedLocations: [{ id: 'location-a' }],
+      locationAccesses: [{ locationId: 'location-a' }],
     });
     prisma.stockBalance.findMany.mockResolvedValue([]);
     prisma.product.findMany.mockResolvedValue([]);
@@ -357,7 +357,7 @@ describe('InventoryService location scope and thresholds', () => {
     const prisma = createPrismaMock();
     prisma.user.findFirst.mockResolvedValue({
       userRoles: [{ role: { name: 'Staff', isSystem: false } }],
-      assignedLocations: [{ id: 'location-a' }],
+      locationAccesses: [{ locationId: 'location-a' }],
     });
     prisma.product.findMany.mockResolvedValue([
       {
@@ -393,7 +393,7 @@ describe('InventoryService location scope and thresholds', () => {
     const prisma = createPrismaMock();
     prisma.user.findFirst.mockResolvedValue({
       userRoles: [{ role: { name: 'Owner', isSystem: true } }],
-      assignedLocations: [],
+      locationAccesses: [],
     });
     prisma.product.findMany.mockResolvedValue([
       {
@@ -575,7 +575,7 @@ describe('InventoryService expiry reports', () => {
     const prisma = createPrismaMock();
     prisma.user.findFirst.mockResolvedValue({
       userRoles: [{ role: { name: 'Owner', isSystem: true } }],
-      assignedLocations: [],
+      locationAccesses: [],
     });
     prisma.location.findMany.mockResolvedValue([{ id: 'location-a', name: 'Main Warehouse' }]);
     prisma.inventoryMovement.findMany.mockResolvedValue(expiryBatches);
@@ -682,7 +682,7 @@ describe('InventoryService expiry reports', () => {
     const prisma = setup();
     prisma.user.findFirst.mockResolvedValue({
       userRoles: [{ role: { name: 'Staff', isSystem: false } }],
-      assignedLocations: [{ id: 'location-a' }],
+      locationAccesses: [{ locationId: 'location-a' }],
     });
     const service = new InventoryService(prisma as PrismaService, {} as never);
 
@@ -926,7 +926,7 @@ describe('InventoryService stock transfer guards', () => {
     const prisma = createPrismaMock();
     prisma.user.findFirst.mockResolvedValue({
       userRoles: [{ role: { name: 'Owner', isSystem: true } }],
-      assignedLocations: [],
+      locationAccesses: [],
     });
     const service = new InventoryService(prisma as PrismaService, {} as never);
 
@@ -948,7 +948,7 @@ describe('InventoryService stock transfer guards', () => {
     const prisma = createPrismaMock();
     prisma.user.findFirst.mockResolvedValue({
       userRoles: [{ role: { name: 'Owner', isSystem: true } }],
-      assignedLocations: [],
+      locationAccesses: [],
     });
     prisma.location.findFirst
       .mockResolvedValueOnce({ id: 'location-from' })
@@ -973,7 +973,7 @@ describe('InventoryService stock transfer guards', () => {
     const prisma = createPrismaMock();
     prisma.user.findFirst.mockResolvedValue({
       userRoles: [{ role: { name: 'Owner', isSystem: true } }],
-      assignedLocations: [],
+      locationAccesses: [],
     });
     prisma.location.findFirst
       .mockResolvedValueOnce({ id: 'location-from' })
@@ -1004,7 +1004,7 @@ describe('InventoryService stock transfer guards', () => {
     const prisma = createPrismaMock();
     prisma.user.findFirst.mockResolvedValue({
       userRoles: [{ role: { name: 'Owner', isSystem: true } }],
-      assignedLocations: [],
+      locationAccesses: [],
     });
     prisma.location.findFirst
       .mockResolvedValueOnce({ id: 'location-from' })
@@ -1048,7 +1048,7 @@ describe('InventoryService stock transfer guards', () => {
     const prisma = createPrismaMock();
     prisma.user.findFirst.mockResolvedValue({
       userRoles: [{ role: { name: 'Owner', isSystem: true } }],
-      assignedLocations: [],
+      locationAccesses: [],
     });
     const transfer = {
       id: 'transfer-a',
@@ -1382,7 +1382,7 @@ describe('InventoryService physical count lifecycle', () => {
     };
     prisma.user.findFirst.mockResolvedValue({
       userRoles: [{ role: { name: 'Owner', isSystem: true } }],
-      assignedLocations: [],
+      locationAccesses: [],
     });
     prisma.location.findFirst.mockResolvedValue({
       id: 'location-a',
@@ -1432,7 +1432,7 @@ describe('InventoryService physical count lifecycle', () => {
   describe('InventoryService draft adjustment deletion and transfer cancellation', () => {
     const owner = {
       userRoles: [{ role: { name: 'Owner', isSystem: true } }],
-      assignedLocations: [],
+      locationAccesses: [],
     };
     const adjustment = (status: string, locationId = 'location-a') => ({
       id: 'adjustment-a',
@@ -1614,7 +1614,7 @@ describe('InventoryService physical count lifecycle', () => {
       const prisma = createPrismaMock();
       prisma.user.findFirst.mockResolvedValue({
         userRoles: [{ role: { name: 'Staff', isSystem: false } }],
-        assignedLocations: [{ id: 'location-allowed' }],
+        locationAccesses: [{ locationId: 'location-allowed' }],
       });
       prisma.stockAdjustment.findFirst.mockResolvedValue(null);
       prisma.stockTransfer.findFirst.mockResolvedValue(null);
@@ -1691,7 +1691,7 @@ describe('InventoryService physical count lifecycle', () => {
     };
     prisma.user.findFirst.mockResolvedValue({
       userRoles: [{ role: { name: 'Owner', isSystem: true } }],
-      assignedLocations: [],
+      locationAccesses: [],
     });
     prisma.location.findFirst.mockResolvedValue({
       id: 'location-a',

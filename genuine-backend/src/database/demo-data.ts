@@ -173,7 +173,7 @@ export async function seedDemoData(ctx: DemoContext) {
         businessId, name, customerCode: `CUST-${String(i + 1).padStart(5, '0')}`,
         customerType: wholesale ? 'WHOLESALE' : 'RETAIL',
         phone: `+255 7${String(20 + i)} ${String(200000 + i * 911).slice(0, 6)}`,
-        email: i % 3 === 0 ? `${fn.toLowerCase()}.${ln.toLowerCase()}@gmail.com` : null,
+        email: `${fn.toLowerCase()}.${ln.toLowerCase()}${i}@gmail.com`,
         paymentTerms: wholesale ? 'NET-30' : pick(termsOpts),
         creditLimit: wholesale ? 15000000 : 3000000,
         openingBalance: 0, isActive: true,

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { createPortal } from 'react-dom';
+import Image from 'next/image';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Printer } from 'lucide-react';
@@ -99,7 +100,7 @@ export default function SalesInvoiceDetailPage() {
     {isLoading && !invoice ? <p role="status" className="py-12 text-center text-sm text-[var(--text-3)]">Loading invoice…</p> : null}
     {invoice ? <>
       {businessBrand ? <section aria-label="Business identity" className="mb-4 flex min-w-0 items-center gap-3 rounded-xl border border-[var(--border-1)] bg-white p-3 dark:border-white/10 dark:bg-[#1d201d]">
-        {businessBrand.logoUrl ? <img src={businessBrand.logoUrl} alt={`${businessBrand.name} logo`} onError={(event) => { event.currentTarget.style.display = 'none'; }} className="h-14 w-14 shrink-0 rounded-lg border border-[var(--border-1)] bg-white p-1 object-contain dark:border-white/10" /> : null}
+        {businessBrand.logoUrl ? <Image src={businessBrand.logoUrl} alt={`${businessBrand.name} logo`} width={56} height={56} unoptimized onError={(event) => { event.currentTarget.style.display = 'none'; }} className="h-14 w-14 shrink-0 rounded-lg border border-[var(--border-1)] bg-white p-1 object-contain dark:border-white/10" /> : null}
         <p className="min-w-0 truncate text-sm font-bold text-[var(--text-1)] dark:text-white">{businessBrand.name}</p>
       </section> : null}
       <SalesHeading title={invoice.invoiceNumber} description={`${invoice.customerName} · ${invoice.locationName}`} />

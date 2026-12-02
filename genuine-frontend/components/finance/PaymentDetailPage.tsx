@@ -21,6 +21,7 @@ function sourceDetails(payment: FinancePayment) {
   if (payment.invoiceId) return { label: payment.invoice?.invoiceNumber || payment.sourceReference || 'Sales invoice', href: `/dashboard/sales/invoices/${payment.invoiceId}` };
   if (payment.poId) return { label: payment.po?.poNumber || payment.sourceReference || 'Purchase order', href: `/dashboard/purchases/orders/${payment.poId}` };
   if (payment.expenseId) return { label: payment.expense?.expenseNumber || payment.sourceReference || 'Expense', href: `/dashboard/expenses/${payment.expenseId}` };
+  if (payment.sourceType === 'SUPPLIER_ACCOUNT' && payment.supplierId) return { label: payment.counterpartyName || payment.sourceReference || 'Supplier account', href: `/dashboard/suppliers/${payment.supplierId}` };
   return null;
 }
 
@@ -69,7 +70,7 @@ export default function PaymentDetailPage() {
   const source = sourceDetails(payment);
   const mayReconcile = canManage && !payment.isReconciled && payment.status !== 'RECONCILED' && payment.status !== 'VOIDED';
   const mayVoid = canManage && !payment.isReconciled && payment.status !== 'RECONCILED' && payment.status !== 'VOIDED';
-  const direction = payment.direction || (payment.expenseId || payment.poId ? 'OUTFLOW' : 'INFLOW');
+  const direction = payment.direction || (payment.expenseId || payment.poId || payment.sourceType === 'SUPPLIER_ACCOUNT' ? 'OUTFLOW' : 'INFLOW');
 
   return <div className="min-w-0 space-y-5">
     <Link href="/dashboard/finance" className="ui-back-link inline-flex min-h-9 items-center gap-2 rounded-lg text-sm font-semibold text-[#5a6256] hover:text-emerald-800 dark:text-[var(--text-3)] dark:hover:text-emerald-300"><ArrowLeft size={16}/>Back to Payments &amp; Finance</Link>

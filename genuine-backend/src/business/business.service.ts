@@ -2324,14 +2324,22 @@ export class BusinessService {
     ] = await Promise.all([
       this.prisma.business.findUnique({ where: { id: businessId } }),
       this.prisma.category.findMany({ where: { businessId } }),
-      this.prisma.unit.findMany({ where: { isActive: true, OR: [{ businessId: null }, { businessId }] } }),
+      this.prisma.unit.findMany({
+        where: { isActive: true, OR: [{ businessId: null }, { businessId }] },
+      }),
       this.prisma.brand.findMany({ where: { businessId } }),
       this.prisma.product.findMany({
         where: { businessId },
         include: { units: true, images: true },
       }),
-      this.prisma.customer.findMany({ where: { businessId }, include: { contacts: true, address: true } }),
-      this.prisma.supplier.findMany({ where: { businessId }, include: { contacts: true, address: true } }),
+      this.prisma.customer.findMany({
+        where: { businessId },
+        include: { contacts: true, address: true },
+      }),
+      this.prisma.supplier.findMany({
+        where: { businessId },
+        include: { contacts: true, address: true },
+      }),
       this.prisma.salesInvoice.findMany({ where: { businessId }, include: { items: true } }),
       this.prisma.purchaseOrder.findMany({ where: { businessId }, include: { items: true } }),
       this.prisma.expense.findMany({ where: { businessId }, include: { items: true } }),

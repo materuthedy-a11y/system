@@ -159,7 +159,11 @@ export class PaymentsService {
                     : dto.referenceType === PaymentReferenceType.SalesInvoice
                       ? PaymentDirection.INFLOW
                       : PaymentDirection.OUTFLOW,
-                referenceNumber: dto.referenceNumber || reference.number || null,
+                referenceNumber:
+                  dto.referenceNumber ||
+                  (dto.referenceType === PaymentReferenceType.SupplierAccount
+                    ? null
+                    : reference.number || null),
                 invoiceId: reference.invoiceId,
                 poId: reference.poId,
                 expenseId: reference.expenseId,
@@ -288,6 +292,15 @@ export class PaymentsService {
       if (balance <= 0) throw new BadRequestException('Purchase order has no amount due');
       return { poId: id, supplierId: po.supplierId, number: po.poNumber, balance, po };
     }
+    if (type === PaymentReferenceType.SupplierAccount) {
+      await tx.$queryRaw`SELECT "id" FROM "Supplier" WHERE "id" = ${id} AND "businessId" = ${businessId} FOR UPDATE`;
+      const supplier = await tx.supplier.findFirst({
+        where: { id, businessId },
+        select: { id: true, supplierCode: true },
+      });
+      if (!supplier) throw new NotFoundException('Supplier not found');
+      return { supplierId: supplier.id, number: supplier.supplierCode, supplier };
+    }
     if (type === PaymentReferenceType.Expense) {
       await tx.$queryRaw`SELECT "id" FROM "Expense" WHERE "id" = ${id} AND "businessId" = ${businessId} FOR UPDATE`;
       const expense = await tx.expense.findFirst({ where: { id, businessId } });
@@ -324,9 +337,7 @@ export class PaymentsService {
       const invoice = ref.invoice;
       const returnedTotal = roundMoney(returned._sum.totalAmount || 0);
       const refunded = await this.invoiceRefundTotal(tx, businessId, ref.invoiceId);
-      const balance = roundMoney(
-        invoice.totalAmount - totalPaid - returnedTotal + refunded,
-      );
+      const balance = roundMoney(invoice.totalAmount - totalPaid - returnedTotal + refunded);
       await tx.salesInvoice.update({
         where: { id: ref.invoiceId },
         data: {
@@ -380,6 +391,11 @@ export class PaymentsService {
                 { invoice: { is: { locationId: { in: accessibleIds } } } },
                 { po: { is: { locationId: { in: accessibleIds } } } },
                 { expense: { is: { locationId: { in: accessibleIds } } } },
+                {
+                  referenceType: PaymentReferenceType.SupplierAccount,
+                  supplierId: { not: null },
+                  poId: null,
+                },
               ],
             }
           : {}),
@@ -410,11 +426,16 @@ export class PaymentsService {
           ? 'PURCHASE_ORDER'
           : row.expenseId
             ? 'EXPENSE'
-            : 'OTHER',
+            : row.referenceType === PaymentReferenceType.SupplierAccount
+              ? 'SUPPLIER_ACCOUNT'
+              : 'OTHER',
       sourceReference:
         row.invoice?.invoiceNumber ||
         row.po?.poNumber ||
         row.expense?.expenseNumber ||
+        (row.referenceType === PaymentReferenceType.SupplierAccount
+          ? row.supplier?.supplierCode
+          : null) ||
         row.referenceId ||
         null,
       counterpartyName: row.customer?.name || row.supplier?.name || null,
@@ -447,8 +468,15 @@ export class PaymentsService {
     }
     if (query.sourceType === 'SALES_INVOICE') and.push({ invoiceId: { not: null } });
     if (query.sourceType === 'PURCHASE_ORDER') and.push({ poId: { not: null } });
+    if (query.sourceType === 'SUPPLIER_ACCOUNT')
+      and.push({
+        referenceType: PaymentReferenceType.SupplierAccount,
+        supplierId: { not: null },
+        poId: null,
+      });
     if (query.sourceType === 'EXPENSE') and.push({ expenseId: { not: null } });
-    if (query.sourceType === 'OTHER') and.push({ invoiceId: null, poId: null, expenseId: null });
+    if (query.sourceType === 'OTHER')
+      and.push({ invoiceId: null, poId: null, expenseId: null, supplierId: null });
     if (query.locationId)
       and.push({
         OR: [
@@ -463,6 +491,11 @@ export class PaymentsService {
           { invoice: { is: { locationId: { in: accessibleIds } } } },
           { po: { is: { locationId: { in: accessibleIds } } } },
           { expense: { is: { locationId: { in: accessibleIds } } } },
+          {
+            referenceType: PaymentReferenceType.SupplierAccount,
+            supplierId: { not: null },
+            poId: null,
+          },
         ],
       });
     const search = query.search?.trim();
@@ -529,11 +562,16 @@ export class PaymentsService {
             ? 'PURCHASE_ORDER'
             : row.expenseId
               ? 'EXPENSE'
-              : 'OTHER',
+              : row.referenceType === PaymentReferenceType.SupplierAccount
+                ? 'SUPPLIER_ACCOUNT'
+                : 'OTHER',
         sourceReference:
           row.invoice?.invoiceNumber ||
           row.po?.poNumber ||
           row.expense?.expenseNumber ||
+          (row.referenceType === PaymentReferenceType.SupplierAccount
+            ? row.supplier?.supplierCode
+            : null) ||
           row.referenceId ||
           null,
         counterpartyName: row.customer?.name || row.supplier?.name || null,
@@ -552,14 +590,14 @@ export class PaymentsService {
     await tx.$queryRaw`SELECT "id" FROM "Payment" WHERE "id" = ${id} AND "businessId" = ${businessId} FOR UPDATE`;
   }
 
-  private async paymentLocationId(
-    payment: {
-      invoice?: { locationId: string } | null;
-      po?: { locationId: string } | null;
-      expense?: { locationId: string | null } | null;
-    },
-  ): Promise<string | null> {
-    return payment.invoice?.locationId || payment.po?.locationId || payment.expense?.locationId || null;
+  private async paymentLocationId(payment: {
+    invoice?: { locationId: string } | null;
+    po?: { locationId: string } | null;
+    expense?: { locationId: string | null } | null;
+  }): Promise<string | null> {
+    return (
+      payment.invoice?.locationId || payment.po?.locationId || payment.expense?.locationId || null
+    );
   }
 
   private paymentLocationInclude() {
@@ -719,7 +757,6 @@ export class PaymentsService {
       },
     });
   }
-
 
   async payExpense(
     businessId: string,
@@ -1638,7 +1675,6 @@ export class PaymentsService {
       throw new ConflictException('Payment number sequence exhausted for this month');
     return `${prefix}${String(sequence).padStart(5, '0')}`;
   }
-
 
   private async retrySerializationConflict<T>(
     operation: () => Promise<T>,

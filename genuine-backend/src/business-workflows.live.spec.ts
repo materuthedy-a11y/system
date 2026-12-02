@@ -23,7 +23,6 @@ let ownerA: string;
 let managerA: string;
 let staffA: string;
 let locA1: string;
-let locA2: string;
 let pmCash: string;
 let custCredit: string;
 let sup1: string;
@@ -31,14 +30,23 @@ let pFast: string;
 let pLow: string;
 let pDisc: string;
 
-const silentLogger = { log: () => {}, error: () => {}, warn: () => {}, debug: () => {}, verbose: () => {} } as any;
+const silentLogger = {
+  log: () => {},
+  error: () => {},
+  warn: () => {},
+  debug: () => {},
+  verbose: () => {},
+} as any;
 // Proxy stub: any method returns a resolved promise — safe for all notification calls.
 const stubNotifications: any = new Proxy({}, { get: () => async () => {} });
 
 const stockAt = async (productId: string, locationId: string) =>
-  (await prisma.stockBalance.findFirst({ where: { businessId: bizA, productId, locationId } }))?.quantity ?? 0;
+  (await prisma.stockBalance.findFirst({ where: { businessId: bizA, productId, locationId } }))
+    ?.quantity ?? 0;
 const movements = (productId: string, locationId: string, type?: string) =>
-  prisma.inventoryMovement.findMany({ where: { businessId: bizA, productId, locationId, ...(type ? { type } : {}) } });
+  prisma.inventoryMovement.findMany({
+    where: { businessId: bizA, productId, locationId, ...(type ? { type } : {}) },
+  });
 
 describeLive('Business workflows live DB', () => {
   beforeAll(async () => {
@@ -53,31 +61,58 @@ describeLive('Business workflows live DB', () => {
     purchases = new PurchaseService(prisma as any, silentLogger, stubNotifications, inventory);
     const biz = await prisma.business.findFirstOrThrow({ where: { name: 'TestBiz Alpha' } });
     bizA = biz.id;
-    ownerA = (await prisma.user.findFirstOrThrow({ where: { businessId: bizA, email: 'owner@alpha.test' } })).id;
-    managerA = (await prisma.user.findFirstOrThrow({ where: { businessId: bizA, email: 'manager@alpha.test' } })).id;
-    staffA = (await prisma.user.findFirstOrThrow({ where: { businessId: bizA, email: 'staff@alpha.test' } })).id;
-    const locs = await prisma.location.findMany({ where: { businessId: bizA }, orderBy: { code: 'asc' } });
-    locA1 = locs[0].id; locA2 = locs[1].id;
-    pmCash = (await prisma.paymentMethod.findFirstOrThrow({ where: { businessId: bizA, code: 'CASH' } })).id;
-    custCredit = (await prisma.customer.findFirstOrThrow({ where: { businessId: bizA, customerCode: 'C-2' } })).id;
-    sup1 = (await prisma.supplier.findFirstOrThrow({ where: { businessId: bizA, supplierCode: 'SUP-1' } })).id;
-    pFast = (await prisma.product.findFirstOrThrow({ where: { businessId: bizA, sku: 'P-FAST' } })).id;
-    pLow = (await prisma.product.findFirstOrThrow({ where: { businessId: bizA, sku: 'P-LOW' } })).id;
-    pDisc = (await prisma.product.findFirstOrThrow({ where: { businessId: bizA, sku: 'P-DISC' } })).id;
+    ownerA = (
+      await prisma.user.findFirstOrThrow({ where: { businessId: bizA, email: 'owner@alpha.test' } })
+    ).id;
+    managerA = (
+      await prisma.user.findFirstOrThrow({
+        where: { businessId: bizA, email: 'manager@alpha.test' },
+      })
+    ).id;
+    staffA = (
+      await prisma.user.findFirstOrThrow({ where: { businessId: bizA, email: 'staff@alpha.test' } })
+    ).id;
+    const locs = await prisma.location.findMany({
+      where: { businessId: bizA },
+      orderBy: { code: 'asc' },
+    });
+    locA1 = locs[0].id;
+    pmCash = (
+      await prisma.paymentMethod.findFirstOrThrow({ where: { businessId: bizA, code: 'CASH' } })
+    ).id;
+    custCredit = (
+      await prisma.customer.findFirstOrThrow({ where: { businessId: bizA, customerCode: 'C-2' } })
+    ).id;
+    sup1 = (
+      await prisma.supplier.findFirstOrThrow({ where: { businessId: bizA, supplierCode: 'SUP-1' } })
+    ).id;
+    pFast = (await prisma.product.findFirstOrThrow({ where: { businessId: bizA, sku: 'P-FAST' } }))
+      .id;
+    pLow = (await prisma.product.findFirstOrThrow({ where: { businessId: bizA, sku: 'P-LOW' } }))
+      .id;
+    pDisc = (await prisma.product.findFirstOrThrow({ where: { businessId: bizA, sku: 'P-DISC' } }))
+      .id;
   }, 30000);
 
-  afterAll(async () => { await prisma?.$disconnect(); });
+  afterAll(async () => {
+    await prisma?.$disconnect();
+  });
 
   // ---------- A. SALES ----------
   it('creates, totals and issues a sale; decrements stock and ledger', async () => {
     const before = await stockAt(pFast, locA1);
     const inv = await sales.createSalesInvoice(bizA, ownerA, {
-      customerId: custCredit, locationId: locA1,
-      items: [{ productId: pFast, quantity: 5, unitPrice: 1200 }], paymentTerms: 'PREPAID',
+      customerId: custCredit,
+      locationId: locA1,
+      items: [{ productId: pFast, quantity: 5, unitPrice: 1200 }],
+      paymentTerms: 'PREPAID',
     } as any);
     const invId = (inv as any).id || (inv as any).invoice?.id;
     expect(invId).toBeTruthy();
-    const draft = await prisma.salesInvoice.findUniqueOrThrow({ where: { id: invId }, include: { items: true } });
+    const draft = await prisma.salesInvoice.findUniqueOrThrow({
+      where: { id: invId },
+      include: { items: true },
+    });
     expect(draft.status).toBe('DRAFT');
     // totalAmount = subtotal + tax (business taxPercentage) — assert internal consistency
     expect(draft.subtotal).toBe(6000);
@@ -91,7 +126,9 @@ describeLive('Business workflows live DB', () => {
     const after = await stockAt(pFast, locA1);
     expect(after).toBe(before - 5);
     const saleMovements = await movements(pFast, locA1, 'SALE');
-    expect(saleMovements.some((m) => m.referenceId === invId || m.referenceType === 'SalesInvoice')).toBe(true);
+    expect(
+      saleMovements.some((m) => m.referenceId === invId || m.referenceType === 'SalesInvoice'),
+    ).toBe(true);
     const finalInv = await prisma.salesInvoice.findUniqueOrThrow({ where: { id: invId } });
     expect(finalInv.status).toBe('ISSUED');
     expect(finalInv.balance).toBe(finalInv.totalAmount);
@@ -102,7 +139,8 @@ describeLive('Business workflows live DB', () => {
     // here verify a huge qty against beta? Instead verify service throws on invalid product.
     await expect(
       sales.createSalesInvoice(bizA, ownerA, {
-        customerId: custCredit, locationId: locA1,
+        customerId: custCredit,
+        locationId: locA1,
         items: [{ productId: 'nonexistent-product', quantity: 1, unitPrice: 100 }],
       } as any),
     ).rejects.toThrow();
@@ -111,23 +149,32 @@ describeLive('Business workflows live DB', () => {
   // ---------- B. PAYMENTS ----------
   it('records partial then full payment and voids correctly', async () => {
     const inv = await sales.createSalesInvoice(bizA, ownerA, {
-      customerId: custCredit, locationId: locA1,
-      items: [{ productId: pFast, quantity: 2, unitPrice: 1200 }], paymentTerms: 'PREPAID',
+      customerId: custCredit,
+      locationId: locA1,
+      items: [{ productId: pFast, quantity: 2, unitPrice: 1200 }],
+      paymentTerms: 'PREPAID',
     } as any);
     const invId = (inv as any).id || (inv as any).invoice?.id;
     await sales.issueSalesInvoice(bizA, invId, ownerA);
 
-    const total = (await prisma.salesInvoice.findUniqueOrThrow({ where: { id: invId } })).totalAmount;
+    const total = (await prisma.salesInvoice.findUniqueOrThrow({ where: { id: invId } }))
+      .totalAmount;
     const half = Math.round(total / 2);
-    const p1 = await payments.createPayment(bizA, ownerA, {
-      referenceType: 'SalesInvoice', referenceId: invId, amount: half, paymentMethodId: pmCash,
+    await payments.createPayment(bizA, ownerA, {
+      referenceType: 'SalesInvoice',
+      referenceId: invId,
+      amount: half,
+      paymentMethodId: pmCash,
     } as any);
     let row = await prisma.salesInvoice.findUniqueOrThrow({ where: { id: invId } });
     expect(row.totalPaid).toBe(half);
     expect(row.balance).toBeCloseTo(total - half, 2);
 
     const p2 = await payments.createPayment(bizA, ownerA, {
-      referenceType: 'SalesInvoice', referenceId: invId, amount: total - half, paymentMethodId: pmCash,
+      referenceType: 'SalesInvoice',
+      referenceId: invId,
+      amount: total - half,
+      paymentMethodId: pmCash,
     } as any);
     row = await prisma.salesInvoice.findUniqueOrThrow({ where: { id: invId } });
     expect(row.totalPaid).toBeCloseTo(total, 2);
@@ -148,15 +195,21 @@ describeLive('Business workflows live DB', () => {
   // ---------- C. RETURNS & REFUNDS ----------
   it('returns items, restores stock, settles refund', async () => {
     const inv = await sales.createSalesInvoice(bizA, ownerA, {
-      customerId: custCredit, locationId: locA1,
-      items: [{ productId: pFast, quantity: 4, unitPrice: 1200 }], paymentTerms: 'PREPAID',
+      customerId: custCredit,
+      locationId: locA1,
+      items: [{ productId: pFast, quantity: 4, unitPrice: 1200 }],
+      paymentTerms: 'PREPAID',
     } as any);
     const invId = (inv as any).id || (inv as any).invoice?.id;
     await sales.issueSalesInvoice(bizA, invId, ownerA);
     // Pay in full so the return produces a refundable credit (negative balance)
-    const invTotal = (await prisma.salesInvoice.findUniqueOrThrow({ where: { id: invId } })).totalAmount;
+    const invTotal = (await prisma.salesInvoice.findUniqueOrThrow({ where: { id: invId } }))
+      .totalAmount;
     await payments.createPayment(bizA, ownerA, {
-      referenceType: 'SalesInvoice', referenceId: invId, amount: invTotal, paymentMethodId: pmCash,
+      referenceType: 'SalesInvoice',
+      referenceId: invId,
+      amount: invTotal,
+      paymentMethodId: pmCash,
     } as any);
     const item = await prisma.salesInvoiceItem.findFirstOrThrow({ where: { invoiceId: invId } });
     const before = await stockAt(pFast, locA1);
@@ -181,13 +234,19 @@ describeLive('Business workflows live DB', () => {
     await sales.authorizeSalesReturn(bizA, retId, staffA);
     await sales.receiveSalesReturn(bizA, retId, ownerA);
     await sales.settleSalesReturn(bizA, retId, ownerA, {
-      resolution: 'REFUND', paymentMethodId: pmCash,
+      resolution: 'REFUND',
+      paymentMethodId: pmCash,
     } as any);
 
     const after = await stockAt(pFast, locA1);
     expect(after).toBe(before + 2); // 4 sold (-4), 2 returned (+2)
     const refundPay = await prisma.payment.findFirst({
-      where: { businessId: bizA, referenceType: 'SalesReturn', referenceId: retId, direction: 'OUTFLOW' },
+      where: {
+        businessId: bizA,
+        referenceType: 'SalesReturn',
+        referenceId: retId,
+        direction: 'OUTFLOW',
+      },
     });
     expect(refundPay).toBeTruthy();
     expect(refundPay!.amount).toBeGreaterThan(0);
@@ -199,7 +258,8 @@ describeLive('Business workflows live DB', () => {
   it('creates PO, approves, receives partial GRN, verifies stock', async () => {
     const before = await stockAt(pDisc, locA1);
     const po = await purchases.createPurchaseOrder(bizA, ownerA, {
-      supplierId: sup1, locationId: locA1,
+      supplierId: sup1,
+      locationId: locA1,
       items: [{ productId: pDisc, quantity: 10, unitPrice: 1000 }],
     } as any);
     const poId = (po as any).id || (po as any).purchaseOrder?.id;
@@ -213,7 +273,17 @@ describeLive('Business workflows live DB', () => {
 
     const grn = await purchases.createGRN(bizA, ownerA, {
       purchaseOrderId: poId,
-      items: [{ purchaseOrderItemId: (await prisma.purchaseOrderItem.findFirstOrThrow({ where: { purchaseOrderId: poId } })).id, receivedQuantity: 4, acceptedQuantity: 4, rejectedQuantity: 0, damageQuantity: 0 }],
+      items: [
+        {
+          purchaseOrderItemId: (
+            await prisma.purchaseOrderItem.findFirstOrThrow({ where: { purchaseOrderId: poId } })
+          ).id,
+          receivedQuantity: 4,
+          acceptedQuantity: 4,
+          rejectedQuantity: 0,
+          damageQuantity: 0,
+        },
+      ],
     } as any);
     const grnId = (grn as any).id || (grn as any).grn?.id;
     await purchases.acceptGRN(bizA, grnId, ownerA);
@@ -229,7 +299,8 @@ describeLive('Business workflows live DB', () => {
     const key = `wf-test-${Date.now()}`;
     const dto = {
       idempotencyKey: key,
-      supplierId: sup1, locationId: locA1,
+      supplierId: sup1,
+      locationId: locA1,
       items: [{ productId: pLow, quantity: 3, unitPrice: 2000 }],
       notes: 'wf-conc-test',
     };
@@ -240,7 +311,9 @@ describeLive('Business workflows live DB', () => {
     const aId = (a as any).id || (a as any).purchaseOrder?.id;
     const bId = (b as any).id || (b as any).purchaseOrder?.id;
     expect(aId).toBe(bId);
-    const count = await prisma.purchaseOrder.count({ where: { businessId: bizA, idempotencyKey: key } });
+    const count = await prisma.purchaseOrder.count({
+      where: { businessId: bizA, idempotencyKey: key },
+    });
     expect(count).toBe(1);
   });
 });

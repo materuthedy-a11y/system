@@ -126,7 +126,9 @@ export class AuthController {
   @Post('restore-workspace')
   @AllowAnonymous()
   @Throttle({ default: { limit: 5, ttl: 900_000 } })
-  @ApiOperation({ summary: 'Restore a closed business workspace (owner credentials, within retention)' })
+  @ApiOperation({
+    summary: 'Restore a closed business workspace (owner credentials, within retention)',
+  })
   async restoreWorkspace(@Body() dto: RestoreWorkspaceDto) {
     return this.authService.restoreWorkspace(dto);
   }

@@ -111,9 +111,16 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     if (!providerConfigured) {
       // Auth-critical emails fall back to the platform SMTP account when the
       // business has not configured its own provider.
-      const sent = await this.sendPlatformEmail(input.email, input.firstName || input.email, 'Reset your Mizania account password', this.passwordResetHtml(input.firstName, input.resetLink));
+      const sent = await this.sendPlatformEmail(
+        input.email,
+        input.firstName || input.email,
+        'Reset your Mizania account password',
+        this.passwordResetHtml(input.firstName, input.resetLink),
+      );
       if (sent) {
-        this.logger.log(`Password reset email sent via platform SMTP for business ${input.businessId}`);
+        this.logger.log(
+          `Password reset email sent via platform SMTP for business ${input.businessId}`,
+        );
         return true;
       }
       this.logger.warn(
@@ -328,10 +335,13 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   async sendNotificationNow(businessId: string, notificationId: string) {
     const row = await this.prisma.notification.findFirst({
       where: { id: notificationId, businessId },
-      select: { id: true, status: true, type: true, attemptCount: true },
+      select: { id: true, status: true, type: true, eventType: true, attemptCount: true },
     });
     if (!row) throw new NotFoundException('Notification not found');
     if (row.type === NotificationType.IN_APP) return this.getNotificationById(businessId, row.id);
+    if (row.eventType === 'SMS_TEST') {
+      throw new ConflictException('SMS provider test messages cannot be retried');
+    }
     if (row.attemptCount >= MAX_ATTEMPTS && row.status === 'FAILED') {
       throw new ConflictException('Notification exhausted its retry limit');
     }
@@ -504,7 +514,12 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   async updateInAppPreference(
     businessId: string,
     userId: string,
-    dto: { eventType: NotificationEventType; inAppEnabled?: boolean; emailEnabled?: boolean; smsEnabled?: boolean },
+    dto: {
+      eventType: NotificationEventType;
+      inAppEnabled?: boolean;
+      emailEnabled?: boolean;
+      smsEnabled?: boolean;
+    },
   ) {
     await this.assertBusinessUsers(businessId, [userId]);
     const data = {
@@ -885,7 +900,11 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     // active user's email/phone inherit that user's opt-outs for this event.
     const externalRecipients = input.externalRecipients || [];
     const prefFiltered = externalRecipients.length
-      ? await this.filterExternalRecipientsByPreference(input.businessId, input.eventType, externalRecipients)
+      ? await this.filterExternalRecipientsByPreference(
+          input.businessId,
+          input.eventType,
+          externalRecipients,
+        )
       : externalRecipients;
     for (const recipient of prefFiltered) {
       const destination = recipient.email || recipient.phoneNumber;
@@ -1005,6 +1024,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       const due = await this.prisma.notification.findMany({
         where: {
           type: { in: [NotificationType.EMAIL, NotificationType.SMS] },
+          eventType: { not: 'SMS_TEST' },
           status: { in: ['PENDING', 'FAILED', 'PARTIALLY_SENT'] },
           attemptCount: { lt: MAX_ATTEMPTS },
           OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: new Date() } }],
@@ -1026,6 +1046,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       where: {
         businessId,
         type: { in: [NotificationType.EMAIL, NotificationType.SMS] },
+        eventType: { not: 'SMS_TEST' },
         status: { in: ['PENDING', 'FAILED', 'PARTIALLY_SENT'] },
         attemptCount: { lt: MAX_ATTEMPTS },
         OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: new Date() } }],
@@ -1153,7 +1174,9 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     eventType: NotificationEventType,
     recipients: Array<{ email?: string; phoneNumber?: string; name: string }>,
   ) {
-    const emails = recipients.map((r) => r.email?.toLowerCase()).filter((e): e is string => Boolean(e));
+    const emails = recipients
+      .map((r) => r.email?.toLowerCase())
+      .filter((e): e is string => Boolean(e));
     const phones = recipients.map((r) => r.phoneNumber).filter((p): p is string => Boolean(p));
     if (!emails.length && !phones.length) return recipients;
     const users = await this.prisma.user.findMany({
@@ -1176,7 +1199,9 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     const userByEmail = new Map(users.map((u) => [u.email.toLowerCase(), u.id]));
     const userByPhone = new Map(users.filter((u) => u.phone).map((u) => [u.phone as string, u.id]));
     return recipients.filter((r) => {
-      const userId = (r.email && userByEmail.get(r.email.toLowerCase())) || (r.phoneNumber && userByPhone.get(r.phoneNumber));
+      const userId =
+        (r.email && userByEmail.get(r.email.toLowerCase())) ||
+        (r.phoneNumber && userByPhone.get(r.phoneNumber));
       if (!userId) return true; // not a registered user — business-configured recipient, keep it
       const pref = prefByUser.get(userId);
       if (!pref) return true;
@@ -1375,9 +1400,13 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   private async deliver(notificationId: string, businessId: string) {
     const candidate = await this.prisma.notification.findFirst({
       where: { id: notificationId, businessId },
-      select: { type: true },
+      select: { type: true, eventType: true },
     });
-    if (!candidate || !(await this.hasProviderConfig(businessId, candidate.type))) return false;
+    if (
+      !candidate ||
+      candidate.eventType === 'SMS_TEST' ||
+      !(await this.hasProviderConfig(businessId, candidate.type))
+    ) return false;
     const claim = await this.prisma.notification.updateMany({
       where: {
         id: notificationId,

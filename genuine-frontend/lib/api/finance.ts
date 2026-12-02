@@ -1,7 +1,7 @@
 import { apiClient, unwrap } from '@/lib/api';
 
 export type PaymentDirection = 'INFLOW' | 'OUTFLOW';
-export type PaymentSourceType = 'SALES_INVOICE' | 'PURCHASE_ORDER' | 'EXPENSE' | 'OTHER';
+export type PaymentSourceType = 'SALES_INVOICE' | 'PURCHASE_ORDER' | 'SUPPLIER_ACCOUNT' | 'EXPENSE' | 'OTHER';
 
 export interface FinancePayment {
   id: string;
@@ -94,6 +94,17 @@ export const financeAPI = {
   },
   async payment(id: string) {
     return unwrap<FinancePayment>(await apiClient.get(`/payments/${encodeURIComponent(id)}`));
+  },
+  async createPayment(input: {
+    referenceType: 'SupplierAccount';
+    referenceId: string;
+    amount: number;
+    paymentMethodId: string;
+    referenceNumber?: string;
+    notes?: string;
+    idempotencyKey: string;
+  }) {
+    return unwrap<FinancePayment>(await apiClient.post('/payments/create', input));
   },
   async reconcilePayment(id: string, bankStatementReference: string, notes?: string) {
     return unwrap<FinancePayment>(await apiClient.post(`/payments/${encodeURIComponent(id)}/reconcile`, { bankStatementReference, notes }));

@@ -19,6 +19,11 @@ import { collectionsAPI } from '@/lib/api/collections';
 import { Select } from '@/components/ui/forms/select';
 
 type PeriodKey = 'week' | 'month' | 'quarter' | 'year';
+type BusinessDateSettings = {
+  timezone: string;
+  weekStartsOn: ReturnType<typeof getBusinessWeekStart>;
+  financialYear: ReturnType<typeof getBusinessFinancialYear>;
+};
 const EMPTY_PERMISSIONS: string[] = [];
 
 const periods: Array<{ value: PeriodKey; label: string }> = [
@@ -35,10 +40,18 @@ function dateInput(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
-function periodFilter(period: PeriodKey, asOfTime: number): DashboardFilter {
+function periodFilter(
+  period: PeriodKey,
+  asOfTime: number,
+  businessDateSettings: {
+    timezone: string;
+    weekStartsOn: ReturnType<typeof getBusinessWeekStart>;
+    financialYear: ReturnType<typeof getBusinessFinancialYear>;
+  },
+): DashboardFilter {
   const now = new Date(asOfTime || Date.now());
   const dateParts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: getBusinessTimezone(), year: 'numeric', month: '2-digit', day: '2-digit',
+    timeZone: businessDateSettings.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
   }).formatToParts(now);
   const part = (type: string) => Number(dateParts.find((item) => item.type === type)?.value || 0);
   const year = part('year');
@@ -48,7 +61,7 @@ function periodFilter(period: PeriodKey, asOfTime: number): DashboardFilter {
   let groupBy: DashboardFilter['groupBy'] = 'DAILY';
 
   if (period === 'week') {
-    const firstDay = getBusinessWeekStart() === 'SUNDAY' ? 0 : 1;
+    const firstDay = businessDateSettings.weekStartsOn === 'SUNDAY' ? 0 : 1;
     const daysSinceStart = (start.getUTCDay() - firstDay + 7) % 7;
     start.setUTCDate(start.getUTCDate() - daysSinceStart);
   } else if (period === 'month') {
@@ -57,7 +70,7 @@ function periodFilter(period: PeriodKey, asOfTime: number): DashboardFilter {
     start.setUTCMonth(Math.floor((month - 1) / 3) * 3, 1);
     groupBy = 'WEEKLY';
   } else {
-    const financialYear = getBusinessFinancialYear();
+    const financialYear = businessDateSettings.financialYear;
     const startMonth = financialYear === 'JULY' ? 6 : financialYear === 'APRIL' ? 3 : 0;
     const startYear = month - 1 < startMonth ? year - 1 : year;
     start.setUTCFullYear(startYear, startMonth, 1);
@@ -127,7 +140,11 @@ export default function DashboardPage() {
   }, [user, canViewReports, permissions, router]);
   const [period, setPeriod] = useState<PeriodKey>('month');
   const [definitionsLanguage, setDefinitionsLanguage] = useState<'sw' | 'en'>('sw');
-  const [businessSettingsVersion, setBusinessSettingsVersion] = useState(0);
+  const [businessDateSettings, setBusinessDateSettings] = useState<BusinessDateSettings>(() => ({
+    timezone: getBusinessTimezone(),
+    weekStartsOn: getBusinessWeekStart(),
+    financialYear: getBusinessFinancialYear(),
+  }));
   const [greetingTime, setGreetingTime] = useState(0);
   const [attention, setAttention] = useState<{ overdueDebt: number; debtorCount: number; currency: string } | null>(null);
   const [cashFlow, setCashFlow] = useState<CashFlowForecast | null>(null);
@@ -149,7 +166,11 @@ export default function DashboardPage() {
   useEffect(() => {
     const syncLanguage = () => {
       setDefinitionsLanguage(getBusinessLanguage());
-      setBusinessSettingsVersion((version) => version + 1);
+      setBusinessDateSettings({
+        timezone: getBusinessTimezone(),
+        weekStartsOn: getBusinessWeekStart(),
+        financialYear: getBusinessFinancialYear(),
+      });
     };
     syncLanguage();
     window.addEventListener('mizania-business-settings-updated', syncLanguage);
@@ -165,8 +186,11 @@ export default function DashboardPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const hasData = useRef(false);
   const manualRefreshPending = useRef(false);
-  const filter = useMemo(() => periodFilter(period, asOfTime), [period, asOfTime, businessSettingsVersion]);
-  const greeting = greetingTime ? greetingFor(greetingTime, definitionsLanguage, getBusinessTimezone()) : null;
+  const filter = useMemo(
+    () => periodFilter(period, asOfTime, businessDateSettings),
+    [period, asOfTime, businessDateSettings],
+  );
+  const greeting = greetingTime ? greetingFor(greetingTime, definitionsLanguage, businessDateSettings.timezone) : null;
   const firstName = user?.firstName?.trim() || user?.name?.trim().split(/\s+/)[0] || '';
 
   const canViewCollections = permissions.includes('collections.view');

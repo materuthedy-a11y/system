@@ -3484,7 +3484,14 @@ export class AnalyticsService {
         where: { userId, createdAt: { gte: since } },
         orderBy: { createdAt: 'desc' },
         take: 200,
-        select: { id: true, createdAt: true, action: true, entityType: true, entityId: true, description: true },
+        select: {
+          id: true,
+          createdAt: true,
+          action: true,
+          entityType: true,
+          entityId: true,
+          description: true,
+        },
       }),
       this.prisma.copilotConversation
         .findMany({
@@ -3598,13 +3605,22 @@ export class AnalyticsService {
     ]);
 
     const receivables = {
-      overdue: 0, next7: 0, next14: 0, next30: 0, next60: 0, later: 0, undated: 0,
+      overdue: 0,
+      next7: 0,
+      next14: 0,
+      next30: 0,
+      next60: 0,
+      later: 0,
+      undated: 0,
     };
     let receivableCount = 0;
     for (const inv of invoices) {
       const amt = inv.balance || 0;
       receivableCount += 1;
-      if (!inv.dueDate) { receivables.undated += amt; continue; }
+      if (!inv.dueDate) {
+        receivables.undated += amt;
+        continue;
+      }
       const days = (inv.dueDate.getTime() - now) / DAY;
       if (days < 0) receivables.overdue += amt;
       else if (days <= 7) receivables.next7 += amt;
@@ -3615,14 +3631,32 @@ export class AnalyticsService {
     }
     const r2 = (n: number) => Math.round(n * 100) / 100;
     const totalReceivables = r2(Object.values(receivables).reduce((a, b) => a + b, 0));
-    const next30In = r2(receivables.next7 + receivables.next14 + receivables.next30 + receivables.overdue);
+    const next30In = r2(
+      receivables.next7 + receivables.next14 + receivables.next30 + receivables.overdue,
+    );
 
     const payablesTotal = r2(expenses.reduce((a, e) => a + (e.amount || 0), 0));
 
     return {
       currency,
-      receivables: { ...receivables, overdue: r2(receivables.overdue), next7: r2(receivables.next7), next14: r2(receivables.next14), next30: r2(receivables.next30), next60: r2(receivables.next60), later: r2(receivables.later), undated: r2(receivables.undated), total: totalReceivables, count: receivableCount },
-      expectedInflow: { next7: r2(receivables.next7 + receivables.overdue), next14: r2(receivables.next7 + receivables.next14 + receivables.overdue), next30: next30In, next60: r2(next30In + receivables.next60) },
+      receivables: {
+        ...receivables,
+        overdue: r2(receivables.overdue),
+        next7: r2(receivables.next7),
+        next14: r2(receivables.next14),
+        next30: r2(receivables.next30),
+        next60: r2(receivables.next60),
+        later: r2(receivables.later),
+        undated: r2(receivables.undated),
+        total: totalReceivables,
+        count: receivableCount,
+      },
+      expectedInflow: {
+        next7: r2(receivables.next7 + receivables.overdue),
+        next14: r2(receivables.next7 + receivables.next14 + receivables.overdue),
+        next30: next30In,
+        next60: r2(next30In + receivables.next60),
+      },
       payables: { committedUnpaid: payablesTotal, count: expenses.length },
       netNext30: r2(next30In - payablesTotal),
     };

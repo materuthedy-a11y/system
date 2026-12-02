@@ -148,6 +148,45 @@ describe('SMS provider configuration security', () => {
     );
   });
 
+  it('excludes one-off SMS tests from scheduled and manual delivery retries', async () => {
+    const notification = {
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      findMany: jest.fn().mockResolvedValue([]),
+      findFirst: jest.fn().mockResolvedValue({
+        id: 'sms-test',
+        type: 'SMS',
+        eventType: 'SMS_TEST',
+        status: 'FAILED',
+        attemptCount: 2,
+      }),
+    };
+    const service = new NotificationsService(
+      { notification } as unknown as PrismaService,
+      {} as LoggerService,
+    );
+    const deliver = jest.spyOn(service as any, 'deliver');
+
+    await expect(service.drainPending()).resolves.toBe(0);
+    expect(notification.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ eventType: { not: 'SMS_TEST' } }),
+      }),
+    );
+
+    notification.findMany.mockClear();
+    await expect(service.processNow('business-a')).resolves.toEqual({ processed: 0, selected: 0 });
+    expect(notification.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ eventType: { not: 'SMS_TEST' } }),
+      }),
+    );
+
+    await expect(service.sendNotificationNow('business-a', 'sms-test')).rejects.toThrow(
+      'SMS provider test messages cannot be retried',
+    );
+    expect(deliver).not.toHaveBeenCalled();
+  });
+
   it('returns only provider status metadata for the requested business', async () => {
     const apiKey = 'must-never-be-returned';
     const prisma = {

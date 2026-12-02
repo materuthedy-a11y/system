@@ -4,9 +4,9 @@ Use the task IDs below when reporting results. Keep each unchecked item pending 
 
 ## 25.0 Start and baseline checks
 
-- [ ] 25.0.1 Start the backend and frontend; sign in as an account with `settings.view` and `settings.edit`.
-- [ ] 25.0.2 Open `/dashboard/settings` and confirm settings load without an error banner.
-- [ ] 25.0.3 Confirm the page is usable at desktop and narrow mobile widths; labels, inputs, dialogs and action buttons remain visible and keyboard focus is clear.
+- [x] 25.0.1 Backend and frontend were serving the local app; authenticated `Admin User · Owner` session opened Settings with editable profile fields and the Save profile action available (02/12/2026).
+- [x] 25.0.2 `/dashboard/settings` loaded the saved business profile and logo without an error banner. A 401 was observed during secure-session verification; the authenticated page then loaded normally (02/12/2026).
+- [x] 25.0.3 Checked at desktop 1280×800 and narrow mobile 390×844: document/body width matched the client width, visible controls stayed in bounds, and the mobile appearance dialog fit within the viewport. Keyboard Tab showed a visible focus ring on “Skip to main content.” Restored Light theme and confirmed it persisted after reload (02/12/2026).
 
 ## 25.1 Business profile
 
@@ -214,7 +214,7 @@ Cross-system authorization cleanup and role-by-role verification has its own Pha
 
 - [x] 25.16.3 Opened Notifications → Providers as Owner (`settings.edit`); confirmed all six providers appear and provider-specific fields switch for SasiSMS, DARSMS, eHUB SMS (API key, secret and required sender UUID), Sakura SMS, Twilio (SID, auth token and From number) and Africa's Talking (username and API key). Restored the configured SasiSMS selection without saving changes (14 Nov 2026).
 - [x] 25.16.4 SasiSMS is configured for this business; database status confirms provider `SASISMS` with its default sender (no explicit sender ID), and the owner confirmed the connection test arrived (14 Nov 2026). No API key was read or exposed.
-- [ ] 25.16.5 Owner confirmed one test SMS arrived on 14 Nov, but the corresponding existing `TEST` audit event contains no provider ID and predates persisted `SMS_TEST` delivery records; SasiSMS credit debit was not independently verified. Do not resend a billable SMS without fresh authorization. Earlier 7 Nov failures were due to the provider sender/source-address filter mismatch; backend now explains that error.
+- [ ] 25.16.5 The owner-confirmed 14 Nov test still lacks provider-ID and credit-debit evidence. One specifically authorized test on 2 Dec was rejected by SasiSMS (HTTP 402, `insufficient_credits`); the delivery log showed 0 sent and 1 failed. The failed one-off test was incorrectly eligible for outbox retry and showed 2 attempts. Fixed scheduled/immediate/manual retry paths to exclude `SMS_TEST`; the focused regression suite passes. Provider acceptance and credit debit remain unverified; do not send another test without fresh authorization.
 - [ ] 25.16.6 Trigger an SMS notification event; confirm recipient, attempts and readable provider errors show in Delivery log without exposing API credentials or reset tokens.
 - [x] 25.16.7 Mocked provider rejection for all six providers; backend tests confirm echoed credentials are redacted from errors and notification retries stop at the configured five-attempt cap. No real provider requests were made.
 - [x] 25.16.8 Mocked a SasiSMS timeout followed by a successful retry; both attempts used the identical `notificationId:recipientId` idempotency header, preventing duplicate submission at the provider. No real SMS was sent.
@@ -223,7 +223,7 @@ Cross-system authorization cleanup and role-by-role verification has its own Pha
 - [ ] 25.16.11 Verify each provider credential format and sender behavior with a real authorized account before production traffic. Trial credits, sender approval, pricing and delivery are controlled by the provider and can change.
 - [x] 25.16.12 Backend tests confirm SMS config reads, writes, audit records and delivery credential lookup are scoped to the supplied `businessId`; missing config for that business fails before any provider call.
 - [x] 25.16.13 Persist successful and failed provider-test sends as `SMS_TEST` delivery records with the recipient number, status, provider message ID or safe failure reason; show the provider ID in delivery details and clarify that provider acceptance is not a carrier delivery receipt. Backend tests cover both outcomes.
-- [ ] 25.16.14 Live delivery-log confirmation remains pending: database check found 0 `SMS_TEST` notification rows for the SMS the owner received before delivery-record persistence was added. Do not resend a billable test without fresh authorization; verify the next authorized test in Notifications → Delivery log.
+- [x] 25.16.14 Verified the authorized 2 Dec `SMS_TEST` in Notifications → Delivery log: it recorded one recipient, 0 sent, 1 failed, with the safe `insufficient_credits` reason and no credentials. The detail showed 2 attempts from the retry defect documented in 25.16.5; after the fix, the row remained at 2 and no further test was sent.
 
 **Provider setup docs:** [SasiSMS](https://sms.sasidigital.co.tz/docs) uses a bearer API key and optional approved sender; [DARSMS](https://www.darsms.co.tz/blog/sms-api-integration-guide-tanzania) uses an API key and sender ID; [eHUB SMS](https://sms.ehub.co.tz/api-docs) requires an API key, API secret/HMAC signing and approved sender UUID; [Sakura SMS](https://billing.sakurahost.co.tz/knowledgebase/48/SMS-API-Integration-Guide-Connect-Your-App-to-Sakura-SMS.html) uses a bearer API key and optional sender ID.
 

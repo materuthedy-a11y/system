@@ -128,7 +128,8 @@ export class DebtCalculationService {
     }
     const paidByInvoice = new Map<string, number>();
     for (const p of payments) {
-      if (p.invoiceId) paidByInvoice.set(p.invoiceId, (paidByInvoice.get(p.invoiceId) || 0) + p.amount);
+      if (p.invoiceId)
+        paidByInvoice.set(p.invoiceId, (paidByInvoice.get(p.invoiceId) || 0) + p.amount);
     }
     const returnedByInvoice = new Map<string, number>();
     for (const r of returns) {

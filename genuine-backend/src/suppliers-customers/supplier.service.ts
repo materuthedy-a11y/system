@@ -881,7 +881,9 @@ export class SupplierService {
     const outstandingBalance = roundMoney(
       openingBalance + totalPurchased - totalPaid - totalReturned,
     );
-    const creditUtilization = creditLimit > 0 ? (outstandingBalance / creditLimit) * 100 : 0;
+    const creditBalance = roundMoney(Math.max(0, -outstandingBalance));
+    const creditUtilization =
+      creditLimit > 0 ? (Math.max(0, outstandingBalance) / creditLimit) * 100 : 0;
 
     return {
       id: supplier.id,
@@ -922,6 +924,7 @@ export class SupplierService {
       totalPaid,
       totalReturned,
       outstandingBalance,
+      creditBalance,
       creditUtilization: Math.round(creditUtilization * 100) / 100,
       isActive: supplier.isActive,
       lastPurchaseDate: financials?.lastPurchaseDate || undefined,

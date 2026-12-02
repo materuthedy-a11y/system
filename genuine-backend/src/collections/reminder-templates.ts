@@ -1,9 +1,4 @@
-export type ReminderStage =
-  | 'DUE_SOON'
-  | 'DUE_DATE'
-  | 'EARLY_OVERDUE'
-  | 'OVERDUE'
-  | 'LONG_OVERDUE';
+export type ReminderStage = 'DUE_SOON' | 'DUE_DATE' | 'EARLY_OVERDUE' | 'OVERDUE' | 'LONG_OVERDUE';
 
 export type ReminderChannel = 'EMAIL' | 'SMS';
 export type ReminderLanguage = 'sw' | 'en';
@@ -119,8 +114,10 @@ export function renderReminderTemplate(
   const truthy = (v: unknown) => v !== undefined && v !== null && v !== '';
   const render = (text: string) =>
     text
-      .replace(/\{\{#if\s+([a-zA-Z0-9_.]+)\s*\}\}([\s\S]*?)\{\{\/if\}\}/g, (_m, key: string, inner: string) =>
-        truthy((vars as unknown as Record<string, unknown>)[key]) ? inner : '',
+      .replace(
+        /\{\{#if\s+([a-zA-Z0-9_.]+)\s*\}\}([\s\S]*?)\{\{\/if\}\}/g,
+        (_m, key: string, inner: string) =>
+          truthy((vars as unknown as Record<string, unknown>)[key]) ? inner : '',
       )
       .replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g, (_m, key: string) => {
         const value = (vars as unknown as Record<string, unknown>)[key];

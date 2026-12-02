@@ -17,8 +17,6 @@ const prismaMock = {
   },
 } as any;
 
-
-
 function makeService(overrides: { llmConfigured?: boolean } = {}) {
   const tools = {
     execute: jest.fn(async (name: string) => {

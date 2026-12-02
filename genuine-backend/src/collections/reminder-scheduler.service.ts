@@ -149,7 +149,8 @@ export class ReminderSchedulerService {
     const hasEmail = Boolean(debtor.customer.email?.includes('@'));
     const hasPhone = Boolean(debtor.customer.phone);
     if (pref?.preferredChannel === 'SMS' && hasPhone && schedule.smsEnabled !== false) return 'SMS';
-    if (pref?.preferredChannel === 'EMAIL' && hasEmail && schedule.emailEnabled !== false) return 'EMAIL';
+    if (pref?.preferredChannel === 'EMAIL' && hasEmail && schedule.emailEnabled !== false)
+      return 'EMAIL';
     if (hasEmail && schedule.emailEnabled !== false) return 'EMAIL';
     if (hasPhone && schedule.smsEnabled !== false) return 'SMS';
     return hasEmail ? 'EMAIL' : 'SMS';

@@ -10,7 +10,9 @@ async function main() {
   const force = process.env.SEED_FORCE === 'true';
   const existingBusiness = await prisma.business.findFirst({ select: { id: true, name: true } });
   if (existingBusiness && !force) {
-    console.log(`⏭️  Database already seeded (${existingBusiness.name}). Set SEED_FORCE=true to wipe and reseed.`);
+    console.log(
+      `⏭️  Database already seeded (${existingBusiness.name}). Set SEED_FORCE=true to wipe and reseed.`,
+    );
     return;
   }
   if (existingBusiness && force) {
@@ -492,11 +494,19 @@ async function main() {
   for (const m of pmRows) paymentMethodIds[m.name] = m.id;
   const ecRows = await prisma.expenseCategory.findMany({ where: { businessId: business.id } });
   await seedDemoData({
-    prisma, businessId: business.id, userId: adminUser.id,
-    locationIds: [mainLocation.id], categoryIds: [beverageCategory.id],
-    unitIds, supplierIds: [testSupplier.id], productIds: [testProduct.id],
-    productPrices: [{ id: testProduct.id, buying: testProduct.buyingPrice, selling: testProduct.sellingPrice }],
-    customerIds: [], paymentMethodIds,
+    prisma,
+    businessId: business.id,
+    userId: adminUser.id,
+    locationIds: [mainLocation.id],
+    categoryIds: [beverageCategory.id],
+    unitIds,
+    supplierIds: [testSupplier.id],
+    productIds: [testProduct.id],
+    productPrices: [
+      { id: testProduct.id, buying: testProduct.buyingPrice, selling: testProduct.sellingPrice },
+    ],
+    customerIds: [],
+    paymentMethodIds,
     expenseCategoryIds: ecRows.map((c) => c.id),
   });
 

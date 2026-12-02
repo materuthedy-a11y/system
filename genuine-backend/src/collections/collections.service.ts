@@ -10,7 +10,11 @@ import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/dto';
-import { ACTIVE_PAYMENT_STATUSES, DebtCalculationService, DebtorInvoice } from './debt-calculation.service';
+import {
+  ACTIVE_PAYMENT_STATUSES,
+  DebtCalculationService,
+  DebtorInvoice,
+} from './debt-calculation.service';
 import {
   listReminderTemplates,
   renderReminderTemplate,
@@ -88,7 +92,11 @@ export class CollectionsService {
     const paymentStats = debtorIds.length
       ? await this.prisma.payment.groupBy({
           by: ['customerId'],
-          where: { businessId, customerId: { in: debtorIds }, status: { in: ACTIVE_PAYMENT_STATUSES } },
+          where: {
+            businessId,
+            customerId: { in: debtorIds },
+            status: { in: ACTIVE_PAYMENT_STATUSES },
+          },
           _count: { _all: true },
         })
       : [];
@@ -96,7 +104,8 @@ export class CollectionsService {
     let rows = debtors.map((d) => {
       const pref = prefByCustomer.get(d.customer.id);
       const hasEmail = Boolean(d.customer.email?.includes('@'));
-      const phone = normalizeTzPhone(d.customer.phone) || normalizeTzPhone(d.customer.secondaryPhone);
+      const phone =
+        normalizeTzPhone(d.customer.phone) || normalizeTzPhone(d.customer.secondaryPhone);
       const buckets = { current: 0, '30': 0, '60': 0, '90': 0, '120': 0 };
       let overdueCount = 0;
       for (const inv of d.invoices) {
@@ -180,7 +189,8 @@ export class CollectionsService {
         totalDebt: roundMoney(totals.totalDebt),
         overdueDebt: roundMoney(totals.overdueDebt),
         optedOutCount: totals.optedOut,
-        highRiskCount: rows.filter((r) => r.riskLevel === 'HIGH' || r.riskLevel === 'CRITICAL').length,
+        highRiskCount: rows.filter((r) => r.riskLevel === 'HIGH' || r.riskLevel === 'CRITICAL')
+          .length,
         currency: await this.businessCurrency(businessId),
       },
     };
@@ -194,7 +204,16 @@ export class CollectionsService {
       if (inv.balance <= 0) continue;
       count++;
       const b = this.debt.agingBucket(inv.daysOverdue);
-      const key = b === 'current' ? 'current' : b === '30' ? 'days30' : b === '60' ? 'days60' : b === '90' ? 'days90' : 'days120Plus';
+      const key =
+        b === 'current'
+          ? 'current'
+          : b === '30'
+            ? 'days30'
+            : b === '60'
+              ? 'days60'
+              : b === '90'
+                ? 'days90'
+                : 'days120Plus';
       buckets[key] += inv.balance;
     }
     return {
@@ -306,7 +325,9 @@ export class CollectionsService {
         const stage = this.stageFor(inv, schedule);
         if (!stage) continue;
         const channel = this.pickChannel(d.customer, pref, schedule);
-        const language = (pref?.preferredLanguage || schedule?.defaultLanguage || 'sw') as ReminderLanguage;
+        const language = (pref?.preferredLanguage ||
+          schedule?.defaultLanguage ||
+          'sw') as ReminderLanguage;
         const vars = this.varsFor(d.customer.name, inv, business, language);
         const rendered = renderReminderTemplate(stage, channel, language, vars);
         const instr = await this.getPaymentInstructions(businessId);
@@ -353,7 +374,13 @@ export class CollectionsService {
     for (const item of dto.items) {
       try {
         const log = await this.sendOne(businessId, userId, item, 'MANUAL', dto.force === true);
-        results.push({ customerId: item.customerId, invoiceId: item.invoiceId || null, ok: true, id: log.id, status: log.status });
+        results.push({
+          customerId: item.customerId,
+          invoiceId: item.invoiceId || null,
+          ok: true,
+          id: log.id,
+          status: log.status,
+        });
       } catch (error) {
         results.push({
           customerId: item.customerId,
@@ -363,13 +390,23 @@ export class CollectionsService {
         });
       }
     }
-    return { results, sent: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length };
+    return {
+      results,
+      sent: results.filter((r) => r.ok).length,
+      failed: results.filter((r) => !r.ok).length,
+    };
   }
 
   private async sendOne(
     businessId: string,
     userId: string | null,
-    item: { customerId: string; invoiceId?: string; channel: 'EMAIL' | 'SMS'; language?: string; stage?: string },
+    item: {
+      customerId: string;
+      invoiceId?: string;
+      channel: 'EMAIL' | 'SMS';
+      language?: string;
+      stage?: string;
+    },
     origin: 'MANUAL' | 'AUTOMATIC',
     force = false,
   ) {
@@ -405,16 +442,30 @@ export class CollectionsService {
 
     if (item.invoiceId) {
       const all = await this.debt.outstandingInvoices(businessId);
-      invoice = all.find((i) => i.invoiceId === item.invoiceId && i.customerId === customer.id) || null;
+      invoice =
+        all.find((i) => i.invoiceId === item.invoiceId && i.customerId === customer.id) || null;
       if (!invoice) throw new BadRequestException('Invoice not found or has no balance due');
       if (invoice.balance <= 0) throw new BadRequestException('Invoice has no balance due');
       debt = invoice.balance;
-      stage = (STAGES.includes(item.stage as ReminderStage) ? item.stage : this.stageFor(invoice, schedule)) as ReminderStage;
+      stage = (
+        STAGES.includes(item.stage as ReminderStage) ? item.stage : this.stageFor(invoice, schedule)
+      ) as ReminderStage;
       if (!stage) stage = invoice.daysOverdue > 0 ? 'EARLY_OVERDUE' : 'DUE_DATE';
-      vars = this.varsFor(customer.name, invoice, business, (item.language || pref?.preferredLanguage || schedule?.defaultLanguage || 'sw') as ReminderLanguage);
+      vars = this.varsFor(
+        customer.name,
+        invoice,
+        business,
+        (item.language ||
+          pref?.preferredLanguage ||
+          schedule?.defaultLanguage ||
+          'sw') as ReminderLanguage,
+      );
     } else {
-      const debtor = (await this.debt.customerDebts(businessId)).find((d) => d.customer.id === customer.id);
-      if (!debtor || debtor.debt <= 0) throw new BadRequestException('Customer has no outstanding debt');
+      const debtor = (await this.debt.customerDebts(businessId)).find(
+        (d) => d.customer.id === customer.id,
+      );
+      if (!debtor || debtor.debt <= 0)
+        throw new BadRequestException('Customer has no outstanding debt');
       debt = debtor.debt;
       const open = debtor.invoices;
       const maxOverdue = open.reduce((m, i) => Math.max(m, i.daysOverdue), 0);
@@ -424,18 +475,39 @@ export class CollectionsService {
       }, null);
       const pseudo: DebtorInvoice = {
         customerId: customer.id,
-        invoiceId: '', invoiceNumber: '', totalAmount: debt, totalPaid: 0, returned: 0,
-        refunded: 0, balance: debt, status: 'OPEN', dueDate: minDue, issuedDate: null,
-        invoiceDate: minDue || new Date(), daysUntilDue: 0, daysOverdue: maxOverdue,
+        invoiceId: '',
+        invoiceNumber: '',
+        totalAmount: debt,
+        totalPaid: 0,
+        returned: 0,
+        refunded: 0,
+        balance: debt,
+        status: 'OPEN',
+        dueDate: minDue,
+        issuedDate: null,
+        invoiceDate: minDue || new Date(),
+        daysUntilDue: 0,
+        daysOverdue: maxOverdue,
       };
-      stage = (STAGES.includes(item.stage as ReminderStage) ? item.stage : this.stageFor(pseudo, schedule)) as ReminderStage;
+      stage = (
+        STAGES.includes(item.stage as ReminderStage) ? item.stage : this.stageFor(pseudo, schedule)
+      ) as ReminderStage;
       if (!stage) stage = maxOverdue > 0 ? 'EARLY_OVERDUE' : 'DUE_DATE';
-      vars = this.varsFor(customer.name, null, business, (item.language || pref?.preferredLanguage || schedule?.defaultLanguage || 'sw') as ReminderLanguage, {
-        invoiceCount: open.length,
-        totalBalance: money(debt),
-        balanceOverride: money(debt),
-        oldestDueDate: minDue,
-      });
+      vars = this.varsFor(
+        customer.name,
+        null,
+        business,
+        (item.language ||
+          pref?.preferredLanguage ||
+          schedule?.defaultLanguage ||
+          'sw') as ReminderLanguage,
+        {
+          invoiceCount: open.length,
+          totalBalance: money(debt),
+          balanceOverride: money(debt),
+          oldestDueDate: minDue,
+        },
+      );
     }
 
     // Cooldown / duplicate guard (skipped for force or when cooldownHours <= 0)
@@ -452,19 +524,34 @@ export class CollectionsService {
         },
         select: { id: true },
       });
-      if (recent) throw new ConflictException(`A reminder was already sent within the last ${cooldownHours}h`);
+      if (recent)
+        throw new ConflictException(
+          `A reminder was already sent within the last ${cooldownHours}h`,
+        );
     }
 
-    const language = (item.language || pref?.preferredLanguage || schedule?.defaultLanguage || 'sw') as ReminderLanguage;
+    const language = (item.language ||
+      pref?.preferredLanguage ||
+      schedule?.defaultLanguage ||
+      'sw') as ReminderLanguage;
     const rendered = renderReminderTemplate(stage, channel, language, vars);
     const payInstr = await this.getPaymentInstructions(businessId);
     const reference = invoice?.invoiceNumber || customer.customerCode || customer.name;
-    rendered.body = this.decorateWithPaymentInstructions(rendered.body, channel, payInstr, reference);
+    rendered.body = this.decorateWithPaymentInstructions(
+      rendered.body,
+      channel,
+      payInstr,
+      reference,
+    );
 
     const recipient =
       channel === 'EMAIL'
         ? { email: customer.email, name: customer.name }
-        : { phoneNumber: normalizeTzPhone(customer.phone) || normalizeTzPhone(customer.secondaryPhone), name: customer.name };
+        : {
+            phoneNumber:
+              normalizeTzPhone(customer.phone) || normalizeTzPhone(customer.secondaryPhone),
+            name: customer.name,
+          };
     if (channel === 'EMAIL' && !recipient.email?.includes('@'))
       throw new BadRequestException('Customer has no valid email address');
     if (channel === 'SMS' && !recipient.phoneNumber)
@@ -512,7 +599,12 @@ export class CollectionsService {
         entityType: 'ReminderLog',
         entityId: log.id,
         description: `${origin === 'MANUAL' ? 'Manual' : 'Automatic'} ${channel} reminder (${stage}) sent to customer ${customer.id}${item.invoiceId ? ` for invoice ${item.invoiceId}` : ''}`,
-        afterData: JSON.stringify({ channel, stage, balance: debt, notificationId: notification.id }),
+        afterData: JSON.stringify({
+          channel,
+          stage,
+          balance: debt,
+          notificationId: notification.id,
+        }),
       },
     });
 
@@ -565,14 +657,17 @@ export class CollectionsService {
   async cancelReminder(businessId: string, id: string) {
     const log = await this.prisma.reminderLog.findFirst({ where: { id, businessId } });
     if (!log) throw new NotFoundException('Reminder not found');
-    if (log.status !== 'SCHEDULED') throw new ConflictException('Only scheduled reminders can be cancelled');
+    if (log.status !== 'SCHEDULED')
+      throw new ConflictException('Only scheduled reminders can be cancelled');
     return this.prisma.reminderLog.update({ where: { id }, data: { status: 'CANCELLED' } });
   }
 
   // ---------- Preferences / opt-out ----------
 
   async setOptOut(businessId: string, customerId: string, userId: string, dto: OptOutDto) {
-    const customer = await this.prisma.customer.findFirst({ where: { id: customerId, businessId } });
+    const customer = await this.prisma.customer.findFirst({
+      where: { id: customerId, businessId },
+    });
     if (!customer) throw new NotFoundException('Customer not found');
     const pref = await this.prisma.customerReminderPreference.upsert({
       where: { businessId_customerId: { businessId, customerId } },
@@ -599,7 +694,9 @@ export class CollectionsService {
   }
 
   async clearOptOut(businessId: string, customerId: string, userId: string) {
-    const customer = await this.prisma.customer.findFirst({ where: { id: customerId, businessId } });
+    const customer = await this.prisma.customer.findFirst({
+      where: { id: customerId, businessId },
+    });
     if (!customer) throw new NotFoundException('Customer not found');
     const pref = await this.prisma.customerReminderPreference.upsert({
       where: { businessId_customerId: { businessId, customerId } },
@@ -620,7 +717,9 @@ export class CollectionsService {
   }
 
   async updatePreference(businessId: string, customerId: string, dto: PreferenceDto) {
-    const customer = await this.prisma.customer.findFirst({ where: { id: customerId, businessId } });
+    const customer = await this.prisma.customer.findFirst({
+      where: { id: customerId, businessId },
+    });
     if (!customer) throw new NotFoundException('Customer not found');
     return this.prisma.customerReminderPreference.upsert({
       where: { businessId_customerId: { businessId, customerId } },
@@ -675,9 +774,14 @@ export class CollectionsService {
   }
 
   async updateSchedule(businessId: string, userId: string, dto: ScheduleDto) {
-    if (dto.workStartHour !== undefined && dto.workEndHour !== undefined && dto.workStartHour >= dto.workEndHour)
+    if (
+      dto.workStartHour !== undefined &&
+      dto.workEndHour !== undefined &&
+      dto.workStartHour >= dto.workEndHour
+    )
       throw new BadRequestException('workStartHour must be before workEndHour');
-    const { timezone: _tz, ...data } = dto as any;
+    const data = { ...dto } as any;
+    delete data.timezone;
     const row = await this.prisma.reminderSchedule.upsert({
       where: { businessId },
       create: { businessId, ...data },
@@ -802,13 +906,17 @@ export class CollectionsService {
   private paymentLines(instr: PaymentInstructions, reference: string): string[] {
     const lines: string[] = [];
     if (instr.mpesaPaybill)
-      lines.push(`M-Pesa Paybill ${instr.mpesaPaybill}${instr.accountName ? `, Account name: ${instr.accountName}` : ''}, Account: ${reference}`);
+      lines.push(
+        `M-Pesa Paybill ${instr.mpesaPaybill}${instr.accountName ? `, Account name: ${instr.accountName}` : ''}, Account: ${reference}`,
+      );
     if (instr.mpesaTill) lines.push(`M-Pesa Till ${instr.mpesaTill}`);
     if (instr.tigoPesa) lines.push(`Tigo Pesa ${instr.tigoPesa}`);
     if (instr.airtelMoney) lines.push(`Airtel Money ${instr.airtelMoney}`);
     if (instr.halotelPesa) lines.push(`Halotel Pesa ${instr.halotelPesa}`);
     if (instr.bankName && instr.bankAccount)
-      lines.push(`${instr.bankName} — A/C ${instr.bankAccount}${instr.accountName ? ` (${instr.accountName})` : ''}`);
+      lines.push(
+        `${instr.bankName} — A/C ${instr.bankAccount}${instr.accountName ? ` (${instr.accountName})` : ''}`,
+      );
     if (instr.customNote) lines.push(instr.customNote);
     return lines;
   }
@@ -830,7 +938,16 @@ export class CollectionsService {
 
   // ---------- Internals ----------
 
-  stageFor(inv: { dueDate: Date | null; issuedDate: Date | null; invoiceDate: Date; daysOverdue: number; daysUntilDue: number }, schedule: any): ReminderStage | null {
+  stageFor(
+    inv: {
+      dueDate: Date | null;
+      issuedDate: Date | null;
+      invoiceDate: Date;
+      daysOverdue: number;
+      daysUntilDue: number;
+    },
+    schedule: any,
+  ): ReminderStage | null {
     const s = schedule || {};
     const dueSoonDays = s.dueSoonDays ?? 3;
     const earlyDays = s.earlyOverdueDays ?? 7;
@@ -845,25 +962,41 @@ export class CollectionsService {
 
   private pickChannel(customer: any, pref: any, schedule: any): ReminderChannel {
     const hasEmail = Boolean(customer.email?.includes('@'));
-    const hasPhone = Boolean(normalizeTzPhone(customer.phone) || normalizeTzPhone(customer.secondaryPhone));
-    if (pref?.preferredChannel === 'SMS' && hasPhone && (schedule?.smsEnabled ?? true)) return 'SMS';
-    if (pref?.preferredChannel === 'EMAIL' && hasEmail && (schedule?.emailEnabled ?? true)) return 'EMAIL';
+    const hasPhone = Boolean(
+      normalizeTzPhone(customer.phone) || normalizeTzPhone(customer.secondaryPhone),
+    );
+    if (pref?.preferredChannel === 'SMS' && hasPhone && (schedule?.smsEnabled ?? true))
+      return 'SMS';
+    if (pref?.preferredChannel === 'EMAIL' && hasEmail && (schedule?.emailEnabled ?? true))
+      return 'EMAIL';
     if (hasEmail && (schedule?.emailEnabled ?? true)) return 'EMAIL';
     if (hasPhone && (schedule?.smsEnabled ?? true)) return 'SMS';
     return hasEmail ? 'EMAIL' : 'SMS';
   }
 
-  private blockersFor(d: any, inv: DebtorInvoice, pref: any, schedule: any, channel: ReminderChannel): string[] {
+  private blockersFor(
+    d: any,
+    inv: DebtorInvoice,
+    pref: any,
+    schedule: any,
+    channel: ReminderChannel,
+  ): string[] {
     const blockers: string[] = [];
     if (pref?.optedOut) blockers.push('Customer opted out of reminders');
     const hasEmail = Boolean(d.customer.email?.includes('@'));
-    const hasPhone = Boolean(normalizeTzPhone(d.customer.phone) || normalizeTzPhone(d.customer.secondaryPhone));
+    const hasPhone = Boolean(
+      normalizeTzPhone(d.customer.phone) || normalizeTzPhone(d.customer.secondaryPhone),
+    );
     if (channel === 'EMAIL' && !hasEmail) blockers.push('No valid email address');
     if (channel === 'SMS' && !hasPhone) blockers.push('No valid phone number');
-    if (channel === 'EMAIL' && pref?.emailEnabled === false) blockers.push('Email reminders disabled for customer');
-    if (channel === 'SMS' && pref?.smsEnabled === false) blockers.push('SMS reminders disabled for customer');
-    if (schedule?.emailEnabled === false && channel === 'EMAIL') blockers.push('Email channel disabled for business');
-    if (schedule?.smsEnabled === false && channel === 'SMS') blockers.push('SMS channel disabled for business');
+    if (channel === 'EMAIL' && pref?.emailEnabled === false)
+      blockers.push('Email reminders disabled for customer');
+    if (channel === 'SMS' && pref?.smsEnabled === false)
+      blockers.push('SMS reminders disabled for customer');
+    if (schedule?.emailEnabled === false && channel === 'EMAIL')
+      blockers.push('Email channel disabled for business');
+    if (schedule?.smsEnabled === false && channel === 'SMS')
+      blockers.push('SMS channel disabled for business');
     return blockers;
   }
 
@@ -872,10 +1005,20 @@ export class CollectionsService {
     inv: DebtorInvoice | null,
     business: any,
     language: ReminderLanguage,
-    extra?: { invoiceCount?: number; totalBalance?: string; balanceOverride?: string; oldestDueDate?: Date | null },
+    extra?: {
+      invoiceCount?: number;
+      totalBalance?: string;
+      balanceOverride?: string;
+      oldestDueDate?: Date | null;
+    },
   ): ReminderVariables {
     const fmtDate = (d?: Date | null) =>
-      d ? new Intl.DateTimeFormat(language === 'sw' ? 'sw-TZ' : 'en-GB', { dateStyle: 'medium', timeZone: 'Africa/Dar_es_Salaam' }).format(d) : '';
+      d
+        ? new Intl.DateTimeFormat(language === 'sw' ? 'sw-TZ' : 'en-GB', {
+            dateStyle: 'medium',
+            timeZone: 'Africa/Dar_es_Salaam',
+          }).format(d)
+        : '';
     return {
       customerName,
       businessName: business?.name || '',
@@ -884,7 +1027,9 @@ export class CollectionsService {
       balance: extra?.balanceOverride ?? money(inv?.balance ?? 0),
       totalBalance: extra?.totalBalance,
       currency: business?.currency || 'TZS',
-      dueDate: fmtDate(inv ? inv.dueDate || inv.issuedDate || inv.invoiceDate : extra?.oldestDueDate),
+      dueDate: fmtDate(
+        inv ? inv.dueDate || inv.issuedDate || inv.invoiceDate : extra?.oldestDueDate,
+      ),
       daysOverdue: inv?.daysOverdue ?? 0,
       businessPhone: business?.phone || undefined,
       businessEmail: business?.email || undefined,
@@ -910,12 +1055,18 @@ export class CollectionsService {
   }
 
   private async businessCurrency(businessId: string) {
-    const b = await this.prisma.business.findUnique({ where: { id: businessId }, select: { currency: true } });
+    const b = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { currency: true },
+    });
     return b?.currency || 'TZS';
   }
 
   private async systemUserId(businessId: string) {
-    const u = await this.prisma.user.findFirst({ where: { businessId, isActive: true }, select: { id: true } });
+    const u = await this.prisma.user.findFirst({
+      where: { businessId, isActive: true },
+      select: { id: true },
+    });
     return u?.id || '';
   }
 }

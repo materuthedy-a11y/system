@@ -28,7 +28,11 @@ function createPrismaMock() {
 }
 
 function createService(prisma: ReturnType<typeof createPrismaMock>) {
-  return new BusinessService(prisma as unknown as PrismaService, {} as ConfigService, {} as LoggerService);
+  return new BusinessService(
+    prisma as unknown as PrismaService,
+    {} as ConfigService,
+    {} as LoggerService,
+  );
 }
 
 const OWNER_ASSIGNMENT = { userId: 'owner-a' };
@@ -38,28 +42,47 @@ describe('closeBusiness', () => {
 
   it('rejects a non-owner', async () => {
     const prisma = createPrismaMock();
-    prisma.user.findUnique.mockResolvedValue({ id: 'staff-a', businessId: 'biz-a', isActive: true, passwordHash: 'x' });
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'staff-a',
+      businessId: 'biz-a',
+      isActive: true,
+      passwordHash: 'x',
+    });
     prisma.userRole.findFirst.mockResolvedValue(null);
     const service = createService(prisma);
 
-    await expect(service.closeBusiness('biz-a', 'staff-a', 'pw')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.closeBusiness('biz-a', 'staff-a', 'pw')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
     expect(prisma.business.update).not.toHaveBeenCalled();
   });
 
   it('rejects an incorrect password', async () => {
     const prisma = createPrismaMock();
-    prisma.user.findUnique.mockResolvedValue({ id: 'owner-a', businessId: 'biz-a', isActive: true, passwordHash: 'hash' });
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'owner-a',
+      businessId: 'biz-a',
+      isActive: true,
+      passwordHash: 'hash',
+    });
     prisma.userRole.findFirst.mockResolvedValue(OWNER_ASSIGNMENT);
     compareMock.mockResolvedValue(false);
     const service = createService(prisma);
 
-    await expect(service.closeBusiness('biz-a', 'owner-a', 'wrong')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.closeBusiness('biz-a', 'owner-a', 'wrong')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
     expect(prisma.business.update).not.toHaveBeenCalled();
   });
 
   it('soft-deletes the business, kills sessions and audits on success', async () => {
     const prisma = createPrismaMock();
-    prisma.user.findUnique.mockResolvedValue({ id: 'owner-a', businessId: 'biz-a', isActive: true, passwordHash: 'hash' });
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'owner-a',
+      businessId: 'biz-a',
+      isActive: true,
+      passwordHash: 'hash',
+    });
     prisma.userRole.findFirst.mockResolvedValue(OWNER_ASSIGNMENT);
     compareMock.mockResolvedValue(true);
     const service = createService(prisma);
@@ -75,10 +98,16 @@ describe('closeBusiness', () => {
     );
     const updateData = prisma.business.update.mock.calls[0][0].data;
     expect(updateData.deletedAt).toBeInstanceOf(Date);
-    expect(updateData.deletionScheduledAt.getTime()).toBeGreaterThan(Date.now() + 29 * 24 * 60 * 60 * 1000);
-    expect(prisma.userSession.deleteMany).toHaveBeenCalledWith({ where: { user: { businessId: 'biz-a' } } });
+    expect(updateData.deletionScheduledAt.getTime()).toBeGreaterThan(
+      Date.now() + 29 * 24 * 60 * 60 * 1000,
+    );
+    expect(prisma.userSession.deleteMany).toHaveBeenCalledWith({
+      where: { user: { businessId: 'biz-a' } },
+    });
     expect(prisma.auditLog.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ entityType: 'Business', action: 'DELETE' }) }),
+      expect.objectContaining({
+        data: expect.objectContaining({ entityType: 'Business', action: 'DELETE' }),
+      }),
     );
   });
 });
@@ -89,7 +118,9 @@ describe('transferOwnership', () => {
     prisma.userRole.findFirst.mockResolvedValue(null);
     const service = createService(prisma);
 
-    await expect(service.transferOwnership('biz-a', 'staff-a', 'user-b')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.transferOwnership('biz-a', 'staff-a', 'user-b')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 
   it('rejects a target outside the business', async () => {
@@ -98,7 +129,9 @@ describe('transferOwnership', () => {
     prisma.user.findFirst.mockResolvedValue(null);
     const service = createService(prisma);
 
-    await expect(service.transferOwnership('biz-a', 'owner-a', 'user-x')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.transferOwnership('biz-a', 'owner-a', 'user-x')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
     expect(prisma.userRole.create).not.toHaveBeenCalled();
   });
 
@@ -106,15 +139,24 @@ describe('transferOwnership', () => {
     const prisma = createPrismaMock();
     prisma.userRole.findFirst.mockResolvedValue(OWNER_ASSIGNMENT);
     prisma.user.findFirst.mockResolvedValue({ id: 'user-b', businessId: 'biz-a', isActive: true });
-    prisma.role.findFirst.mockResolvedValue({ id: 'role-owner', businessId: 'biz-a', name: 'Owner', isSystem: true });
+    prisma.role.findFirst.mockResolvedValue({
+      id: 'role-owner',
+      businessId: 'biz-a',
+      name: 'Owner',
+      isSystem: true,
+    });
     const service = createService(prisma);
 
     await service.transferOwnership('biz-a', 'owner-a', 'user-b');
 
     expect(prisma.userRole.deleteMany).toHaveBeenCalledWith({ where: { roleId: 'role-owner' } });
-    expect(prisma.userRole.create).toHaveBeenCalledWith({ data: { userId: 'user-b', roleId: 'role-owner' } });
+    expect(prisma.userRole.create).toHaveBeenCalledWith({
+      data: { userId: 'user-b', roleId: 'role-owner' },
+    });
     expect(prisma.auditLog.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ entityType: 'User', entityId: 'user-b' }) }),
+      expect.objectContaining({
+        data: expect.objectContaining({ entityType: 'User', entityId: 'user-b' }),
+      }),
     );
   });
 });

@@ -303,10 +303,10 @@ export class ExpensesService {
               } satisfies Prisma.ExpenseWhereInput,
             ]
           : []),
+        ...(filter.locationId ? [{ locationId: filter.locationId }] : []),
       ],
       ...(filter.status && { status: filter.status }),
       ...(filter.supplierId && { supplierId: filter.supplierId }),
-      ...(filter.locationId && { AND: [{ locationId: filter.locationId }] }),
       ...(filter.fromDate || filter.toDate
         ? {
             expenseDate: {

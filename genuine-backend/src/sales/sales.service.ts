@@ -404,7 +404,9 @@ export class SalesService {
     const refundTotals = new Map<string, number>();
     {
       const returnIds = rows.flatMap((row) =>
-        row.returns.filter((ret) => ['RECEIVED', 'COMPLETED'].includes(ret.status)).map((r) => r.id),
+        row.returns
+          .filter((ret) => ['RECEIVED', 'COMPLETED'].includes(ret.status))
+          .map((r) => r.id),
       );
       if (returnIds.length) {
         const refunds = await this.prisma.payment.groupBy({

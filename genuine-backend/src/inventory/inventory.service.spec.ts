@@ -1219,20 +1219,29 @@ describe('InventoryService expiry batch allocation', () => {
       { quantity: 4, batchNumber: null, expiryDate: null, untracked: true },
     ]);
 
-    const allocations = await service.allocateExpiryTrackedStock(
-      prisma,
-      'business-a',
-      'product-a',
-      'location-a',
-      2,
-      12,
-      'Expiry product',
-    );
+    jest.useFakeTimers().setSystemTime(new Date('2026-11-30T12:00:00.000Z'));
+    try {
+      const allocations = await service.allocateExpiryTrackedStock(
+        prisma,
+        'business-a',
+        'product-a',
+        'location-a',
+        2,
+        12,
+        'Expiry product',
+      );
 
-    expect(allocations).toEqual([
-      { quantity: 1, batchNumber: 'LOT-SOON', expiryDate: new Date('2026-12-01T00:00:00.000Z') },
-      { quantity: 1, batchNumber: 'LOT-LATE', expiryDate: new Date('2027-02-01T00:00:00.000Z') },
-    ]);
+      expect(allocations).toEqual([
+        {
+          quantity: 1,
+          batchNumber: 'LOT-SOON',
+          expiryDate: new Date('2026-12-01T00:00:00.000Z'),
+        },
+        { quantity: 1, batchNumber: 'LOT-LATE', expiryDate: new Date('2027-02-01T00:00:00.000Z') },
+      ]);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('blocks a sale when only untracked or expired quantities can cover it', async () => {

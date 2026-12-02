@@ -41,10 +41,15 @@ export class AnalyticsController {
   ) {}
 
   @Get('my-activity')
-  @ApiOperation({ summary: 'Get the current user\'s own activity metrics (sessions, actions, modules)' })
+  @ApiOperation({
+    summary: "Get the current user's own activity metrics (sessions, actions, modules)",
+  })
   myActivity(@UserId() userId: string, @Query('days') days?: string) {
     const parsed = Number.parseInt(days || '30', 10);
-    return this.analytics.getMyActivity(userId, Number.isFinite(parsed) ? Math.min(Math.max(parsed, 1), 365) : 30);
+    return this.analytics.getMyActivity(
+      userId,
+      Number.isFinite(parsed) ? Math.min(Math.max(parsed, 1), 365) : 30,
+    );
   }
 
   @Get('report-settings')
@@ -138,7 +143,9 @@ export class AnalyticsController {
 
   @Get('cash-flow')
   @RequirePermission('reports.view', 'collections.view')
-  @ApiOperation({ summary: 'Get forward-looking cash flow forecast (expected receipts vs committed payables)' })
+  @ApiOperation({
+    summary: 'Get forward-looking cash flow forecast (expected receipts vs committed payables)',
+  })
   cashFlow(@Business() businessId: string) {
     return this.analytics.getCashFlowForecast(businessId);
   }

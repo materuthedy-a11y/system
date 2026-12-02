@@ -41,6 +41,7 @@ export interface Supplier {
   totalPaid: number;
   totalReturned: number;
   outstandingBalance: number;
+  creditBalance: number;
   creditUtilization: number;
   isActive: boolean;
   lastPurchaseDate?: string | null;

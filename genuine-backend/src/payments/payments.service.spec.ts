@@ -1,4 +1,185 @@
 import { PaymentsService } from './payments.service';
+import { PaymentDirection, PaymentReferenceType } from './dto';
+
+describe('PaymentsService supplier account payments', () => {
+  it('records an audited supplier outflow without linking it to a purchase order', async () => {
+    const supplier = { id: 'supplier-1', supplierCode: 'SUP-00001' };
+    const tx = {
+      paymentMethod: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'method-1', requiresReference: false }),
+      },
+      accountingPeriod: { findFirst: jest.fn().mockResolvedValue(null) },
+      businessSettings: { findUnique: jest.fn().mockResolvedValue(null) },
+      supplier: { findFirst: jest.fn().mockResolvedValue(supplier) },
+      payment: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({ id: 'payment-1' }),
+      },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      $queryRaw: jest.fn().mockResolvedValue([]),
+    };
+    const prisma = {
+      $transaction: jest.fn((callback: (client: any) => unknown) => callback(tx)),
+    };
+    const service = new PaymentsService(prisma as any, {} as any, {} as any);
+    jest.spyOn(service, 'getPaymentById').mockResolvedValue({ id: 'payment-1' } as any);
+
+    await service.createPayment('business-1', 'user-1', {
+      referenceType: PaymentReferenceType.SupplierAccount,
+      referenceId: supplier.id,
+      amount: 1100,
+      paymentMethodId: 'method-1',
+      idempotencyKey: 'supplier-account-payment-1',
+    } as any);
+
+    const savedPayment = tx.payment.create.mock.calls[0][0].data;
+    expect(savedPayment).toMatchObject({
+      businessId: 'business-1',
+      referenceType: PaymentReferenceType.SupplierAccount,
+      referenceId: supplier.id,
+      supplierId: supplier.id,
+      amount: 1100,
+      direction: PaymentDirection.OUTFLOW,
+      status: 'RECORDED',
+    });
+    expect(savedPayment.poId).toBeUndefined();
+    expect(savedPayment.referenceNumber).toBeNull();
+    expect(tx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'CREATE',
+          entityType: 'Payment',
+          entityId: 'payment-1',
+        }),
+      }),
+    );
+  });
+
+  it('rejects a supplier reference outside the active business', async () => {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      supplier: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const service = new PaymentsService({} as any, {} as any, {} as any);
+
+    await expect(
+      (service as any).resolvePaymentReference(
+        tx,
+        'business-1',
+        PaymentReferenceType.SupplierAccount,
+        'supplier-from-another-business',
+        new Date(),
+      ),
+    ).rejects.toThrow('Supplier not found');
+    expect(tx.supplier.findFirst).toHaveBeenCalledWith({
+      where: { id: 'supplier-from-another-business', businessId: 'business-1' },
+      select: { id: true, supplierCode: true },
+    });
+  });
+
+  it('continues to reject purchase-order payments above the order balance', async () => {
+    const tx = {
+      paymentMethod: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'method-1', requiresReference: false }),
+      },
+      accountingPeriod: { findFirst: jest.fn().mockResolvedValue(null) },
+      purchaseOrder: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'po-1',
+          poNumber: 'PO-00001',
+          status: 'APPROVED',
+          totalAmount: 100,
+          supplierId: 'supplier-1',
+        }),
+      },
+      payment: {
+        aggregate: jest.fn().mockResolvedValue({ _sum: { amount: 0 } }),
+        create: jest.fn(),
+      },
+      purchaseReturn: {
+        aggregate: jest.fn().mockResolvedValue({ _sum: { totalReturnAmount: 0 } }),
+      },
+      $queryRaw: jest.fn().mockResolvedValue([]),
+    };
+    const prisma = {
+      $transaction: jest.fn((callback: (client: any) => unknown) => callback(tx)),
+    };
+    const service = new PaymentsService(prisma as any, {} as any, {} as any);
+
+    await expect(
+      service.createPayment('business-1', 'user-1', {
+        referenceType: PaymentReferenceType.PurchaseOrder,
+        referenceId: 'po-1',
+        amount: 101,
+        paymentMethodId: 'method-1',
+      } as any),
+    ).rejects.toThrow('Payment exceeds the balance due (100)');
+    expect(tx.payment.create).not.toHaveBeenCalled();
+  });
+
+  it('classifies supplier-account payments and exposes their counterparty in payment details', async () => {
+    const payment = {
+      id: 'payment-1',
+      referenceType: PaymentReferenceType.SupplierAccount,
+      referenceId: 'supplier-1',
+      referenceNumber: null,
+      invoiceId: null,
+      poId: null,
+      expenseId: null,
+      customer: null,
+      supplier: { id: 'supplier-1', name: 'Supplier One', supplierCode: 'SUP-00001' },
+      paymentMethod: { name: 'Cash' },
+      invoice: null,
+      po: null,
+      expense: null,
+    };
+    const prisma = {
+      payment: { findFirst: jest.fn().mockResolvedValue(payment) },
+      business: { findUnique: jest.fn().mockResolvedValue({ currency: 'TZS' }) },
+    };
+    const service = new PaymentsService(prisma as any, {} as any, {} as any);
+
+    await expect(service.getPaymentById('business-1', payment.id)).resolves.toMatchObject({
+      sourceType: 'SUPPLIER_ACCOUNT',
+      sourceReference: 'SUP-00001',
+      counterpartyName: 'Supplier One',
+      paymentMethodName: 'Cash',
+    });
+  });
+});
+
+describe('PaymentsService expense payment workflow', () => {
+  it('rejects payment for a draft expense before creating a payment record', async () => {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      expense: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'expense-1',
+          businessId: 'business-1',
+          locationId: null,
+          status: 'DRAFT',
+          paymentMethodId: 'method-1',
+          amount: 1,
+        }),
+      },
+      payment: {
+        create: jest.fn(),
+      },
+    };
+    const prisma = {
+      $transaction: jest.fn((callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
+    };
+    const service = new PaymentsService(prisma as any, {} as any, {} as any);
+
+    await expect(
+      service.payExpense('business-1', 'user-1', 'expense-1', {
+        paymentMethodId: 'method-1',
+        amount: 1,
+      }),
+    ).rejects.toThrow('Only approved expenses can be paid');
+    expect(tx.payment.create).not.toHaveBeenCalled();
+  });
+});
 
 describe('PaymentsService financial report consistency', () => {
   it('uses the same legacy invoice-payment direction in cash flow and as-of financial reports', async () => {
@@ -95,22 +276,33 @@ describe('PaymentsService accounting period reopen', () => {
     const { service, tx } = createService();
     const result = await service.reopenAccountingPeriod('business-1', 'user-2', 'period-1');
 
-    expect(result).toMatchObject({ status: 'OPEN', lockedBy: null, lockedAt: null, periodName: '2026-11' });
+    expect(result).toMatchObject({
+      status: 'OPEN',
+      lockedBy: null,
+      lockedAt: null,
+      periodName: '2026-11',
+    });
     expect(tx.accountingPeriod.update).toHaveBeenCalledWith({
       where: { id: 'period-1' },
       data: { status: 'OPEN', lockedBy: null, lockedAt: null },
     });
-    expect(tx.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ action: 'REOPEN', entityType: 'AccountingPeriod', entityId: 'period-1' }),
-    }));
+    expect(tx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'REOPEN',
+          entityType: 'AccountingPeriod',
+          entityId: 'period-1',
+        }),
+      }),
+    );
   });
 
   it('does not reopen a permanently closed period', async () => {
     const { service, tx } = createService({ ...lockedPeriod, status: 'CLOSED' });
 
-    await expect(service.reopenAccountingPeriod('business-1', 'user-2', 'period-1')).rejects.toThrow(
-      'Only locked periods can be reopened',
-    );
+    await expect(
+      service.reopenAccountingPeriod('business-1', 'user-2', 'period-1'),
+    ).rejects.toThrow('Only locked periods can be reopened');
     expect(tx.accountingPeriod.update).not.toHaveBeenCalled();
     expect(tx.auditLog.create).not.toHaveBeenCalled();
   });

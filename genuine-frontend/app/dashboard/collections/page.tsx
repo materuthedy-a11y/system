@@ -209,7 +209,7 @@ function SendReminderModal({ debtor, onClose, onSent }: { debtor: DebtorListResp
       const t = data.find((x) => x.stage === stage && x.channel === channel && x.language === language) || data[0];
       if (t) setPreview({ subject: t.subject, body: t.body });
     }).catch(() => {});
-  }, [debtor.customerId, channel, language]);
+  }, [debtor.customerId, debtor.maxDaysOverdue, channel, language]);
 
   const send = async () => {
     setBusy(true); setError('');

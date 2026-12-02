@@ -1,15 +1,4 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  Param,
-  Patch,
-  Post,
-  Put,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { Business } from '../common/decorators/business.decorator';
 import { UserId } from '../common/decorators/auth.decorator';
 import { RequirePermission } from '../common/decorators/permission.decorator';
@@ -89,7 +78,11 @@ export class CollectionsController {
 
   @Delete('customers/:customerId/opt-out')
   @RequirePermission('collections.manage')
-  optIn(@Business() businessId: string, @UserId() userId: string, @Param('customerId') customerId: string) {
+  optIn(
+    @Business() businessId: string,
+    @UserId() userId: string,
+    @Param('customerId') customerId: string,
+  ) {
     return this.collections.clearOptOut(businessId, customerId, userId);
   }
 

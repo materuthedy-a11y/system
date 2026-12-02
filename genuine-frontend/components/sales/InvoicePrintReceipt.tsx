@@ -1,6 +1,7 @@
 'use client';
 
 import type { SalesInvoice } from '@/lib/api/sales';
+import Image from 'next/image';
 import { calendarDateLabel, money } from '@/components/sales/SalesPrimitives';
 
 interface Props {
@@ -14,7 +15,7 @@ export function InvoicePrintReceipt({ invoice, businessName, businessLogoUrl }: 
     <div className="print-area hidden bg-white text-black" aria-hidden="true">
       <div className="mx-auto w-[72mm] font-mono text-[11px] leading-tight">
         {businessLogoUrl ? (
-          <div className="mb-1 flex justify-center"><img src={businessLogoUrl} alt="" className="h-12 w-12 object-contain" /></div>
+          <div className="mb-1 flex justify-center"><Image src={businessLogoUrl} alt="" width={48} height={48} unoptimized className="h-12 w-12 object-contain" /></div>
         ) : null}
         <div className="text-center">
           <p className="text-sm font-bold">{businessName || 'Mizania Business'}</p>

@@ -16,6 +16,7 @@ import {
 export enum PaymentReferenceType {
   SalesInvoice = 'SalesInvoice',
   PurchaseOrder = 'PurchaseOrder',
+  SupplierAccount = 'SupplierAccount',
   Expense = 'Expense',
   Other = 'Other',
 }
@@ -154,8 +155,8 @@ export class PaymentListQueryDto {
   @IsIn(['INFLOW', 'OUTFLOW'])
   direction?: 'INFLOW' | 'OUTFLOW';
   @IsOptional()
-  @IsIn(['SALES_INVOICE', 'PURCHASE_ORDER', 'EXPENSE', 'OTHER'])
-  sourceType?: 'SALES_INVOICE' | 'PURCHASE_ORDER' | 'EXPENSE' | 'OTHER';
+  @IsIn(['SALES_INVOICE', 'PURCHASE_ORDER', 'SUPPLIER_ACCOUNT', 'EXPENSE', 'OTHER'])
+  sourceType?: 'SALES_INVOICE' | 'PURCHASE_ORDER' | 'SUPPLIER_ACCOUNT' | 'EXPENSE' | 'OTHER';
   @IsOptional()
   @IsString()
   @MaxLength(160)

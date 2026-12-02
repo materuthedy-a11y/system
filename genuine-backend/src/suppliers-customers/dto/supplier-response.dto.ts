@@ -39,6 +39,7 @@ export class SupplierResponseDto {
   totalPaid: number; // Active supplier payments
   totalReturned: number; // Approved purchase returns
   outstandingBalance: number; // openingBalance + totalPurchased - totalPaid - totalReturned
+  creditBalance: number; // Supplier credit from payments exceeding payable balance
   creditUtilization: number; // percentage
   isActive: boolean;
   lastPurchaseDate?: Date;

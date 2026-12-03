@@ -914,6 +914,10 @@ export class SalesService {
             paymentDate,
             customerId: invoice.customerId,
             invoiceId,
+            // Register filters and the payment detail read these columns directly.
+            referenceType: 'SalesInvoice',
+            referenceId: invoiceId,
+            direction: 'INFLOW',
             amount,
             paymentMethodId: dto.paymentMethodId,
             reference: dto.reference,

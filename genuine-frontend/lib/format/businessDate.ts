@@ -5,9 +5,16 @@ type DateSettings = { dateFormat?: string; timeFormat?: string; timezone?: strin
 export function cacheBusinessDateSettings(settings: DateSettings) {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    // Keep only display formatting fields; payment instructions, prefixes and IDs are not needed offline.
+    const { dateFormat, timeFormat, timezone, language, financialYear, weekStartsOn } = settings;
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ dateFormat, timeFormat, timezone, language, financialYear, weekStartsOn }));
     window.dispatchEvent(new Event('mizania-business-settings-updated'));
   } catch { /* Storage may be disabled. */ }
+}
+
+export function clearBusinessDateSettings() {
+  if (typeof window === 'undefined') return;
+  try { window.localStorage.removeItem(SETTINGS_KEY); } catch { /* Storage may be disabled. */ }
 }
 
 export function getBusinessLanguage() {

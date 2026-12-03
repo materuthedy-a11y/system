@@ -61,7 +61,9 @@ export default function ExpenseForm({ mode, expense }: { mode: 'create' | 'edit'
 
   useEffect(() => {
     if (!expense && locationId === undefined && activeLocation?.id && options?.locations.some((location) => location.id === activeLocation.id)) setLocationId(activeLocation.id);
-  }, [activeLocation?.id, expense, locationId, options?.locations]);
+    // Location-restricted staff cannot record business-wide expenses: default to their first location.
+    else if (!expense && !locationId && options?.businessWideAllowed === false && options.locations[0]) setLocationId(options.locations[0].id);
+  }, [activeLocation?.id, expense, locationId, options?.locations, options?.businessWideAllowed]);
 
   function updateItem(key: string, update: Partial<DraftItem>) {
     setItems((current) => current.map((item) => item.key === key ? { ...item, ...update } : item));
@@ -116,7 +118,7 @@ export default function ExpenseForm({ mode, expense }: { mode: 'create' | 'edit'
       <section className={panel}><h2 className="mb-4 text-sm font-bold text-[var(--text-1)] dark:text-white">Expense details</h2><div className="grid gap-4 sm:grid-cols-2">
         <label className="text-xs font-semibold sm:col-span-2">Description *<Input required maxLength={1000} className={`${input} mt-1.5`} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="e.g. Monthly shop rent"/></label>
         <label className="text-xs font-semibold">Expense date *<Input required type="date" className={`${input} mt-1.5`} value={expenseDate} onChange={(event) => setExpenseDate(event.target.value)}/></label>
-        <label className="text-xs font-semibold">Location<Select className={`${input} mt-1.5`} value={locationId || ''} onChange={(event) => setLocationId(event.target.value)}><option value="">Business-wide / not location-specific</option>{options.locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</Select></label>
+        <label className="text-xs font-semibold">Location<Select className={`${input} mt-1.5`} value={locationId || ''} onChange={(event) => setLocationId(event.target.value)}>{options.businessWideAllowed !== false ? <option value="">Business-wide / not location-specific</option> : <option value="" disabled>Choose your location</option>}{options.locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</Select></label>
         <label className="text-xs font-semibold">Supplier (optional)<Select className={`${input} mt-1.5`} value={supplierId} onChange={(event) => setSupplierId(event.target.value)}><option value="">No supplier</option>{options.suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name} · {supplier.supplierCode}</option>)}</Select></label>
         <label className="text-xs font-semibold">Payment method (optional)<Select className={`${input} mt-1.5`} value={paymentMethodId} onChange={(event) => setPaymentMethodId(event.target.value)}><option value="">Choose when recording payment</option>{options.paymentMethods.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}</Select><span className="mt-1 block text-[11px] font-normal text-[var(--text-3)]">Payment is recorded only after approval.</span></label>
         <label className="text-xs font-semibold">Reference (optional)<Input maxLength={120} className={`${input} mt-1.5`} value={reference} onChange={(event) => setReference(event.target.value)} placeholder="Receipt or document number"/></label>

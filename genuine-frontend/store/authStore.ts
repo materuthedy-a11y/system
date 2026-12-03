@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { authAPI, AuthUser, getApiError, RegisterRequest, tokenStorage } from '@/lib/api';
+import { authAPI, AuthUser, getApiError, isSessionRejected, RegisterRequest, tokenStorage } from '@/lib/api';
 
 type AuthStatus = 'loading' | 'authenticated' | 'anonymous';
 
@@ -19,10 +19,12 @@ interface AuthState {
   absoluteExpiresAt: string | null;
   idleTimeoutSeconds: number;
   error: string | null;
-  initialize: () => Promise<void>;
+  /** `retryUnreachable`: keep retrying a refresh that failed because the server was unreachable (protected pages only). */
+  initialize: (options?: { retryUnreachable?: boolean }) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   register: (input: RegisterRequest) => Promise<void>;
-  logout: () => Promise<void>;
+  /** `expired`: the session ran out (shows the expiry notice); otherwise a deliberate sign out. */
+  logout: (options?: { expired?: boolean }) => Promise<void>;
   expireSession: () => void;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   clearError: () => void;
@@ -40,13 +42,26 @@ export const useAuthStore = create<AuthState>((set) => ({
   idleTimeoutSeconds: 30 * 60,
   error: null,
 
-  initialize: async () => {
+  initialize: async (options) => {
     const savedUser = tokenStorage.readUser();
     set({ status: 'loading', accessToken: tokenStorage.readAccess(), error: null });
     try {
       let accessToken = tokenStorage.readAccess();
       if (!accessToken) {
-        const session = await authAPI.refreshSession();
+        // The access token lives in memory only, so every page load refreshes. If the server is
+        // unreachable (restart, deploy), retry for ~60s before treating the user as signed out — the
+        // login page cannot work while the server is down either.
+        // The login page passes no option: it must never keep the Sign in button waiting.
+        const retryDelays = savedUser && options?.retryUnreachable ? [1000, 2000, 4000, 8000, 15000, 15000, 15000] : [];
+        let session: Awaited<ReturnType<typeof authAPI.refreshSession>> | undefined;
+        for (let attempt = 0; !session; attempt += 1) {
+          try {
+            session = await authAPI.refreshSession();
+          } catch (refreshError) {
+            if (isSessionRejected(refreshError) || attempt >= retryDelays.length) throw refreshError;
+            await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+          }
+        }
         tokenStorage.updateTokens(session.accessToken, session);
         accessToken = session.accessToken;
       }
@@ -61,7 +76,22 @@ export const useAuthStore = create<AuthState>((set) => ({
         idleTimeoutSeconds: sessionExpiry.idleTimeoutSeconds,
         user: { ...current, ...profile, businessName: profile.businessName || current?.businessName },
       });
-    } catch {
+    } catch (cause) {
+      const savedAccess = tokenStorage.readAccess();
+      if (!isSessionRejected(cause) && savedUser && savedAccess) {
+        // Server unreachable while loading: keep the saved session instead of signing the user out.
+        const sessionExpiry = tokenStorage.readSessionExpiry();
+        set({
+          status: 'authenticated',
+          accessToken: savedAccess,
+          user: savedUser,
+          idleExpiresAt: sessionExpiry.idleExpiresAt,
+          absoluteExpiresAt: sessionExpiry.absoluteExpiresAt,
+          idleTimeoutSeconds: sessionExpiry.idleTimeoutSeconds,
+          error: null,
+        });
+        return;
+      }
       tokenStorage.clear();
       set({ status: 'anonymous', user: null, accessToken: null, idleExpiresAt: null, absoluteExpiresAt: null, idleTimeoutSeconds: 30 * 60, error: null });
     }
@@ -95,14 +125,14 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
 
-  logout: async () => {
+  logout: async (options) => {
     try {
       if (tokenStorage.readAccess()) await authAPI.logout();
     } catch {
       // Local sign out still completes if the API is unavailable or the session expired.
     } finally {
       resetDashboardWelcome();
-      tokenStorage.notifySessionEnded();
+      tokenStorage.notifySessionEnded(options?.expired ? 'session-ended' : 'signed-out');
       tokenStorage.clear();
       set({ status: 'anonymous', user: null, accessToken: null, idleExpiresAt: null, absoluteExpiresAt: null, idleTimeoutSeconds: 30 * 60, error: null });
     }

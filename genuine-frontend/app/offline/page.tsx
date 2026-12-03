@@ -43,7 +43,7 @@ export default function OfflinePage() {
           <div>
             <p className="text-xs font-bold text-[#4e4631] dark:text-[#eee5c9]">About saved work</p>
             <p className="mt-1 text-xs leading-5 text-[#6b6658] dark:text-[#bab5a6]">
-              Only purchase-order drafts that you explicitly save are kept on this device. Approvals, receipts, payments, returns, and stock changes need a connection and are not queued.
+              Only purchase-order and sales-invoice drafts that you explicitly save are kept on this device; you send them with Sync now when you reconnect. Approvals, receipts, payments, returns, and stock changes need a connection and are not queued.
             </p>
           </div>
         </div>

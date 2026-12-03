@@ -135,6 +135,12 @@ describe('ExpensesService summary', () => {
         },
       };
       const prisma = {
+        user: {
+          findFirst: jest.fn().mockResolvedValue({
+            userRoles: [{ role: { name: 'Owner', isSystem: true } }],
+            locationAccesses: [],
+          }),
+        },
         $transaction: jest.fn((callback: (transaction: typeof tx) => Promise<unknown>) =>
           callback(tx),
         ),
@@ -278,6 +284,12 @@ describe('ExpensesService summary', () => {
         },
       };
       const prisma = {
+        user: {
+          findFirst: jest.fn().mockResolvedValue({
+            userRoles: [{ role: { name: 'Owner', isSystem: true } }],
+            locationAccesses: [],
+          }),
+        },
         $transaction: jest.fn((callback: (transaction: typeof tx) => Promise<unknown>) =>
           callback(tx),
         ),
@@ -289,5 +301,70 @@ describe('ExpensesService summary', () => {
       ).rejects.toThrow('The expense creator cannot approve their own expense');
       expect(tx.expense.update).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('ExpensesService location scope for restricted staff', () => {
+  const restrictedUser = {
+    userRoles: [{ role: { name: 'PH28 QA Expense Approver', isSystem: false } }],
+    locationAccesses: [{ locationId: 'loc-main' }],
+  };
+
+  function serviceWith(expense: Record<string, unknown>) {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      expense: {
+        findFirst: jest.fn().mockResolvedValue({ items: [], ...expense }),
+        update: jest.fn(),
+        delete: jest.fn(),
+      },
+    };
+    const prisma = {
+      user: { findFirst: jest.fn().mockResolvedValue(restrictedUser) },
+      $transaction: jest.fn((callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
+    };
+    return { service: new ExpensesService(prisma as unknown as PrismaService, {} as never), tx };
+  }
+
+  it('hides another location’s expense from every action before writing', async () => {
+    const { service, tx } = serviceWith({
+      id: 'exp-other',
+      locationId: 'loc-branch',
+      status: ExpenseStatus.PENDING_APPROVAL,
+      createdBy: 'creator',
+    });
+    for (const action of [
+      () => service.updateExpense('b', 'approver', 'exp-other', { notes: 'x' }),
+      () => service.deleteExpense('b', 'approver', 'exp-other'),
+      () => service.submitForApproval('b', 'approver', 'exp-other'),
+      () => service.approveExpense('b', 'approver', 'exp-other'),
+      () => service.rejectExpense('b', 'approver', 'exp-other', 'reason'),
+    ])
+      await expect(action()).rejects.toThrow('Expense not found');
+    expect(tx.expense.update).not.toHaveBeenCalled();
+    expect(tx.expense.delete).not.toHaveBeenCalled();
+  });
+
+  it('hides business-wide expenses from restricted staff', async () => {
+    const { service, tx } = serviceWith({
+      id: 'exp-wide',
+      locationId: null,
+      status: ExpenseStatus.PENDING_APPROVAL,
+      createdBy: 'creator',
+    });
+    await expect(service.approveExpense('b', 'approver', 'exp-wide')).rejects.toThrow(
+      'Expense not found',
+    );
+    expect(tx.expense.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses to create a business-wide expense for restricted staff', async () => {
+    const { service } = serviceWith({});
+    await expect(
+      service.createExpense('b', 'creator', {
+        totalAmount: 1,
+        items: [{ expenseCategoryId: 'cat', amount: 1 }],
+      } as any),
+    ).rejects.toThrow('Business-wide expenses can only be recorded by owners and administrators');
   });
 });

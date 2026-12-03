@@ -33,6 +33,8 @@ export interface ExpenseRecord {
   paymentMethod?: { id: string; name: string };
   approvedBy?: { id: string; name: string; email: string };
   approvedAt?: string;
+  submittedAt?: string;
+  submittedBy?: { id: string; name: string };
   approvalNotes?: string;
   paidBy?: { id: string; name: string };
   paidAt?: string;
@@ -90,6 +92,9 @@ export interface ExpenseOptions {
   suppliers: Array<{ id: string; name: string; supplierCode: string }>;
   paymentMethods: Array<{ id: string; name: string; methodType: string; requiresReference: boolean }>;
   currency: string;
+  /** False for location-restricted staff: they must choose one of their locations. */
+  businessWideAllowed?: boolean;
+  locationScoped?: boolean;
 }
 
 export interface ExpenseFilters {
@@ -141,7 +146,7 @@ export const expensesAPI = {
   async reject(id: string, reason: string) {
     return unwrap<ExpenseRecord>(await apiClient.post(`/payments/expenses/${encodeURIComponent(id)}/reject`, { reason }));
   },
-  async pay(id: string, input: { paymentMethodId: string; amount?: number; transactionReference?: string; notes?: string }) {
+  async pay(id: string, input: { paymentMethodId: string; amount?: number; transactionReference?: string; notes?: string; idempotencyKey?: string }) {
     return unwrap(await apiClient.post(`/payments/expenses/${encodeURIComponent(id)}/pay`, input));
   },
   async summary(filters: { fromDate?: string; toDate?: string } = {}) {

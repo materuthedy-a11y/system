@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Clock3, LogIn, ShieldCheck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { authAPI } from '@/lib/api';
+import { authAPI, isSessionRejected } from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
 
 const WARNING_WINDOW_MS = 2 * 60 * 1000;
@@ -80,13 +80,13 @@ export function SessionTimeoutGuard() {
   useEffect(() => {
     if (!hasExpired || busy) return;
     setBusy(true);
-    void logout().finally(() => router.replace('/login?reason=session-expired'));
+    void logout({ expired: true }).finally(() => router.replace('/login?reason=session-expired'));
   }, [hasExpired, busy, logout, router]);
 
   async function continueSession() {
     if (absoluteWarning) {
       setBusy(true);
-      await logout();
+      await logout({ expired: true });
       router.replace('/login?reason=session-expired');
       return;
     }
@@ -97,9 +97,14 @@ export function SessionTimeoutGuard() {
       syncToken();
       lastActivityAt.current = Date.now();
       setNow(Date.now());
-    } catch {
+    } catch (cause) {
+      if (!isSessionRejected(cause)) {
+        // The server could not be reached; the session may still be valid, so let the user retry.
+        setMessage('Could not reach the server. Check your connection and try again.');
+        return;
+      }
       setMessage('Your session has expired. Please sign in again.');
-      await logout();
+      await logout({ expired: true });
       router.replace('/login?reason=session-expired');
     } finally {
       setBusy(false);

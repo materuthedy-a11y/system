@@ -225,7 +225,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   }
 
   useEffect(() => {
-    if (status === 'loading') void initialize();
+    if (status === 'loading') void initialize({ retryUnreachable: true });
   }, [status, initialize]);
 
   useEffect(() => {
@@ -241,6 +241,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       if (event.data?.type === 'session-ended') {
         expireSession();
         router.replace('/login?reason=session-expired');
+      } else if (event.data?.type === 'signed-out') {
+        // A deliberate sign out (this tab or another): no "session expired" warning.
+        expireSession();
+        router.replace('/login');
       }
     };
     return () => channel.close();

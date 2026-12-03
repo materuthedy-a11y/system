@@ -33,7 +33,9 @@ export function NotificationBadge() {
     const interval = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, 60_000);
     const onFocus = () => void refresh();
     window.addEventListener('focus', onFocus);
-    return () => { active = false; window.clearInterval(interval); window.removeEventListener('focus', onFocus); };
+    // Inbox actions (read, read all, archive, restore, remove) update the badge immediately.
+    window.addEventListener('mizania:notifications-changed', onFocus);
+    return () => { active = false; window.clearInterval(interval); window.removeEventListener('focus', onFocus); window.removeEventListener('mizania:notifications-changed', onFocus); };
   }, [user?.id, user?.businessId]);
   return <Link href="/dashboard/notifications" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} className="relative rounded-xl bg-[#e8f5ee] p-2 text-[#087b59] transition hover:bg-[#d8eee3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:bg-[var(--surface-2)] dark:text-[#7dd3a7] dark:hover:bg-[var(--surface-3)]">
     <Bell size={18}/>{unread > 0 ? <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full border border-white bg-rose-600 px-1 text-[9px] font-bold leading-none text-white dark:border-[var(--surface-1)]">{unread > 99 ? '99+' : unread}</span> : null}

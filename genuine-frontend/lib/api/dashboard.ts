@@ -255,7 +255,7 @@ export interface CashFlowForecast {
   currency: string;
   receivables: { overdue: number; next7: number; next14: number; next30: number; next60: number; later: number; undated: number; total: number; count: number };
   expectedInflow: { next7: number; next14: number; next30: number; next60: number };
-  payables: { committedUnpaid: number; count: number };
+  payables: { committedUnpaid: number; supplierPayables?: number; unpaidExpenses?: number; count: number };
   netNext30: number;
 }
 

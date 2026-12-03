@@ -1,5 +1,5 @@
-import axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
-import { isCacheableGet, offlineCacheRead, offlineCacheWrite } from '@/lib/offlineCache';
+import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import { clearBusinessDateSettings } from '@/lib/format/businessDate';
 
 // Keep browser traffic same-origin. Next.js rewrites /api/v1 to the configured backend,
 // so HttpOnly refresh cookies work without third-party cookies or browser-exposed API tokens.
@@ -9,6 +9,20 @@ const LEGACY_ACCESS_TOKEN_KEY = 'genuine.accessToken';
 const LEGACY_REFRESH_TOKEN_KEY = 'genuine.refreshToken';
 const USER_KEY = 'genuine.user';
 const AUTH_CHANNEL = 'mizania-auth';
+
+// Earlier builds kept tenant API responses (products, customers, suppliers, inventory) in
+// localStorage for offline reads. That cache was keyed only by business, survived logout and
+// bypassed server authorization, so it is removed; purge any copies still on this device.
+const RETIRED_OFFLINE_CACHE_PREFIX = 'mizania.offline.v1.';
+if (typeof window !== 'undefined') {
+  try {
+    Object.keys(window.localStorage)
+      .filter((key) => key.startsWith(RETIRED_OFFLINE_CACHE_PREFIX))
+      .forEach((key) => window.localStorage.removeItem(key));
+  } catch {
+    // Storage unavailable (private mode / disabled): nothing was cached there either.
+  }
+}
 
 let accessTokenInMemory: string | null = null;
 let sessionExpiryInMemory: { idleExpiresAt: string | null; absoluteExpiresAt: string | null; idleTimeoutSeconds: number } = {
@@ -88,10 +102,11 @@ export const tokenStorage = {
   updateUser(user: AuthUser) {
     if (typeof window !== 'undefined') localStorage.setItem(USER_KEY, JSON.stringify(user));
   },
-  notifySessionEnded() {
+  /** Tell other tabs (and this tab's layout) the session is over: 'signed-out' is a deliberate sign out. */
+  notifySessionEnded(type: 'session-ended' | 'signed-out' = 'session-ended') {
     if (typeof BroadcastChannel === 'undefined') return;
     const channel = new BroadcastChannel(AUTH_CHANNEL);
-    channel.postMessage({ type: 'session-ended' });
+    channel.postMessage({ type });
     channel.close();
   },
   clear() {
@@ -101,6 +116,7 @@ export const tokenStorage = {
     localStorage.removeItem(USER_KEY);
     localStorage.removeItem(LEGACY_ACCESS_TOKEN_KEY);
     localStorage.removeItem(LEGACY_REFRESH_TOKEN_KEY);
+    clearBusinessDateSettings();
     document.cookie = 'genuine-session=; Path=/; Max-Age=0; SameSite=Lax';
   },
 };
@@ -117,6 +133,16 @@ apiClient.interceptors.request.use((config) => {
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
+
+/**
+ * True only when the server answered and rejected the session (invalid/expired refresh token).
+ * A network failure or 5xx (server restarting, deploy, proxy down) is not a rejection and must
+ * not sign the user out.
+ */
+export function isSessionRejected(error: unknown): boolean {
+  const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+  return status === 400 || status === 401 || status === 403;
+}
 
 let refreshInFlight: Promise<{ accessToken: string; expiresIn: number; idleTimeoutSeconds: number; idleExpiresAt: string; absoluteExpiresAt: string }> | null = null;
 
@@ -142,12 +168,7 @@ async function rotateRefreshToken(): Promise<{ accessToken: string; expiresIn: n
 }
 
 apiClient.interceptors.response.use(
-  (response) => {
-    if (isCacheableGet(response.config.method, response.config.url)) {
-      offlineCacheWrite(response.config.url, response.data);
-    }
-    return response;
-  },
+  (response) => response,
   async (error: AxiosError<ApiEnvelope<unknown>>) => {
     const original = error.config as RetriableRequest | undefined;
     const isAuthEntryRequest = /\/auth\/(login|register|refresh|forgot-password|reset-password)(\?|$)/.test(
@@ -164,26 +185,20 @@ apiClient.interceptors.response.use(
           const session = await refreshInFlight;
           original.headers.Authorization = `Bearer ${session.accessToken}`;
           return apiClient(original);
-        } catch {
+        } catch (refreshError) {
+          if (!isSessionRejected(refreshError)) {
+            // Server unreachable or failing: keep the session and surface a connection error.
+            window.dispatchEvent(new CustomEvent('mizania:api-error', {
+              detail: { message: getApiError(refreshError, 'Could not connect to the server. Please try again.') },
+            }));
+            return Promise.reject(refreshError);
+          }
           tokenStorage.notifySessionEnded();
           tokenStorage.clear();
           if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
             window.location.assign('/login?reason=session-expired');
           }
         }
-      }
-    }
-    // Offline fallback: serve the last cached read for safe GET endpoints.
-    if (!error.response && original && isCacheableGet(original.method, original.url)) {
-      const cached = offlineCacheRead(original.url);
-      if (cached !== null) {
-        return {
-          data: cached,
-          status: 200,
-          statusText: 'OK (offline cache)',
-          headers: {},
-          config: original,
-        } as AxiosResponse;
       }
     }
     if (typeof window !== 'undefined' && !isAuthEntryRequest && error.response?.status !== 401) {

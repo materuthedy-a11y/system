@@ -597,6 +597,10 @@ export class PurchaseService {
               paymentDate: dto.paymentDate || new Date(),
               supplierId: po.supplierId,
               poId,
+              // Register filters and the payment detail read these columns directly.
+              referenceType: 'PurchaseOrder',
+              referenceId: poId,
+              direction: 'OUTFLOW',
               amount,
               paymentMethodId: paymentMethod.id,
               reference: dto.reference,

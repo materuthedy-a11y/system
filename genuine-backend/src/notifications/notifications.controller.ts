@@ -174,8 +174,12 @@ export class NotificationsController {
 
   @Post('config/email')
   @RequirePermission('settings.edit')
-  setEmailConfig(@Business() businessId: string, @Body() dto: EmailConfigDto) {
-    return this.notifications.setEmailConfig(businessId, dto);
+  setEmailConfig(
+    @Business() businessId: string,
+    @UserId() userId: string,
+    @Body() dto: EmailConfigDto,
+  ) {
+    return this.notifications.setEmailConfig(businessId, userId, dto);
   }
 
   @Post('config/sms')

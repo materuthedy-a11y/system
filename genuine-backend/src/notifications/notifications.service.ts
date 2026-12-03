@@ -42,6 +42,8 @@ type EventInput = {
   eventType: NotificationEventType;
   referenceId?: string;
   referenceType?: string;
+  /** Location the event concerns when the reference itself is not location-scoped (e.g. stock). */
+  locationId?: string;
   idempotencyKey?: string;
   subject?: string;
   body?: string;
@@ -345,9 +347,15 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     if (row.attemptCount >= MAX_ATTEMPTS && row.status === 'FAILED') {
       throw new ConflictException('Notification exhausted its retry limit');
     }
-    const sent = await this.deliver(notificationId, businessId);
+    if (!(await this.hasProviderConfig(businessId, row.type)))
+      throw new ConflictException(
+        `No ${row.type === NotificationType.EMAIL ? 'email' : 'SMS'} provider is configured for this business`,
+      );
+    const sent = await this.deliver(notificationId, businessId, { manual: true });
     if (!sent)
-      throw new ConflictException('Notification is already being processed or is not retryable');
+      throw new ConflictException(
+        'Notification is already being sent or has already been delivered',
+      );
     return this.getNotificationById(businessId, notificationId);
   }
 
@@ -593,7 +601,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     if (!result.count) throw new NotFoundException('In-app notification not found');
   }
 
-  async setEmailConfig(businessId: string, dto: EmailConfigDto) {
+  async setEmailConfig(businessId: string, userId: string, dto: EmailConfigDto) {
     const secret: EmailSecret = {};
     if (dto.provider === 'SMTP') {
       if (!dto.smtpHost?.trim() || !dto.smtpPort || !dto.smtpUsername || !dto.smtpPassword) {
@@ -612,21 +620,41 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       if (!dto.apiKey?.trim()) throw new BadRequestException('SendGrid API key is required');
       secret.apiKey = dto.apiKey;
     }
-    await this.prisma.emailConfig.upsert({
-      where: { businessId },
-      create: {
-        businessId,
-        provider: dto.provider,
-        fromEmail: dto.fromEmail,
-        fromName: dto.fromName.trim(),
-        config: this.encrypt(secret),
-      },
-      update: {
-        provider: dto.provider,
-        fromEmail: dto.fromEmail,
-        fromName: dto.fromName.trim(),
-        config: this.encrypt(secret),
-      },
+    const fromName = dto.fromName.trim();
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.emailConfig.findUnique({
+        where: { businessId },
+        select: { provider: true, fromEmail: true, fromName: true },
+      });
+      await tx.emailConfig.upsert({
+        where: { businessId },
+        create: {
+          businessId,
+          provider: dto.provider,
+          fromEmail: dto.fromEmail,
+          fromName,
+          config: this.encrypt(secret),
+        },
+        update: {
+          provider: dto.provider,
+          fromEmail: dto.fromEmail,
+          fromName,
+          config: this.encrypt(secret),
+        },
+      });
+      // Only non-secret fields are audited; credentials stay encrypted in config.
+      await tx.auditLog.create({
+        data: {
+          businessId,
+          userId,
+          entityType: 'EmailConfig',
+          entityId: businessId,
+          action: before ? 'UPDATE' : 'CREATE',
+          beforeData: before ? JSON.stringify(before) : undefined,
+          afterData: JSON.stringify({ provider: dto.provider, fromEmail: dto.fromEmail, fromName }),
+          description: `${before ? 'UPDATE' : 'CREATE'} email provider configuration`,
+        },
+      });
     });
     return { message: 'Email configuration saved' };
   }
@@ -818,7 +846,19 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async persistEvent(input: EventInput) {
-    const candidates = await this.findEventUsers(input.businessId, input.eventType);
+    const permitted = await this.findEventUsers(input.businessId, input.eventType);
+    // Location-restricted staff only receive events about records at their own locations.
+    const recordLocation =
+      input.locationId ??
+      (await this.referenceLocation(input.businessId, input.referenceType, input.referenceId));
+    const candidates = permitted.filter((user) => {
+      const unrestricted = user.userRoles.some(
+        ({ role }) => role.isSystem && ['Owner', 'Admin'].includes(role.name),
+      );
+      if (unrestricted || recordLocation === undefined) return true;
+      if (recordLocation === null) return false;
+      return user.locationAccesses.some(({ locationId }) => locationId === recordLocation);
+    });
     const preferences = candidates.length
       ? await this.prisma.notificationPreference.findMany({
           where: { userId: { in: candidates.map((user) => user.id) }, eventType: input.eventType },
@@ -956,9 +996,11 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       eventType: NotificationEventType.LOW_STOCK,
       referenceId: input.productId,
       referenceType: 'Product',
+      locationId: input.locationId,
       idempotencyKey: `LOW_STOCK:${input.productId}:${input.locationId}:${day}`,
       variables: input,
-      subject: `Low stock: ${input.productName}`,
+      // One alert per product per location per day: name the location so they are distinguishable.
+      subject: `Low stock: ${input.productName} at ${input.locationName}`,
       body: `${input.productName} has ${input.quantity} units at ${input.locationName}; reorder threshold is ${input.threshold}.`,
     });
   }
@@ -1222,8 +1264,53 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           { userRoles: { some: { role: { permissions: { some: { key: permission } } } } } },
         ],
       },
-      select: { id: true, firstName: true, lastName: true, email: true },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        userRoles: { select: { role: { select: { name: true, isSystem: true } } } },
+        locationAccesses: { where: { businessId }, select: { locationId: true } },
+      },
     });
+  }
+
+  /**
+   * Location of the record an event refers to: a location id, `null` for a business-wide
+   * record (no location), or `undefined` when the event is not tied to a location-scoped record.
+   */
+  private async referenceLocation(
+    businessId: string,
+    referenceType?: string,
+    referenceId?: string,
+  ): Promise<string | null | undefined> {
+    if (!referenceType || !referenceId) return undefined;
+    const where = { id: referenceId, businessId };
+    if (referenceType === 'SalesInvoice')
+      return (await this.prisma.salesInvoice.findFirst({ where, select: { locationId: true } }))
+        ?.locationId;
+    if (referenceType === 'PurchaseOrder')
+      return (await this.prisma.purchaseOrder.findFirst({ where, select: { locationId: true } }))
+        ?.locationId;
+    if (referenceType === 'Expense') {
+      const expense = await this.prisma.expense.findFirst({ where, select: { locationId: true } });
+      return expense ? expense.locationId : undefined;
+    }
+    if (referenceType === 'Payment') {
+      const payment = await this.prisma.payment.findFirst({
+        where,
+        select: {
+          invoice: { select: { locationId: true } },
+          po: { select: { locationId: true } },
+          expense: { select: { locationId: true } },
+        },
+      });
+      if (!payment) return undefined;
+      return (
+        payment.invoice?.locationId || payment.po?.locationId || payment.expense?.locationId || null
+      );
+    }
+    return undefined;
   }
 
   private userName(user: { firstName: string; lastName: string; email: string }) {
@@ -1397,7 +1484,12 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async deliver(notificationId: string, businessId: string) {
+  /** `manual`: an administrator's "send now" retries immediately instead of waiting for the backoff. */
+  private async deliver(
+    notificationId: string,
+    businessId: string,
+    options: { manual?: boolean } = {},
+  ) {
     const candidate = await this.prisma.notification.findFirst({
       where: { id: notificationId, businessId },
       select: { type: true, eventType: true },
@@ -1406,7 +1498,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       !candidate ||
       candidate.eventType === 'SMS_TEST' ||
       !(await this.hasProviderConfig(businessId, candidate.type))
-    ) return false;
+    )
+      return false;
     const claim = await this.prisma.notification.updateMany({
       where: {
         id: notificationId,
@@ -1414,7 +1507,9 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         type: { in: [NotificationType.EMAIL, NotificationType.SMS] },
         status: { in: ['PENDING', 'FAILED', 'PARTIALLY_SENT'] },
         attemptCount: { lt: MAX_ATTEMPTS },
-        OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: new Date() } }],
+        ...(options.manual
+          ? {}
+          : { OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: new Date() } }] }),
       },
       data: {
         status: 'SENDING',
@@ -1874,7 +1969,28 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private safeError(error: unknown) {
-    return error instanceof Error ? error.message : 'Notification provider failed';
+    // Connection failures to several addresses (e.g. localhost on IPv4 and IPv6) surface as an
+    // AggregateError whose own message is empty; use the inner errors or the error code instead
+    // so the delivery log always explains the failure.
+    const value = error as { message?: unknown; code?: unknown; errors?: unknown[] } | null;
+    const message = typeof value?.message === 'string' ? value.message.trim() : '';
+    if (message) return message;
+    const inner = Array.isArray(value?.errors)
+      ? [
+          ...new Set(
+            value.errors
+              .map((item) => {
+                const detail = item as { message?: unknown; code?: unknown };
+                return String(detail?.message || detail?.code || '').trim();
+              })
+              .filter(Boolean),
+          ),
+        ].join('; ')
+      : '';
+    if (inner) return inner;
+    if (typeof value?.code === 'string' && value.code)
+      return `Provider connection failed (${value.code})`;
+    return 'Notification provider failed';
   }
 
   private logError(error: unknown) {

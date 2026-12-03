@@ -618,7 +618,7 @@ export default function PurchaseOrderDetailPage() {
     return (
       <div className="flex items-center justify-center gap-2 rounded-2xl border bg-white p-12 text-sm text-[var(--text-3)]">
         <Loader2 className="animate-spin" size={18} />
-        Loading purchase orderâ€¦
+        Loading purchase order…
       </div>
     );
   if (!permissions.includes('purchases.view'))
@@ -663,17 +663,17 @@ export default function PurchaseOrderDetailPage() {
           </p>
           <h1 className="mt-2 break-all text-2xl font-semibold sm:text-3xl">{po.poNumber}</h1>
           <p className="mt-2 text-sm text-[var(--text-3)]">
-            {po.supplierName} Â· {po.locationName} Â· Ordered{' '}
+            {po.supplierName} · {po.locationName} · Ordered{' '}
             {formatBusinessDate(po.orderDate)}
           </p>
           {po.expectedDeliveryDate && (
             <p className="mt-1 text-sm text-[var(--text-3)]">
-              Expected delivery Â· {formatBusinessDate(po.expectedDeliveryDate)}
+              Expected delivery · {formatBusinessDate(po.expectedDeliveryDate)}
             </p>
           )}
           {po.referenceNumber && (
             <p className="mt-1 break-words text-sm text-[var(--text-3)]">
-              Reference Â· {po.referenceNumber}
+              Reference · {po.referenceNumber}
             </p>
           )}
           <p className="mt-3">
@@ -700,7 +700,7 @@ export default function PurchaseOrderDetailPage() {
               <div className="min-w-0">
                 <p className="truncate font-semibold">{item.productName}</p>
                 <p className="text-xs text-[var(--text-3)]">
-                  {item.productSku} Â· {item.quantity} ordered
+                  {item.productSku} · {item.quantity} ordered
                 </p>
               </div>
               <p className="text-sm">{purchaseMoney(item.unitPrice)} / unit</p>
@@ -713,7 +713,7 @@ export default function PurchaseOrderDetailPage() {
         <div className="mx-3 my-3 grid gap-2 rounded-2xl border border-[var(--border-2)] bg-[#f4f1e7] p-4 text-sm shadow-sm sm:ml-auto sm:mr-4 sm:w-80">
           <MoneyLine label="Subtotal" value={po.subtotal} />
           <MoneyLine label="Shipping" value={po.shippingCost} />
-          <MoneyLine label={po.taxRecoverable ? "Tax Â· recoverable" : "Tax Â· non-recoverable (included in stock cost)"} value={po.taxAmount} />
+          <MoneyLine label={po.taxRecoverable ? "Tax · recoverable" : "Tax · non-recoverable (included in stock cost)"} value={po.taxAmount} />
           <MoneyLine label="Paid" value={po.totalPaid} />
           <MoneyLine label="Supplier return credits" value={po.totalReturned} />
           <MoneyLine label="Balance" value={po.balanceDue} bold />
@@ -735,7 +735,7 @@ export default function PurchaseOrderDetailPage() {
                   .map((g) => (
                     <div className="flex flex-wrap items-center justify-between gap-2" key={g.id}>
                       <Link href={`/dashboard/purchases/grn/${g.id}`} className="text-sm font-medium hover:text-[var(--accent-strong)] hover:underline hover:underline-offset-4">
-                        {g.grnNumber} Â· {g.totalAcceptedQty} accepted
+                        {g.grnNumber} · {g.totalAcceptedQty} accepted
                       </Link>
                       <div className="flex gap-2">
                         <button
@@ -807,7 +807,7 @@ export default function PurchaseOrderDetailPage() {
                     value={vehicleRegistration}
                     onChange={(event) => setVehicleRegistration(event.target.value)}
                     className={`${input} mt-1`}
-                    placeholder="Optional Â· max 50 characters"
+                    placeholder="Optional · max 50 characters"
                   />
                 </label>
                 <label className="text-xs font-semibold">
@@ -817,7 +817,7 @@ export default function PurchaseOrderDetailPage() {
                     value={driverName}
                     onChange={(event) => setDriverName(event.target.value)}
                     className={`${input} mt-1`}
-                    placeholder="Optional Â· max 160 characters"
+                    placeholder="Optional · max 160 characters"
                   />
                 </label>
                 <label className="text-xs font-semibold">
@@ -827,7 +827,7 @@ export default function PurchaseOrderDetailPage() {
                     value={waybillNumber}
                     onChange={(event) => setWaybillNumber(event.target.value)}
                     className={`${input} mt-1`}
-                    placeholder="Optional Â· max 120 characters"
+                    placeholder="Optional · max 120 characters"
                   />
                 </label>
                 <label className="text-xs font-semibold sm:col-span-2">
@@ -838,7 +838,7 @@ export default function PurchaseOrderDetailPage() {
                     value={grnNotes}
                     onChange={(event) => setGrnNotes(event.target.value)}
                     className={`${input} mt-1 h-auto py-2`}
-                    placeholder="Optional Â· max 500 characters"
+                    placeholder="Optional · max 500 characters"
                   />
                 </label>
               </div>
@@ -1027,8 +1027,8 @@ export default function PurchaseOrderDetailPage() {
                   <div>
                     <Link href={`/dashboard/purchases/grn/${g.id}`} className="text-sm font-semibold hover:text-[var(--accent-strong)] hover:underline hover:underline-offset-4">{g.grnNumber}</Link>
                     <p className="mt-1 text-xs text-[var(--text-3)]">
-                      Received {g.totalReceivedQty} Â· Accepted {g.totalAcceptedQty} Â· Rejected{' '}
-                      {g.totalRejectedQty} Â· Damaged {g.totalDamageQty}
+                      Received {g.totalReceivedQty} · Accepted {g.totalAcceptedQty} · Rejected{' '}
+                      {g.totalRejectedQty} · Damaged {g.totalDamageQty}
                     </p>
                     {(g.vehicleRegistration || g.driverName || g.waybillNumber || g.notes) && (
                       <p className="mt-1 break-words text-xs text-[var(--text-3)]">
@@ -1039,7 +1039,7 @@ export default function PurchaseOrderDetailPage() {
                           g.notes && `Note: ${g.notes}`,
                         ]
                           .filter(Boolean)
-                          .join(' Â· ')}
+                          .join(' · ')}
                       </p>
                     )}
                     {g.receivedDate && (
@@ -1090,7 +1090,7 @@ export default function PurchaseOrderDetailPage() {
                             }))
                           }
                           className={`${input} mt-1`}
-                          placeholder="Optional Â· max 50 characters"
+                          placeholder="Optional · max 50 characters"
                         />
                       </label>
                       <label className="text-xs font-semibold">
@@ -1106,7 +1106,7 @@ export default function PurchaseOrderDetailPage() {
                             }))
                           }
                           className={`${input} mt-1`}
-                          placeholder="Optional Â· max 160 characters"
+                          placeholder="Optional · max 160 characters"
                         />
                       </label>
                       <label className="text-xs font-semibold">
@@ -1122,7 +1122,7 @@ export default function PurchaseOrderDetailPage() {
                             }))
                           }
                           className={`${input} mt-1`}
-                          placeholder="Optional Â· max 120 characters"
+                          placeholder="Optional · max 120 characters"
                         />
                       </label>
                       <label className="text-xs font-semibold sm:col-span-2">
@@ -1136,7 +1136,7 @@ export default function PurchaseOrderDetailPage() {
                             setGrnEditMetadata((meta) => ({ ...meta, notes: event.target.value }))
                           }
                           className={`${input} mt-1 h-auto py-2`}
-                          placeholder="Optional Â· max 500 characters"
+                          placeholder="Optional · max 500 characters"
                         />
                       </label>
                     </div>
@@ -1157,7 +1157,7 @@ export default function PurchaseOrderDetailPage() {
                             )
                             .map((poItem) => (
                               <option key={poItem.id} value={poItem.id}>
-                                {poItem.productName} Â· {poItem.productSku}
+                                {poItem.productName} · {poItem.productSku}
                               </option>
                             ))}
                         </Select>
@@ -1318,7 +1318,7 @@ export default function PurchaseOrderDetailPage() {
                         onClick={() => void saveGrnEdit(g.id)}
                         className="min-h-9 rounded-lg bg-[var(--brand-charcoal)] px-3 text-xs font-bold text-white disabled:opacity-50"
                       >
-                        {busy === `save-grn-${g.id}` ? 'Savingâ€¦' : 'Save changes'}
+                        {busy === `save-grn-${g.id}` ? 'Saving…' : 'Save changes'}
                       </button>
                       <button
                         disabled={!!busy}
@@ -1335,7 +1335,7 @@ export default function PurchaseOrderDetailPage() {
                     onClick={() => void beginGrnEdit(g.id)}
                     className="min-h-9 rounded-lg border border-[var(--border-2)] px-3 text-xs font-semibold disabled:opacity-50"
                   >
-                    {busy === `load-grn-${g.id}` ? 'Loadingâ€¦' : 'Edit receipt'}
+                    {busy === `load-grn-${g.id}` ? 'Loading…' : 'Edit receipt'}
                   </button>
                 ) : null}
               </div>
@@ -1495,7 +1495,7 @@ export default function PurchaseOrderDetailPage() {
                       .filter((i) => i.grnAcceptedQty > i.returnedQty)
                       .map((i) => (
                         <option key={i.id} value={i.id}>
-                          {i.productName} Â· max {Math.max(0, i.grnAcceptedQty - i.returnedQty)}
+                          {i.productName} · max {Math.max(0, i.grnAcceptedQty - i.returnedQty)}
                         </option>
                       ))}
                   </Select>
@@ -1587,7 +1587,7 @@ export default function PurchaseOrderDetailPage() {
                 className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-1)] pt-3 text-sm"
               >
                 <span>
-                  {ret.returnNumber} Â· {ret.status} Â· {purchaseMoney(ret.totalReturnAmount)}
+                  {ret.returnNumber} · {ret.status} · {purchaseMoney(ret.totalReturnAmount)}
                 </span>
                 {ret.status === 'DRAFT' && permissions.includes('purchases.approve') && (
                   <div className="flex gap-2">
@@ -1736,7 +1736,7 @@ export default function PurchaseOrderDetailPage() {
                 onClick={() => void submitCancel()}
                 className="ui-danger-action min-h-10 rounded-xl border px-4 text-sm font-semibold disabled:opacity-50"
               >
-                {busy === 'cancel' ? 'Cancellingâ€¦' : 'Confirm cancellation'}
+                {busy === 'cancel' ? 'Cancelling…' : 'Confirm cancellation'}
               </button>
             </div>
           </section>
@@ -1798,7 +1798,7 @@ export default function PurchaseOrderDetailPage() {
                 onClick={() => void submitReject()}
                 className="min-h-10 rounded-xl bg-[#a63832] px-4 text-sm font-semibold text-white transition hover:bg-[#8f302b] disabled:opacity-50"
               >
-                {busy.startsWith(rejectTarget.kind === 'grn' ? 'reject-' : 'ret-reject-') ? 'Rejectingâ€¦' : 'Confirm rejection'}
+                {busy.startsWith(rejectTarget.kind === 'grn' ? 'reject-' : 'ret-reject-') ? 'Rejecting…' : 'Confirm rejection'}
               </button>
             </div>
           </section>

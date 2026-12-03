@@ -85,8 +85,12 @@ export class ExpensesController {
 
   @Get('reports/summary')
   @RequirePermission('expenses.view')
-  summary(@Business() businessId: string, @Query() query: ExpenseFilterDto) {
-    return this.expenses.getExpenseSummary(businessId, query.fromDate, query.toDate);
+  summary(
+    @Business() businessId: string,
+    @UserId() userId: string,
+    @Query() query: ExpenseFilterDto,
+  ) {
+    return this.expenses.getExpenseSummary(businessId, query.fromDate, query.toDate, userId);
   }
 
   @Get('reports/budget-status')
@@ -97,8 +101,12 @@ export class ExpensesController {
 
   @Get('reports/trends')
   @RequirePermission('expenses.view')
-  trends(@Business() businessId: string, @Query() query: ExpenseFilterDto) {
-    return this.expenses.getExpenseTrends(businessId, query.months as unknown as string);
+  trends(
+    @Business() businessId: string,
+    @UserId() userId: string,
+    @Query() query: ExpenseFilterDto,
+  ) {
+    return this.expenses.getExpenseTrends(businessId, query.months as unknown as string, userId);
   }
 
   @Get('options')

@@ -57,8 +57,6 @@ export default function RootLayout({
       <head>
         <meta name="referrer" content="no-referrer" />
         <meta name="theme-color" content="#f0f2ee" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-title" content="Mizania" />
       </head>
       <body><ThemeProvider>{children}<PwaThemeColor /><PWAExperience /><AppToaster /></ThemeProvider></body>
     </html>

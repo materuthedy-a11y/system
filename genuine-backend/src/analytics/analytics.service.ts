@@ -3579,7 +3579,7 @@ export class AnalyticsService {
     };
   }
 
-  /** Forward-looking cash position: expected receipts from open invoices by due date, committed payables from approved unpaid expenses. */
+  /** Forward-looking cash position: expected receipts from open invoices by due date; committed payables are supplier PO balances plus unpaid approved-expense balances. */
   async getCashFlowForecast(businessId: string) {
     const business = await this.prisma.business.findUnique({
       where: { id: businessId },
@@ -3589,7 +3589,10 @@ export class AnalyticsService {
     const now = Date.now();
     const DAY = 24 * 60 * 60 * 1000;
 
-    const [invoices, expenses] = await Promise.all([
+    // Payables use the same figures as the dashboard and Business position report:
+    // supplier purchase-order balances plus the unpaid balance of approved expenses
+    // (partial expense payments reduce what is still owed).
+    const [invoices, position, unpaidExpenseCount] = await Promise.all([
       this.prisma.salesInvoice.findMany({
         where: {
           businessId,
@@ -3598,10 +3601,8 @@ export class AnalyticsService {
         },
         select: { balance: true, dueDate: true, invoiceNumber: true },
       }),
-      this.prisma.expense.findMany({
-        where: { businessId, status: 'APPROVED', paidAt: null },
-        select: { amount: true, expenseNumber: true, expenseDate: true },
-      }),
+      this.payments.getFinancialSummary(businessId, {} as any),
+      this.prisma.expense.count({ where: { businessId, status: 'APPROVED' } }),
     ]);
 
     const receivables = {
@@ -3635,7 +3636,9 @@ export class AnalyticsService {
       receivables.next7 + receivables.next14 + receivables.next30 + receivables.overdue,
     );
 
-    const payablesTotal = r2(expenses.reduce((a, e) => a + (e.amount || 0), 0));
+    const supplierPayables = r2(position.totalPayables || 0);
+    const unpaidExpenses = r2(position.unpaidExpenses || 0);
+    const payablesTotal = r2(supplierPayables + unpaidExpenses);
 
     return {
       currency,
@@ -3657,7 +3660,12 @@ export class AnalyticsService {
         next30: next30In,
         next60: r2(next30In + receivables.next60),
       },
-      payables: { committedUnpaid: payablesTotal, count: expenses.length },
+      payables: {
+        committedUnpaid: payablesTotal,
+        supplierPayables,
+        unpaidExpenses,
+        count: unpaidExpenseCount,
+      },
       netNext30: r2(next30In - payablesTotal),
     };
   }

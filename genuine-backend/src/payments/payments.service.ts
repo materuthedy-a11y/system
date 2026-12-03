@@ -11,6 +11,7 @@ import { accessibleLocationIds, assertLocationAccess } from '../common/utils/loc
 import { InventoryService } from '../inventory/inventory.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { normalizeDocumentPrefix } from '../common/utils/document-number.util';
+import { businessDayBounds } from '../common/utils/accounting-period.util';
 import { NotificationEventType } from '../notifications/dto';
 import {
   CloseAccountingPeriodDto,
@@ -370,8 +371,11 @@ export class PaymentsService {
           paidAt: isPaid
             ? latestPayment?.processedAt || latestPayment?.paymentDate || new Date()
             : null,
-          paymentMethodId: latestPayment?.paymentMethodId || null,
-          paymentReference: latestPayment?.transactionId || null,
+          // Keep the expense's planned method when no active payment remains.
+          paymentMethodId: latestPayment?.paymentMethodId || ref.expense.paymentMethodId || null,
+          paymentReference: latestPayment
+            ? latestPayment.transactionId || latestPayment.reference || null
+            : null,
         },
       });
     }
@@ -417,6 +421,7 @@ export class PaymentsService {
     return {
       ...row,
       currency: business?.currency || 'TZS',
+      direction: paymentDirection(row),
       paymentMethodName: row.paymentMethod.name,
       locationName:
         row.invoice?.location.name || row.po?.location.name || row.expense?.location?.name || null,
@@ -550,6 +555,7 @@ export class PaymentsService {
       data: data.map((row) => ({
         ...row,
         currency: business?.currency || 'TZS',
+        direction: paymentDirection(row),
         paymentMethodName: row.paymentMethod.name,
         locationName:
           row.invoice?.location.name ||
@@ -609,6 +615,11 @@ export class PaymentsService {
   }
 
   async reconcilePayment(businessId: string, userId: string, id: string, dto: ReconcilePaymentDto) {
+    const bankStatementReference = dto.bankStatementReference?.trim();
+    if (!bankStatementReference)
+      throw new BadRequestException(
+        'A bank statement reference is required to reconcile a payment',
+      );
     return this.prisma.$transaction(async (tx) => {
       await this.lockPayment(tx, businessId, id);
       const payment = await tx.payment.findFirst({
@@ -628,7 +639,7 @@ export class PaymentsService {
           isReconciled: true,
           reconciledBy: userId,
           reconciledAt: new Date(),
-          bankStatementReference: dto.bankStatementReference,
+          bankStatementReference,
           ...(dto.notes?.trim()
             ? { notes: [payment.notes, dto.notes.trim()].filter(Boolean).join('\n\n') }
             : {}),
@@ -640,6 +651,8 @@ export class PaymentsService {
   }
 
   async voidPayment(businessId: string, userId: string, id: string, dto: VoidPaymentDto) {
+    const voidReason = dto.reason?.trim();
+    if (!voidReason) throw new BadRequestException('A reason is required to void a payment');
     return this.prisma.$transaction(async (tx) => {
       await this.lockPayment(tx, businessId, id);
       const payment = await tx.payment.findFirst({
@@ -654,13 +667,15 @@ export class PaymentsService {
         throw new ConflictException(
           'Reconciled payments require a reversal entry and cannot be voided',
         );
+      // Voiding changes the cash movement of the payment's own period.
+      await this.assertPeriodOpen(tx, businessId, payment.paymentDate);
       const updated = await tx.payment.update({
         where: { id },
         data: {
           status: 'VOIDED',
           voidedBy: userId,
           voidedAt: new Date(),
-          voidReason: dto.reason,
+          voidReason,
           isReconciled: false,
         },
       });
@@ -677,28 +692,13 @@ export class PaymentsService {
         const expense = await tx.expense.findFirst({
           where: { id: payment.expenseId, businessId },
         });
-        if (expense) {
-          const paid = await tx.payment.aggregate({
-            where: { businessId, expenseId: expense.id, status: { in: ACTIVE_PAYMENT_STATUSES } },
-            _sum: { amount: true },
-          });
-          const isPaid = (paid._sum.amount || 0) >= expense.amount - 0.000001;
-          await tx.expense.update({
-            where: { id: expense.id },
-            data: {
-              isPaid,
-              status: isPaid ? 'PAID' : 'APPROVED',
-              ...(isPaid
-                ? {}
-                : {
-                    paidBy: null,
-                    paidAt: null,
-                    paymentMethodId: null,
-                    paymentReference: null,
-                  }),
-            },
-          });
-        }
+        if (expense)
+          await this.refreshReferencePaymentState(
+            tx,
+            { expenseId: expense.id, expense },
+            businessId,
+            userId,
+          );
       }
       await this.audit(tx, businessId, userId, 'Payment', id, 'VOID', payment, updated);
       return updated;
@@ -764,88 +764,129 @@ export class PaymentsService {
     id: string,
     dto?: import('./dto').PayExpenseDto,
   ) {
-    const paymentId = await this.retrySerializationConflict(() =>
-      this.prisma.$transaction(
-        async (tx) => {
-          await tx.$queryRaw`SELECT "id" FROM "Expense" WHERE "id" = ${id} AND "businessId" = ${businessId} FOR UPDATE`;
-          const expense = await tx.expense.findFirst({ where: { id, businessId } });
-          if (!expense) throw new NotFoundException('Expense not found');
-          if (expense.locationId)
-            await assertLocationAccess(this.prisma, businessId, userId, expense.locationId);
-          if (!['APPROVED', 'PAID'].includes(expense.status))
-            throw new ConflictException('Only approved expenses can be paid');
-          await this.assertPeriodOpen(tx, businessId, new Date());
-          const paymentMethodId = dto?.paymentMethodId || expense.paymentMethodId;
-          const method = paymentMethodId
-            ? await tx.paymentMethod.findFirst({
-                where: { id: paymentMethodId, businessId, isActive: true },
-              })
-            : null;
-          if (!method) throw new NotFoundException('Active payment method not found');
-          if (method.requiresReference && !dto?.transactionReference?.trim())
-            throw new BadRequestException(`${method.name} requires a transaction reference`);
-          const paid = await tx.payment.aggregate({
-            where: { businessId, expenseId: id, status: { in: ACTIVE_PAYMENT_STATUSES } },
-            _sum: { amount: true },
-          });
-          const remaining = roundMoney(expense.amount - (paid._sum.amount || 0));
-          if (remaining <= 0) throw new ConflictException('Expense is already fully paid');
-          const amount = roundMoney(dto?.amount ?? remaining);
-          if (amount <= 0 || amount > remaining)
-            throw new BadRequestException(
-              'Payment amount must be greater than zero and no more than the remaining expense balance',
-            );
-          const paymentNumber = await this.nextPaymentNumber(tx, businessId, new Date());
-          const payment = await tx.payment.create({
-            data: {
+    const duplicateKey = dto?.idempotencyKey?.trim()
+      ? createHash('sha256').update(`expense-pay:${id}:${dto.idempotencyKey.trim()}`).digest('hex')
+      : null;
+    let paymentId: string;
+    try {
+      paymentId = await this.retrySerializationConflict(() =>
+        this.prisma.$transaction(
+          async (tx) => {
+            await tx.$queryRaw`SELECT "id" FROM "Expense" WHERE "id" = ${id} AND "businessId" = ${businessId} FOR UPDATE`;
+            const expense = await tx.expense.findFirst({ where: { id, businessId } });
+            if (!expense) throw new NotFoundException('Expense not found');
+            if (expense.locationId)
+              await assertLocationAccess(this.prisma, businessId, userId, expense.locationId);
+            // Business-wide expenses are invisible to location-restricted staff, so they cannot pay them.
+            else if ((await accessibleLocationIds(this.prisma, businessId, userId)) !== null)
+              throw new NotFoundException('Expense not found');
+            if (duplicateKey) {
+              // A repeated submit (double click, retry after timeout) returns the original payment.
+              const existing = await tx.payment.findFirst({
+                where: { businessId, idempotencyKey: duplicateKey },
+                select: { id: true },
+              });
+              if (existing) return existing.id;
+            }
+            if (!['APPROVED', 'PAID'].includes(expense.status))
+              throw new ConflictException('Only approved expenses can be paid');
+            await this.assertPeriodOpen(tx, businessId, new Date());
+            const paymentMethodId = dto?.paymentMethodId || expense.paymentMethodId;
+            const method = paymentMethodId
+              ? await tx.paymentMethod.findFirst({
+                  where: { id: paymentMethodId, businessId, isActive: true },
+                })
+              : null;
+            if (!method) throw new NotFoundException('Active payment method not found');
+            if (method.requiresReference && !dto?.transactionReference?.trim())
+              throw new BadRequestException(`${method.name} requires a transaction reference`);
+            const paid = await tx.payment.aggregate({
+              where: { businessId, expenseId: id, status: { in: ACTIVE_PAYMENT_STATUSES } },
+              _sum: { amount: true },
+            });
+            const remaining = roundMoney(expense.amount - (paid._sum.amount || 0));
+            if (remaining <= 0) throw new ConflictException('Expense is already fully paid');
+            const amount = roundMoney(dto?.amount ?? remaining);
+            if (amount <= 0 || amount > remaining)
+              throw new BadRequestException(
+                'Payment amount must be greater than zero and no more than the remaining expense balance',
+              );
+            const paymentNumber = await this.nextPaymentNumber(tx, businessId, new Date());
+            const payment = await tx.payment.create({
+              data: {
+                businessId,
+                paymentNumber,
+                paymentDate: new Date(),
+                referenceType: 'Expense',
+                referenceId: id,
+                direction: 'OUTFLOW',
+                expenseId: id,
+                amount,
+                paymentMethodId: method.id,
+                status: 'RECORDED',
+                createdBy: userId,
+                processedAt: new Date(),
+                transactionId: dto?.transactionReference,
+                notes: dto?.notes,
+                idempotencyKey: duplicateKey,
+              },
+            });
+            const fullyPaid = amount >= remaining - 0.000001;
+            const updated = await tx.expense.update({
+              where: { id },
+              data: {
+                status: fullyPaid ? 'PAID' : 'APPROVED',
+                isPaid: fullyPaid,
+                ...(fullyPaid ? { paidBy: userId, paidAt: new Date() } : {}),
+                paymentMethodId: method.id,
+                paymentReference: dto?.transactionReference ?? null,
+              },
+            });
+            await this.audit(tx, businessId, userId, 'Expense', id, 'PAY', expense, updated);
+            await this.audit(
+              tx,
               businessId,
-              paymentNumber,
-              paymentDate: new Date(),
-              referenceType: 'Expense',
-              referenceId: id,
-              direction: 'OUTFLOW',
-              expenseId: id,
-              amount,
-              paymentMethodId: method.id,
-              status: 'RECORDED',
-              createdBy: userId,
-              processedAt: new Date(),
-              transactionId: dto?.transactionReference,
-              notes: dto?.notes,
-            },
-          });
-          const fullyPaid = amount >= remaining - 0.000001;
-          const updated = await tx.expense.update({
-            where: { id },
-            data: {
-              status: fullyPaid ? 'PAID' : 'APPROVED',
-              isPaid: fullyPaid,
-              ...(fullyPaid ? { paidBy: userId, paidAt: new Date() } : {}),
-              paymentMethodId: method.id,
-              paymentReference: dto?.transactionReference ?? null,
-            },
-          });
-          await this.audit(tx, businessId, userId, 'Expense', id, 'PAY', expense, updated);
-          await this.audit(tx, businessId, userId, 'Payment', payment.id, 'CREATE', null, payment);
-          return payment.id;
-        },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-      ),
-    );
-    return this.getPaymentById(businessId, paymentId);
+              userId,
+              'Payment',
+              payment.id,
+              'CREATE',
+              null,
+              payment,
+            );
+            return payment.id;
+          },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        ),
+      );
+    } catch (error) {
+      this.mapWriteError(
+        error,
+        'Expense payment could not be recorded because the balance changed; refresh and try again',
+      );
+    }
+    return this.getPaymentById(businessId, paymentId!);
   }
 
   async createAccountingPeriod(businessId: string, userId: string, dto: CreateAccountingPeriodDto) {
     const periodName = dto.periodName?.trim();
     if (!periodName) throw new BadRequestException('periodName cannot be empty');
-    const startDate = new Date(dto.startDate);
-    const endDate = new Date(dto.endDate);
-    if (
-      !Number.isFinite(startDate.getTime()) ||
-      !Number.isFinite(endDate.getTime()) ||
-      startDate >= endDate
-    )
-      throw new BadRequestException('startDate must be before endDate');
+    const dayPattern = /^\d{4}-\d{2}-\d{2}/;
+    if (!dayPattern.test(dto.startDate || '') || !dayPattern.test(dto.endDate || ''))
+      throw new BadRequestException('startDate and endDate must be calendar dates (YYYY-MM-DD)');
+    const startDay = dto.startDate.slice(0, 10);
+    const endDay = dto.endDate.slice(0, 10);
+    if (startDay > endDay)
+      throw new BadRequestException('The start date must be on or before the end date');
+    // Periods are whole calendar days in the business time zone: from 00:00 on the first
+    // day to the last millisecond of the final day, so lock/close and period reports
+    // include every transaction dated on the last day.
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { timezone: true },
+    });
+    const timeZone = business?.timezone || 'Africa/Dar_es_Salaam';
+    const startDate = businessDayBounds(startDay, timeZone).start;
+    const endDate = businessDayBounds(endDay, timeZone).end;
     return this.prisma
       .$transaction(
         async (tx) => {

@@ -1,5 +1,7 @@
 # PWA — Deep Audit
 
+> **Superseded 04/12/2026.** This audit did not cover `lib/offlineCache.ts` (a localStorage API cache that kept products/customers/suppliers/inventory per business across logouts — removed) or the offline sales/payment queue (payments are now online-only). Current behaviour, policy and recovery steps: [PWA-OPERATIONS.md](PWA-OPERATIONS.md); acceptance evidence: [PHASE30-PWA-CHECKLIST.md](PHASE30-PWA-CHECKLIST.md).
+
 Scope: `public/sw.js`, `app/manifest.ts`, `components/pwa/PWAExperience.tsx`,
 `components/pwa/PwaThemeColor.tsx`, `lib/pwa/offlinePurchaseDrafts.ts`,
 `public/offline.html`, `app/offline/page.tsx`.

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useBusinessProfileStore } from '@/store/businessProfileStore';
@@ -12,6 +12,35 @@ import { AssistantResponse } from './ChatMessageContent';
 import { AskAttachmentPicker } from './AskAttachmentPicker';
 
 const MAX_HISTORY = 10;
+const BUTTON_SIZE = 48;
+const EDGE = 8;
+const DRAG_THRESHOLD = 6;
+const POSITION_KEY = 'mizania.askButtonPosition';
+type Point = { x: number; y: number };
+
+/** Keep the button fully on screen. */
+function clampToViewport(point: Point): Point {
+  if (typeof window === 'undefined') return point;
+  return {
+    x: Math.min(Math.max(EDGE, point.x), window.innerWidth - BUTTON_SIZE - EDGE),
+    y: Math.min(Math.max(EDGE, point.y), window.innerHeight - BUTTON_SIZE - EDGE),
+  };
+}
+
+function readSavedPosition(): Point | null {
+  try {
+    const raw = window.localStorage.getItem(POSITION_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw) as Partial<Point>;
+    return typeof value.x === 'number' && typeof value.y === 'number' ? clampToViewport({ x: value.x, y: value.y }) : null;
+  } catch {
+    return null;
+  }
+}
+
+function savePosition(point: Point) {
+  try { window.localStorage.setItem(POSITION_KEY, JSON.stringify(point)); } catch { /* storage unavailable: position lasts for this visit */ }
+}
 type UiMessage = ChatMessage & Partial<Pick<ChatResult, 'sources' | 'followUps' | 'dataPeriod' | 'facts'>>;
 
 export function FloatingUliza() {
@@ -26,6 +55,87 @@ export function FloatingUliza() {
   const brand = useBusinessProfileStore((s) => s.brand);
   const [logoFailed, setLogoFailed] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  // null = default corner (bottom-right). Otherwise the button's top-left in viewport pixels.
+  const [position, setPosition] = useState<Point | null>(null);
+  const drag = useRef<{ pointerId: number; start: Point; origin: Point; moved: boolean } | null>(null);
+  const suppressClick = useRef(false);
+
+  useEffect(() => {
+    setPosition(readSavedPosition());
+    const onResize = () => setPosition((current) => (current ? clampToViewport(current) : current));
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const currentOrigin = useCallback((button: HTMLElement): Point => {
+    const rect = button.getBoundingClientRect();
+    return { x: rect.left, y: rect.top };
+  }, []);
+
+  const onPointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
+    drag.current = { pointerId: event.pointerId, start: { x: event.clientX, y: event.clientY }, origin: currentOrigin(event.currentTarget), moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const onPointerMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const state = drag.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+    const dx = event.clientX - state.start.x;
+    const dy = event.clientY - state.start.y;
+    if (!state.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+    state.moved = true;
+    setPosition(clampToViewport({ x: state.origin.x + dx, y: state.origin.y + dy }));
+  };
+  const onPointerUp = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const state = drag.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+    drag.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    if (state.moved) {
+      // A drag is not a click: keep the panel as it was and remember where the button was left.
+      suppressClick.current = true;
+      setPosition((current) => { if (current) savePosition(current); return current; });
+    }
+  };
+  const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    // Alt + arrow keys move the button for keyboard users.
+    if (!event.altKey) return;
+    const step = event.shiftKey ? 64 : 24;
+    const delta: Record<string, Point> = { ArrowLeft: { x: -step, y: 0 }, ArrowRight: { x: step, y: 0 }, ArrowUp: { x: 0, y: -step }, ArrowDown: { x: 0, y: step } };
+    const move = delta[event.key];
+    if (!move) return;
+    event.preventDefault();
+    const origin = currentOrigin(event.currentTarget);
+    // Build on the latest state so quick repeated presses accumulate.
+    setPosition((current) => {
+      const base = current ?? origin;
+      const next = clampToViewport({ x: base.x + move.x, y: base.y + move.y });
+      savePosition(next);
+      return next;
+    });
+  };
+
+  // Open the panel beside the button, on whichever side has room.
+  const panelStyle = (): React.CSSProperties | undefined => {
+    if (!position || typeof window === 'undefined') return undefined;
+    const width = Math.min(400, window.innerWidth - 32);
+    const gap = 12;
+    const onRight = position.x + BUTTON_SIZE / 2 > window.innerWidth / 2;
+    // Use the side (above/below the button) with more room and never cover the button.
+    const spaceAbove = position.y - gap - EDGE;
+    const spaceBelow = window.innerHeight - (position.y + BUTTON_SIZE) - gap - EDGE;
+    const below = spaceBelow >= spaceAbove;
+    const height = Math.max(240, Math.min(640, window.innerHeight * 0.75, below ? spaceBelow : spaceAbove));
+    const left = onRight ? position.x + BUTTON_SIZE - width : position.x;
+    const top = below ? position.y + BUTTON_SIZE + gap : position.y - gap - height;
+    return {
+      left: Math.min(Math.max(EDGE, left), window.innerWidth - width - EDGE),
+      top: Math.max(EDGE, top),
+      height,
+      right: 'auto',
+      bottom: 'auto',
+    };
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -60,10 +170,17 @@ export function FloatingUliza() {
       {/* Floating button */}
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } setOpen((o) => !o); }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onKeyDown={onKeyDown}
         aria-label={open ? 'Close Ask' : 'Open Ask assistant'}
         aria-expanded={open}
-        className="fixed bottom-4 right-4 z-50 grid h-12 w-12 place-items-center rounded-full bg-emerald-800 text-white shadow-lg shadow-emerald-900/25 transition hover:scale-105 hover:bg-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500 sm:bottom-5 sm:right-5"
+        title="Ask — drag to move (Alt + arrow keys)"
+        style={position ? { left: position.x, top: position.y, right: 'auto', bottom: 'auto' } : undefined}
+        className={`fixed z-[87] grid h-12 w-12 touch-none select-none place-items-center rounded-full bg-emerald-800 text-white shadow-lg shadow-emerald-900/25 transition-[background-color,transform] hover:scale-105 hover:bg-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500 ${position ? '' : 'bottom-4 right-4 sm:bottom-5 sm:right-5'} ${drag.current?.moved ? 'cursor-grabbing' : 'cursor-grab'}`}
       >
         {open ? <X size={18} /> : <AskAvatar logoUrl={brand?.logoUrl} name={brand?.name} size={20} />}
         {!open && (
@@ -79,7 +196,8 @@ export function FloatingUliza() {
         <div
           role="dialog"
           aria-label="Ask assistant"
-          className="fixed bottom-20 right-4 z-50 flex h-[min(640px,75vh)] w-[min(400px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-[#e1e6dd] bg-white shadow-2xl dark:border-white/10 dark:bg-[var(--surface-1)] sm:bottom-20 sm:right-5"
+          style={panelStyle()}
+          className="fixed bottom-20 right-4 z-[87] flex h-[min(640px,75vh)] w-[min(400px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-[#e1e6dd] bg-white shadow-2xl dark:border-white/10 dark:bg-[var(--surface-1)] sm:bottom-20 sm:right-5"
         >
           <header className="flex items-center justify-between gap-2 border-b border-[var(--border-1)] px-4 py-3 dark:border-white/10">
             <div className="flex items-center gap-2.5">

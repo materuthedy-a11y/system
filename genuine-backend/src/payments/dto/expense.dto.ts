@@ -243,6 +243,12 @@ export class PayExpenseDto {
   @IsString()
   @MaxLength(1000)
   notes?: string;
+
+  /** Client-generated key so a repeated submit returns the first payment instead of paying twice. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  idempotencyKey?: string;
 }
 
 export class ExpenseFilterDto {

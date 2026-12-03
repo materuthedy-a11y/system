@@ -1,12 +1,13 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, ExpenseCategory } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
-import { accessibleLocationIds, assertLocationAccess } from '../common/utils/location-access.util';
+import { accessibleLocationIds } from '../common/utils/location-access.util';
 import {
   CreateExpenseDto,
   CreateExpenseItemDto,
@@ -135,7 +136,7 @@ export class ExpensesService {
   }
 
   async createExpense(businessId: string, userId: string, dto: CreateExpenseDto) {
-    await assertLocationAccess(this.prisma, businessId, userId, dto.locationId);
+    await this.assertExpenseScope(businessId, userId, dto.locationId, 'target');
     if (dto.isPaid)
       throw new BadRequestException('Expenses must be approved and paid through the workflow');
     const expenseDate = dto.expenseDate ? new Date(dto.expenseDate) : new Date();
@@ -210,15 +211,33 @@ export class ExpensesService {
       include: this.expenseInclude(),
     });
     if (!row) throw new NotFoundException('Expense not found');
-    const paid = await this.prisma.payment.aggregate({
-      where: { businessId, expenseId: id, status: { in: ACTIVE_EXPENSE_PAYMENT_STATUSES } },
-      _sum: { amount: true },
-    });
+    const [paid, submission] = await Promise.all([
+      this.prisma.payment.aggregate({
+        where: { businessId, expenseId: id, status: { in: ACTIVE_EXPENSE_PAYMENT_STATUSES } },
+        _sum: { amount: true },
+      }),
+      // The expense row has no submitted-by columns; the SUBMIT audit entry is the record.
+      this.prisma.auditLog.findFirst({
+        where: { businessId, entityType: 'Expense', entityId: id, action: 'SUBMIT' },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          createdAt: true,
+          user: { select: { id: true, firstName: true, lastName: true } },
+        },
+      }),
+    ]);
     const paidAmount = roundMoney(paid._sum.amount || 0);
     return {
       ...this.mapExpense(row),
       paidAmount,
       balanceDue: roundMoney(Math.max(0, row.amount - paidAmount)),
+      submittedAt: submission?.createdAt ?? undefined,
+      submittedBy: submission?.user
+        ? {
+            id: submission.user.id,
+            name: [submission.user.firstName, submission.user.lastName].filter(Boolean).join(' '),
+          }
+        : undefined,
     };
   }
 
@@ -257,6 +276,9 @@ export class ExpensesService {
       suppliers,
       paymentMethods,
       currency: business?.currency || 'TZS',
+      // Only unrestricted users (owners/admins) may record business-wide expenses.
+      businessWideAllowed: accessibleIds === null,
+      locationScoped: accessibleIds !== null,
     };
   }
 
@@ -372,6 +394,9 @@ export class ExpensesService {
         include: { items: true },
       });
       if (!before) throw new NotFoundException('Expense not found');
+      await this.assertExpenseScope(businessId, userId, before.locationId, 'existing');
+      if (dto.locationId !== undefined && dto.locationId !== before.locationId)
+        await this.assertExpenseScope(businessId, userId, dto.locationId, 'target');
       if (before.status !== ExpenseStatus.DRAFT)
         throw new ConflictException('Only draft expenses can be updated');
       const expenseDate = dto.expenseDate ? new Date(dto.expenseDate) : before.expenseDate;
@@ -442,6 +467,7 @@ export class ExpensesService {
       await tx.$queryRaw`SELECT "id" FROM "Expense" WHERE "id" = ${id} AND "businessId" = ${businessId} FOR UPDATE`;
       const row = await tx.expense.findFirst({ where: { id, businessId } });
       if (!row) throw new NotFoundException('Expense not found');
+      await this.assertExpenseScope(businessId, userId, row.locationId, 'existing');
       if (row.status !== ExpenseStatus.DRAFT)
         throw new ConflictException('Only draft expenses can be deleted');
       await this.audit(tx, businessId, userId, 'Expense', id, 'DELETE', row, null);
@@ -458,6 +484,7 @@ export class ExpensesService {
         include: { items: true },
       });
       if (!before) throw new NotFoundException('Expense not found');
+      await this.assertExpenseScope(businessId, userId, before.locationId, 'existing');
       if (before.status !== ExpenseStatus.DRAFT)
         throw new ConflictException('Only draft expenses can be submitted');
       await this.assertPeriodOpen(tx, businessId, before.expenseDate);
@@ -480,6 +507,7 @@ export class ExpensesService {
         include: { items: true },
       });
       if (!before) throw new NotFoundException('Expense not found');
+      await this.assertExpenseScope(businessId, userId, before.locationId, 'existing');
       if (
         ![ExpenseStatus.DRAFT, ExpenseStatus.PENDING_APPROVAL].includes(
           before.status as ExpenseStatus,
@@ -522,6 +550,7 @@ export class ExpensesService {
       await tx.$queryRaw`SELECT "id" FROM "Expense" WHERE "id" = ${id} AND "businessId" = ${businessId} FOR UPDATE`;
       const before = await tx.expense.findFirst({ where: { id, businessId } });
       if (!before) throw new NotFoundException('Expense not found');
+      await this.assertExpenseScope(businessId, userId, before.locationId, 'existing');
       if (
         ![ExpenseStatus.DRAFT, ExpenseStatus.PENDING_APPROVAL].includes(
           before.status as ExpenseStatus,
@@ -543,10 +572,18 @@ export class ExpensesService {
     return this.getExpenseById(businessId, id);
   }
 
-  async getExpenseSummary(businessId: string, from?: string, to?: string) {
+  async getExpenseSummary(businessId: string, from?: string, to?: string, userId?: string) {
     const range = this.parseDateRange(from, to);
+    // Location-restricted staff see totals for their own locations only.
+    const accessibleIds = userId
+      ? await accessibleLocationIds(this.prisma, businessId, userId)
+      : null;
     const rows = await this.prisma.expense.findMany({
-      where: { businessId, ...(range && { expenseDate: range }) },
+      where: {
+        businessId,
+        ...(range && { expenseDate: range }),
+        ...(accessibleIds ? { locationId: { in: accessibleIds } } : {}),
+      },
       include: { category: true, items: { include: { category: true } } },
     });
     const recognized = rows.filter((row) =>
@@ -663,17 +700,21 @@ export class ExpensesService {
     return results;
   }
 
-  async getExpenseTrends(businessId: string, monthsInput?: string) {
+  async getExpenseTrends(businessId: string, monthsInput?: string, userId?: string) {
     const months = monthsInput === undefined ? 6 : Number(monthsInput);
     if (!Number.isInteger(months) || months < 1 || months > 24)
       throw new BadRequestException('months must be an integer between 1 and 24');
     const now = new Date();
     const firstMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months + 1, 1));
+    const accessibleIds = userId
+      ? await accessibleLocationIds(this.prisma, businessId, userId)
+      : null;
     const rows = await this.prisma.expense.findMany({
       where: {
         businessId,
         status: { in: RECOGNIZED_EXPENSE_STATUSES },
         expenseDate: { gte: firstMonth, lte: now },
+        ...(accessibleIds ? { locationId: { in: accessibleIds } } : {}),
       },
       include: { category: true, items: { include: { category: true } } },
     });
@@ -706,6 +747,32 @@ export class ExpensesService {
           .map(([category, amount]) => ({ category, total: roundMoney(amount) }))
           .sort((left, right) => left.category.localeCompare(right.category)),
       }));
+  }
+
+  /**
+   * Location scope for expense actions. Owners/admins (unrestricted) may act on any expense.
+   * Location-restricted staff may only act on expenses at their assigned locations; an
+   * expense they cannot see is reported as not found, and business-wide (no-location)
+   * expenses are reserved for owners and administrators.
+   */
+  private async assertExpenseScope(
+    businessId: string,
+    userId: string,
+    locationId: string | null | undefined,
+    mode: 'existing' | 'target',
+  ) {
+    const ids = await accessibleLocationIds(this.prisma, businessId, userId);
+    if (ids === null) return;
+    if (!locationId) {
+      if (mode === 'existing') throw new NotFoundException('Expense not found');
+      throw new ForbiddenException(
+        'Business-wide expenses can only be recorded by owners and administrators; choose your location',
+      );
+    }
+    if (!ids.includes(locationId)) {
+      if (mode === 'existing') throw new NotFoundException('Expense not found');
+      throw new ForbiddenException('You do not have access to this location');
+    }
   }
 
   private prepareItems(items: CreateExpenseItemDto[], fallbackCategoryId?: string) {

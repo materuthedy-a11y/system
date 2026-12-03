@@ -1,7 +1,7 @@
 /* Mizania app shell worker. Business/API responses and mutations are never cached or replayed. */
 const CACHE_PREFIX = 'mizania-shell-';
 const LEGACY_CACHE_PREFIXES = ['genuine-shell-'];
-const CACHE_NAME = `${CACHE_PREFIX}v4`;
+const CACHE_NAME = `${CACHE_PREFIX}v6`;
 // Keep the fallback as a self-contained static document. The Next.js /offline
 // page depends on hashed CSS and image assets that may not be cached yet.
 const OFFLINE_URL = '/offline.html';
@@ -15,7 +15,14 @@ const PRECACHE_URLS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS)));
+  // addAll is all-or-nothing; on failure also drop the new (empty) cache so a broken
+  // release leaves no partial cache behind and the current worker keeps serving.
+  event.waitUntil(caches.open(CACHE_NAME)
+    .then((cache) => cache.addAll(PRECACHE_URLS))
+    .catch(async (error) => {
+      await caches.delete(CACHE_NAME);
+      throw error;
+    }));
 });
 
 self.addEventListener('activate', (event) => {

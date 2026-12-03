@@ -381,7 +381,7 @@ export default function DashboardPage() {
             <div><p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)]">Committed payables</p><p className="mt-1 text-lg font-bold tabular-nums text-rose-700 dark:text-rose-300">{cashFlow.currency} {cashFlow.payables.committedUnpaid.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p></div>
             <div><p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)]">Net next 30 days</p><p className={`mt-1 text-lg font-bold tabular-nums ${cashFlow.netNext30 >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>{cashFlow.currency} {cashFlow.netNext30.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p></div>
           </div>
-          <p className="mt-3 text-[11px] text-[var(--text-3)]">Receivables: {cashFlow.receivables.count} open invoices totalling {cashFlow.currency} {cashFlow.receivables.total.toLocaleString(undefined, { maximumFractionDigits: 0 })}. Payables: {cashFlow.payables.count} approved unpaid expenses.</p>
+          <p className="mt-3 text-[11px] text-[var(--text-3)]">Receivables: {cashFlow.receivables.count} open invoices totalling {cashFlow.currency} {cashFlow.receivables.total.toLocaleString(undefined, { maximumFractionDigits: 0 })}. Payables: {cashFlow.currency} {(cashFlow.payables.supplierPayables ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} owed to suppliers + {cashFlow.currency} {(cashFlow.payables.unpaidExpenses ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} unpaid on {cashFlow.payables.count} approved expense{cashFlow.payables.count === 1 ? '' : 's'}.</p>
         </section>
       ) : null}
 

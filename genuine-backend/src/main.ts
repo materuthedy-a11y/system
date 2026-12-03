@@ -58,6 +58,13 @@ async function bootstrap() {
     }),
   );
 
+  // API responses are tenant/user data: browsers, the PWA worker, proxies and CDNs must not
+  // store them by default. Handlers that serve cacheable media set their own header later.
+  app.use((_req: express.Request, res: express.Response, next: express.NextFunction) => {
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0, must-revalidate');
+    next();
+  });
+
   // Compression
   app.use(compression());
 

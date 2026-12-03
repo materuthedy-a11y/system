@@ -5,6 +5,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getApiError } from '@/lib/api';
 import { notify } from '@/components/ui/AppToaster';
+import axios from 'axios';
 import { useRef } from 'react';
 import { salesAPI, type CreateSalesInvoiceInput, type Customer, type PaymentTerms } from '@/lib/api/sales';
 import { saveOfflineSaleDraft } from '@/lib/pwa/offlineWorkQueue';
@@ -127,7 +128,7 @@ export default function NewSalesInvoicePage() {
         await saveOfflineSaleDraft({ id: idemRef.current.key, userId: user.id, businessId: user.businessId, createdAt: Date.now(), input: request });
         setSavedOffline(true);
         window.dispatchEvent(new Event('genuine:offline-work-drafts-changed'));
-        notify.info('Draft invoice saved on this device. It will sync when you are back online.');
+        notify.info('Draft invoice saved on this device only. When you are back online, press Sync now to send it.');
         return;
       }
       const created = await createInvoice(request);
@@ -139,7 +140,11 @@ export default function NewSalesInvoicePage() {
         setError('Draft created. Your role can create invoices but cannot open saved invoices; ask an administrator for sales.view if you need to review them.');
       }
     }
-    catch (cause) { const message = getApiError(cause, 'Could not create the invoice.'); setError(message); notify.error(message); }
+    catch (cause) {
+      // Offline saves fail with local (IndexedDB/session) errors whose text explains what to do.
+      const message = !navigator.onLine && cause instanceof Error && !axios.isAxiosError(cause) ? `${cause.message} Nothing was saved.` : getApiError(cause, 'Could not create the invoice.');
+      setError(message); notify.error(message);
+    }
     finally { setSaving(false); }
   }
 
@@ -148,7 +153,7 @@ export default function NewSalesInvoicePage() {
     <Link href={permissions.canView ? '/dashboard/sales/invoices' : '/dashboard'} className="ui-back-link mb-4 inline-flex min-h-9 items-center gap-2 text-sm font-semibold text-[#5b6554] hover:text-[var(--text-1)]"><span aria-hidden="true">←</span>{permissions.canView ? 'All invoices' : 'Back to workspace'}</Link>
     <SalesHeading title="New invoice" description="Create a draft. Stock changes only after an authorized user issues it." />
     {error || storeError ? <SalesNotice>{error || storeError}</SalesNotice> : null}
-    {savedOffline ? <SalesNotice>A draft invoice is saved on this device and will sync automatically when you are back online.</SalesNotice> : null}
+    {savedOffline ? <SalesNotice>A draft invoice is saved on this device only — it is not on the server yet. When you are back online, press Sync now in the saved-drafts panel to create it as a DRAFT invoice.</SalesNotice> : null}
     {loadingOptions ? <p role="status" className="mb-4 text-sm text-[var(--text-3)]">Loading customers, products and locations…</p> : null}
     <form onSubmit={submit} className="space-y-5">
       <section className="grid grid-cols-1 gap-4 ui-form-mint rounded-xl border border-[var(--border-1)] bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">

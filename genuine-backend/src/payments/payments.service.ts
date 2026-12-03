@@ -136,6 +136,13 @@ export class PaymentsService {
               reference.expense?.locationId;
             if (linkedLocationId)
               await assertLocationAccess(this.prisma, businessId, userId, linkedLocationId);
+            // Business-wide expenses are invisible to location-restricted staff (same rule as
+            // /payments/expenses/:id/pay), so they cannot be paid from here either.
+            else if (
+              reference.expense &&
+              (await accessibleLocationIds(this.prisma, businessId, userId)) !== null
+            )
+              throw new NotFoundException('Expense not found');
             if (dto.referenceType === PaymentReferenceType.Other && !dto.referenceId.trim()) {
               throw new BadRequestException('referenceId is required for Other payments');
             }
@@ -606,6 +613,33 @@ export class PaymentsService {
     );
   }
 
+  /**
+   * Same visibility rule as getPaymentById: location-restricted staff may act only on payments
+   * of their locations and on supplier-account payments; payments with no location (business-wide
+   * expenses, Other) are hidden from them, so they cannot be reconciled or voided either.
+   */
+  private async assertPaymentAccess(
+    businessId: string,
+    userId: string,
+    payment: {
+      referenceType: string;
+      supplierId: string | null;
+      poId: string | null;
+      invoice?: { locationId: string } | null;
+      po?: { locationId: string } | null;
+      expense?: { locationId: string | null } | null;
+    },
+  ) {
+    const locationId = await this.paymentLocationId(payment);
+    if (locationId) return assertLocationAccess(this.prisma, businessId, userId, locationId);
+    const supplierAccount =
+      payment.referenceType === PaymentReferenceType.SupplierAccount &&
+      !!payment.supplierId &&
+      !payment.poId;
+    if (!supplierAccount && (await accessibleLocationIds(this.prisma, businessId, userId)) !== null)
+      throw new NotFoundException('Payment not found');
+  }
+
   private paymentLocationInclude() {
     return {
       invoice: { select: { locationId: true } },
@@ -627,8 +661,7 @@ export class PaymentsService {
         include: this.paymentLocationInclude(),
       });
       if (!payment) throw new NotFoundException('Payment not found');
-      const locationId = await this.paymentLocationId(payment);
-      if (locationId) await assertLocationAccess(this.prisma, businessId, userId, locationId);
+      await this.assertPaymentAccess(businessId, userId, payment);
       if (payment.status === 'VOIDED')
         throw new ConflictException('Voided payments cannot be reconciled');
       if (payment.isReconciled) throw new ConflictException('Payment is already reconciled');
@@ -660,8 +693,7 @@ export class PaymentsService {
         include: this.paymentLocationInclude(),
       });
       if (!payment) throw new NotFoundException('Payment not found');
-      const locationId = await this.paymentLocationId(payment);
-      if (locationId) await assertLocationAccess(this.prisma, businessId, userId, locationId);
+      await this.assertPaymentAccess(businessId, userId, payment);
       if (payment.status === 'VOIDED') throw new ConflictException('Payment is already voided');
       if (payment.isReconciled)
         throw new ConflictException(

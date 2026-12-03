@@ -1,3 +1,4 @@
+import { normalizePermissionGrants } from '../common/utils/permission-dependencies';
 import {
   Injectable,
   BadRequestException,
@@ -1130,59 +1131,9 @@ export class AuthService {
     }
 
     // Repair custom roles created before permission dependencies were enforced.
-    // Keep each role internally complete so its grants still make sense on their own.
-    const dependencies: Record<string, string[]> = {
-      'products.edit': ['products.view'],
-      'products.delete': ['products.view'],
-      'suppliers.edit': ['suppliers.view'],
-      'suppliers.delete': ['suppliers.view'],
-      'customers.edit': ['customers.view'],
-      'customers.delete': ['customers.view'],
-      'users.edit': ['users.view'],
-      'users.delete': ['users.view'],
-      'purchases.create': ['products.view', 'suppliers.view'],
-      'purchases.edit': ['purchases.view'],
-      'purchases.approve': ['purchases.view'],
-      'purchases.cancel': ['purchases.view'],
-      'sales.create': ['products.view', 'customers.view'],
-      'sales.edit': ['sales.view'],
-      'sales.discount': ['sales.view'],
-      'sales.price_override': ['sales.create'],
-      'sales.approve': ['sales.view'],
-      'sales.cancel': ['sales.view'],
-      'inventory.adjust': ['inventory.view'],
-      'inventory.transfer': ['inventory.view'],
-      'expenses.edit': ['expenses.view'],
-      'expenses.delete': ['expenses.view'],
-      'expenses.approve': ['expenses.view'],
-      'expenses.pay': ['expenses.view'],
-      'reports.export': ['reports.view'],
-      'audit.export': ['audit.view'],
-      'payments.reconcile': ['payments.view'],
-      'payments.void': ['payments.view'],
-      'insights.manage': ['insights.view'],
-    };
-    const normalizeGrants = (keys: string[]) => {
-      const normalized = new Set(keys);
-      let changed = true;
-      while (changed) {
-        changed = false;
-        for (const [key, required] of Object.entries(dependencies)) {
-          if (normalized.has(key) && required.some((dependency) => !normalized.has(dependency))) {
-            normalized.delete(key);
-            changed = true;
-          }
-        }
-        if (
-          normalized.has('payments.create') &&
-          !['sales.view', 'purchases.view', 'expenses.view'].some((key) => normalized.has(key))
-        ) {
-          normalized.delete('payments.create');
-          changed = true;
-        }
-      }
-      return normalized;
-    };
+    // Keep each role internally complete so its grants still make sense on their own
+    // (same rules as role create/edit in BusinessService).
+    const normalizeGrants = (keys: string[]) => normalizePermissionGrants(keys);
     const currentRoles = await client.role.findMany({
       where: { businessId },
       include: { permissions: { select: { id: true, key: true } } },

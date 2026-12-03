@@ -1,3 +1,4 @@
+import { missingPermissionDependencies } from '../common/utils/permission-dependencies';
 import {
   Injectable,
   BadRequestException,
@@ -414,49 +415,10 @@ export class BusinessService {
   }
 
   private assertPermissionDependencies(permissionKeys: string[]) {
-    const granted = new Set(permissionKeys);
-    const allOf: Record<string, string[]> = {
-      'products.edit': ['products.view'],
-      'products.delete': ['products.view'],
-      'suppliers.edit': ['suppliers.view'],
-      'suppliers.delete': ['suppliers.view'],
-      'customers.edit': ['customers.view'],
-      'customers.delete': ['customers.view'],
-      'users.edit': ['users.view'],
-      'users.delete': ['users.view'],
-      'purchases.create': ['products.view', 'suppliers.view'],
-      'purchases.edit': ['purchases.view'],
-      'purchases.approve': ['purchases.view'],
-      'purchases.cancel': ['purchases.view'],
-      'sales.create': ['products.view', 'customers.view'],
-      'sales.edit': ['sales.view'],
-      'sales.discount': ['sales.view'],
-      'sales.approve': ['sales.view'],
-      'sales.cancel': ['sales.view'],
-      'inventory.adjust': ['inventory.view'],
-      'inventory.transfer': ['inventory.view'],
-      'expenses.edit': ['expenses.view'],
-      'expenses.delete': ['expenses.view'],
-      'expenses.approve': ['expenses.view'],
-      'expenses.pay': ['expenses.view'],
-      'reports.export': ['reports.view'],
-      'audit.export': ['audit.view'],
-    };
-    const missing = new Set<string>();
-    for (const [permission, dependencies] of Object.entries(allOf)) {
-      if (granted.has(permission))
-        for (const dependency of dependencies)
-          if (!granted.has(dependency)) missing.add(dependency);
-    }
-    if (
-      granted.has('payments.create') &&
-      !['sales.view', 'purchases.view', 'expenses.view'].some((key) => granted.has(key))
-    ) {
-      missing.add('sales.view or purchases.view or expenses.view');
-    }
-    if (missing.size)
+    const missing = missingPermissionDependencies(permissionKeys);
+    if (missing.length)
       throw new BadRequestException(
-        `These permissions need their related view access: ${[...missing].join(', ')}`,
+        `These permissions need their related view access: ${missing.join(', ')}`,
       );
   }
 

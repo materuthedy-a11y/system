@@ -141,38 +141,62 @@ export class PaymentsController {
 
   @Get('reports/income-statement')
   @RequirePermission('reports.view')
-  incomeStatement(@Business() businessId: string, @Query() query: FinancialReportQueryDto) {
-    return this.payments.getIncomeStatement(businessId, query);
+  incomeStatement(
+    @Business() businessId: string,
+    @UserId() userId: string,
+    @Query() query: FinancialReportQueryDto,
+  ) {
+    return this.payments.getIncomeStatement(businessId, query, userId);
   }
 
   @Get('reports/cash-flow')
   @RequirePermission('reports.view')
-  cashFlow(@Business() businessId: string, @Query() query: FinancialReportQueryDto) {
-    return this.payments.getCashFlowReport(businessId, query);
+  cashFlow(
+    @Business() businessId: string,
+    @UserId() userId: string,
+    @Query() query: FinancialReportQueryDto,
+  ) {
+    return this.payments.getCashFlowReport(businessId, query, userId);
   }
 
   @Get('reports/receivables-ageing')
   @RequirePermission('reports.view')
-  receivables(@Business() businessId: string, @Query() query: FinancialReportQueryDto) {
-    return this.payments.getReceivablesAgeingReport(businessId, query);
+  receivables(
+    @Business() businessId: string,
+    @UserId() userId: string,
+    @Query() query: FinancialReportQueryDto,
+  ) {
+    return this.payments.getReceivablesAgeingReport(businessId, query, userId);
   }
 
   @Get('reports/payables-ageing')
   @RequirePermission('reports.view')
-  payables(@Business() businessId: string, @Query() query: FinancialReportQueryDto) {
-    return this.payments.getPayablesAgeingReport(businessId, query);
+  payables(
+    @Business() businessId: string,
+    @UserId() userId: string,
+    @Query() query: FinancialReportQueryDto,
+  ) {
+    return this.payments.getPayablesAgeingReport(businessId, query, userId);
   }
 
   @Get('reports/trial-balance')
   @RequirePermission('reports.view')
-  trialBalance(@Business() businessId: string, @Query() query: FinancialReportQueryDto) {
-    return this.payments.getTrialBalanceReport(businessId, query);
+  trialBalance(
+    @Business() businessId: string,
+    @UserId() userId: string,
+    @Query() query: FinancialReportQueryDto,
+  ) {
+    return this.payments.getTrialBalanceReport(businessId, query, userId);
   }
 
   @Get('reports/financial-summary')
   @RequirePermission('reports.view')
-  financialSummary(@Business() businessId: string, @Query() query: FinancialReportQueryDto) {
-    return this.payments.getFinancialSummary(businessId, query);
+  financialSummary(
+    @Business() businessId: string,
+    @UserId() userId: string,
+    @Query() query: FinancialReportQueryDto,
+  ) {
+    return this.payments.getFinancialSummary(businessId, query, userId);
   }
 
   // Keep the generic ID route from swallowing named collections such as

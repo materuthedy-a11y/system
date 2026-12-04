@@ -41,6 +41,7 @@ Set these in the API service's secret/environment settings. Do not commit produc
 | `JWT_REFRESH_SECRET` | A different unique random secret, at least 32 characters |
 | `JWT_RESET_SECRET` | Another unique random secret, at least 32 characters |
 | `CORS_ORIGIN` | Frontend HTTPS origin(s), comma separated if using more than one |
+| `TRUST_PROXY` | Proxy hops in front of the API that append `X-Forwarded-For` (default `1`). Use `2` when the web app calls the API through its public URL (browser → edge → web → edge → API); otherwise every user shares the web server's IP and the per-IP sign-in limits apply to everyone at once. Check by signing in and confirming the audit log shows your own IP. |
 | `FRONTEND_URL` | Primary frontend HTTPS origin, used for password reset links |
 
 The host-provided `PORT` is used automatically; `API_PORT=3002` remains the local fallback.

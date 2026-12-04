@@ -9,35 +9,35 @@ datasource db {
 }
 
 model Business {
-  id                    String                 @id @default(cuid())
-  name                  String                 @unique
+  id                    String                       @id @default(cuid())
+  name                  String                       @unique
   legalName             String?
   registrationNumber    String?
-  createdAt             DateTime               @default(now())
-  updatedAt             DateTime               @updatedAt
+  createdAt             DateTime                     @default(now())
+  updatedAt             DateTime                     @updatedAt
   address               String?
-  allowNegativeStock    Boolean                @default(false)
+  allowNegativeStock    Boolean                      @default(false)
   businessType          String
-  costingMethod         String                 @default("WEIGHTED_AVERAGE")
-  currency              String                 @default("TZS")
+  costingMethod         String                       @default("WEIGHTED_AVERAGE")
+  currency              String                       @default("TZS")
   description           String?
   email                 String?
   phone2                String?
   city                  String?
   region                String?
-  country               String                 @default("Tanzania")
+  country               String                       @default("Tanzania")
   taxId                 String?
-  timezone              String                 @default("Africa/Dar_es_Salaam")
-  language              String                 @default("en")
-  financialYear         String                 @default("CALENDAR")
-  isSetupComplete       Boolean                @default(false)
-  isActive              Boolean                @default(true)
+  timezone              String                       @default("Africa/Dar_es_Salaam")
+  language              String                       @default("en")
+  financialYear         String                       @default("CALENDAR")
+  isSetupComplete       Boolean                      @default(false)
+  isActive              Boolean                      @default(true)
   deletedAt             DateTime?
   deletionScheduledAt   DateTime?
   deletedById           String?
   logoUrl               String?
   phone                 String?
-  taxPercentage         Float                  @default(18.0)
+  taxPercentage         Float                        @default(18.0)
   website               String?
   settings              BusinessSettings?
   taxRates              TaxRate[]
@@ -87,12 +87,10 @@ model Business {
   reminderSchedule      ReminderSchedule?
   reminderLogs          ReminderLog[]
   customerReminderPrefs CustomerReminderPreference[]
+  copilotConversations  CopilotConversation[]
 
   @@index([name])
-  copilotConversations CopilotConversation[]
-
   @@index([createdAt])
-
 }
 
 model User {
@@ -343,33 +341,33 @@ model CustomerType {
 }
 
 model Customer {
-  id             String             @id @default(uuid())
-  businessId     String
-  business       Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  name           String
-  customerCode   String
-  customerType   String // RETAIL, WHOLESALE, CORPORATE, DISTRIBUTOR
-  description    String?
-  email          String
-  phone          String
-  secondaryPhone String?
-  taxId          String?
-  creditLimit    Float              @default(0)
-  paymentTerms   String // NET-7, NET-14, NET-30, NET-45, NET-60, COD, PREPAID
-  openingBalance Float              @default(0)
-  isActive       Boolean            @default(true)
-  status         String             @default("ACTIVE") // ACTIVE, SUSPENDED, BLACKLISTED, ARCHIVED
-  contacts       CustomerContact[]
-  address        CustomerAddress?
-  photo          CustomerPhoto?
-  salesInvoices  SalesInvoice[]
-  salesReturns   SalesReturn[]
-  activities     CustomerActivity[]
-  payments       Payment[]
-  reminderLogs   ReminderLog[]
+  id                 String                      @id @default(uuid())
+  businessId         String
+  business           Business                    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name               String
+  customerCode       String
+  customerType       String // RETAIL, WHOLESALE, CORPORATE, DISTRIBUTOR
+  description        String?
+  email              String
+  phone              String
+  secondaryPhone     String?
+  taxId              String?
+  creditLimit        Float                       @default(0)
+  paymentTerms       String // NET-7, NET-14, NET-30, NET-45, NET-60, COD, PREPAID
+  openingBalance     Float                       @default(0)
+  isActive           Boolean                     @default(true)
+  status             String                      @default("ACTIVE") // ACTIVE, SUSPENDED, BLACKLISTED, ARCHIVED
+  contacts           CustomerContact[]
+  address            CustomerAddress?
+  photo              CustomerPhoto?
+  salesInvoices      SalesInvoice[]
+  salesReturns       SalesReturn[]
+  activities         CustomerActivity[]
+  payments           Payment[]
+  reminderLogs       ReminderLog[]
   reminderPreference CustomerReminderPreference?
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  createdAt          DateTime                    @default(now())
+  updatedAt          DateTime                    @updatedAt
 
   @@unique([businessId, customerCode])
   @@unique([businessId, id])
@@ -935,16 +933,18 @@ model SalesReturnItem {
 }
 
 model StockBalance {
-  id             String   @id @default(cuid())
-  businessId     String
-  productId      String
-  locationId     String
-  quantity       Float    @default(0)
-  lastMovementAt DateTime @default(now())
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-  location       Location @relation(fields: [businessId, locationId], references: [businessId, id], onDelete: Cascade)
-  product        Product  @relation(fields: [businessId, productId], references: [businessId, id], onDelete: Cascade)
+  id                String    @id @default(cuid())
+  businessId        String
+  productId         String
+  locationId        String
+  quantity          Float     @default(0)
+  lastMovementAt    DateTime  @default(now())
+  /// Set when a LOW_STOCK alert fires; cleared once stock rises above the threshold again.
+  lowStockAlertedAt DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  location          Location  @relation(fields: [businessId, locationId], references: [businessId, id], onDelete: Cascade)
+  product           Product   @relation(fields: [businessId, productId], references: [businessId, id], onDelete: Cascade)
 
   @@unique([productId, locationId])
   @@index([businessId])
@@ -1152,8 +1152,8 @@ model PhysicalCountItem {
   physicalCount   PhysicalCount @relation(fields: [businessId, physicalCountId], references: [businessId, id], onDelete: Cascade)
   product         Product       @relation(fields: [businessId, productId], references: [businessId, id])
 
-  @@index([businessId])
   @@unique([physicalCountId, productId, batchNumber])
+  @@index([businessId])
   @@index([physicalCountId])
   @@index([productId])
 }
@@ -1592,55 +1592,55 @@ model Insight {
 }
 
 model CopilotConversation {
-  id         String            @id @default(cuid())
+  id         String           @id @default(cuid())
   businessId String
   userId     String
-  title      String            @default("New chat")
-  createdAt  DateTime          @default(now())
-  updatedAt  DateTime          @updatedAt
-  business   Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  title      String           @default("New chat")
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  business   Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
   messages   CopilotMessage[]
 
   @@index([businessId, userId, updatedAt])
 }
 
 model ReminderSchedule {
-  id                     String   @id @default(cuid())
-  businessId             String   @unique
-  enabled                Boolean  @default(false)
-  dueSoonDays            Int      @default(3)
-  earlyOverdueDays       Int      @default(7)
-  longOverdueDays        Int      @default(30)
-  overdueIntervalDays    Int      @default(7)
-  maxRemindersPerInvoice Int      @default(6)
-  maxRemindersPerCustomer Int     @default(12)
-  cooldownHours          Int      @default(48)
-  workingHoursOnly       Boolean  @default(true)
-  workStartHour          Int      @default(8)
-  workEndHour            Int      @default(18)
-  skipWeekends           Boolean  @default(true)
-  emailEnabled           Boolean  @default(true)
-  smsEnabled             Boolean  @default(true)
-  defaultLanguage        String   @default("sw")
-  createdAt              DateTime @default(now())
-  updatedAt              DateTime @updatedAt
-  business               Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  id                      String   @id @default(cuid())
+  businessId              String   @unique
+  enabled                 Boolean  @default(false)
+  dueSoonDays             Int      @default(3)
+  earlyOverdueDays        Int      @default(7)
+  longOverdueDays         Int      @default(30)
+  overdueIntervalDays     Int      @default(7)
+  maxRemindersPerInvoice  Int      @default(6)
+  maxRemindersPerCustomer Int      @default(12)
+  cooldownHours           Int      @default(48)
+  workingHoursOnly        Boolean  @default(true)
+  workStartHour           Int      @default(8)
+  workEndHour             Int      @default(18)
+  skipWeekends            Boolean  @default(true)
+  emailEnabled            Boolean  @default(true)
+  smsEnabled              Boolean  @default(true)
+  defaultLanguage         String   @default("sw")
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+  business                Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@index([enabled])
 }
 
 model ReminderLog {
-  id             String    @id @default(cuid())
+  id             String        @id @default(cuid())
   businessId     String
   customerId     String
   invoiceId      String?
   stage          String // DUE_SOON, DUE_DATE, EARLY_OVERDUE, OVERDUE, LONG_OVERDUE
   channel        String // EMAIL, SMS
-  status         String    @default("SCHEDULED") // SCHEDULED, SENT, FAILED, CANCELLED, SKIPPED
-  origin         String    @default("AUTOMATIC") // MANUAL, AUTOMATIC
+  status         String        @default("SCHEDULED") // SCHEDULED, SENT, FAILED, CANCELLED, SKIPPED
+  origin         String        @default("AUTOMATIC") // MANUAL, AUTOMATIC
   templateKey    String?
-  language       String    @default("sw")
-  body           String    @db.Text
+  language       String        @default("sw")
+  body           String        @db.Text
   variables      Json?
   scheduledAt    DateTime?
   sentAt         DateTime?
@@ -1651,12 +1651,12 @@ model ReminderLog {
   balanceAtSend  Float?
   daysOverdue    Int?
   sentByUserId   String?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-  business       Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  customer       Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  business       Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer       Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
   invoice        SalesInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
-  sentByUser     User?     @relation("ReminderSentBy", fields: [sentByUserId], references: [id], onDelete: SetNull)
+  sentByUser     User?         @relation("ReminderSentBy", fields: [sentByUserId], references: [id], onDelete: SetNull)
 
   @@index([businessId, customerId, createdAt])
   @@index([businessId, invoiceId, createdAt])
@@ -1665,21 +1665,21 @@ model ReminderLog {
 }
 
 model CustomerReminderPreference {
-  id               String    @id @default(cuid())
-  businessId       String
-  customerId       String    @unique
-  optedOut         Boolean   @default(false)
-  optedOutAt       DateTime?
-  optOutReason     String?
-  emailEnabled     Boolean   @default(true)
-  smsEnabled       Boolean   @default(true)
-  preferredChannel String    @default("EMAIL") // EMAIL, SMS
-  preferredLanguage String   @default("sw") // sw, en
-  notes            String?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
-  business         Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  customer         Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  id                String    @id @default(cuid())
+  businessId        String
+  customerId        String    @unique
+  optedOut          Boolean   @default(false)
+  optedOutAt        DateTime?
+  optOutReason      String?
+  emailEnabled      Boolean   @default(true)
+  smsEnabled        Boolean   @default(true)
+  preferredChannel  String    @default("EMAIL") // EMAIL, SMS
+  preferredLanguage String    @default("sw") // sw, en
+  notes             String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  business          Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer          Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
   @@unique([businessId, customerId])
   @@index([businessId])
@@ -1688,7 +1688,7 @@ model CustomerReminderPreference {
 model CopilotMessage {
   id             String              @id @default(cuid())
   conversationId String
-  role           String              // 'user' | 'assistant'
+  role           String // 'user' | 'assistant'
   content        String
   toolCalls      String[]            @default([])
   createdAt      DateTime            @default(now())

@@ -2155,7 +2155,7 @@ export class BusinessService {
             businessId,
             name: cleanName,
             code: categoryCode,
-            description: dto.description,
+            description: dto.description?.trim() || null,
             budgetLimit: dto.budgetLimit,
             budgetPeriod: dto.budgetPeriod,
             isActive: true,

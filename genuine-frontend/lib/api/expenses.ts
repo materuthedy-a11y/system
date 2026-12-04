@@ -90,7 +90,7 @@ export interface ExpenseOptions {
   categories: Array<{ id: string; name: string; code: string; budgetLimit?: number | null; budgetPeriod?: string | null }>;
   locations: Array<{ id: string; name: string; code: string }>;
   suppliers: Array<{ id: string; name: string; supplierCode: string }>;
-  paymentMethods: Array<{ id: string; name: string; methodType: string; requiresReference: boolean }>;
+  paymentMethods: Array<{ id: string; name: string; methodType: string; requiresReference: boolean; isDefault?: boolean }>;
   currency: string;
   /** False for location-restricted staff: they must choose one of their locations. */
   businessWideAllowed?: boolean;
@@ -121,6 +121,12 @@ export interface ExpensePage {
 export const expensesAPI = {
   async options() {
     return unwrap<ExpenseOptions>(await apiClient.get('/payments/expenses/options'));
+  },
+  /** All expense categories, inactive included (for filtering historical expenses). */
+  async categories() {
+    return unwrap<Array<{ id: string; name: string; code: string; isActive: boolean }>>(
+      await apiClient.get('/payments/expenses/categories'),
+    );
   },
   async list(filters: ExpenseFilters = {}) {
     return unwrap<ExpensePage>(await apiClient.get('/payments/expenses', { params: filters }));

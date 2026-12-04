@@ -16,9 +16,11 @@ describe('PaymentsService supplier account payments', () => {
       },
       accountingPeriod: { findFirst: jest.fn().mockResolvedValue(null) },
       businessSettings: { findUnique: jest.fn().mockResolvedValue(null) },
+      business: { findUnique: jest.fn().mockResolvedValue({ timezone: 'Africa/Dar_es_Salaam' }) },
       supplier: { findFirst: jest.fn().mockResolvedValue(supplier) },
       payment: {
         findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn().mockResolvedValue({ id: 'payment-1' }),
       },
       auditLog: { create: jest.fn().mockResolvedValue({}) },
@@ -536,6 +538,8 @@ describe('PaymentsService financial report consistency', () => {
       inventoryMovement: { findMany: jest.fn().mockResolvedValue([]) },
       stockBalance: { findMany: jest.fn().mockResolvedValue([]) },
       accountingPeriod: { findFirst: jest.fn().mockResolvedValue(null) },
+      customer: { findMany: jest.fn().mockResolvedValue([]) },
+      supplier: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const inventory = {
       getStockValuationReport: jest

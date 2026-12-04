@@ -17,9 +17,14 @@ async function bootstrap() {
   // Bound JSON size while allowing base64 request overhead.
   app.use(express.json({ limit: '8mb' }));
   app.use(express.urlencoded({ extended: true, limit: '8mb' }));
-  // Trust the first proxy hop (Railway/hosting LB) so req.ip reflects the real
-  // client via X-Forwarded-For — required for correct per-IP rate limiting.
-  app.getHttpAdapter().getInstance().set('trust proxy', 1);
+  // Number of proxy hops in front of the API that append to X-Forwarded-For, so req.ip is the
+  // real client (per-IP rate limits and audit IPs depend on it). 1 = one load balancer. When the
+  // web app calls the API through its public URL, the request passes the host's edge twice
+  // (browser → edge → web → edge → API): use 2, or every user shares the web server's address.
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .set('trust proxy', Number(process.env.TRUST_PROXY ?? 1));
 
   const bodyParserErrorHandler: ErrorRequestHandler = (error, _request, response, next) => {
     const type = (error as { type?: unknown } | null)?.type;

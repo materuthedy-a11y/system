@@ -4,6 +4,7 @@ import {
   BadRequestException,
   UnauthorizedException,
   ConflictException,
+  NotFoundException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -14,6 +15,8 @@ import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../common/logger/logger.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { durationSeconds } from './session-lifetime';
+import { tokenDigest, tokenMatches } from './token-digest';
+import { isStrongPassword } from '../common/validators/password-policy';
 import {
   RegisterDto,
   LoginDto,
@@ -28,6 +31,8 @@ import {
 const RESET_LINK_MESSAGE =
   'This password reset link is invalid or has already been used. Please request a new one.';
 const MAX_AVATAR_BYTES = 5_000_000;
+// Compared against when the email is unknown so a sign-in attempt takes the same time either way.
+const TIMING_EQUALIZER_HASH = bcrypt.hashSync('timing-equalizer-not-a-password', 10);
 
 @Injectable()
 export class AuthService {
@@ -198,7 +203,7 @@ export class AuthService {
             data: {
               id: sessionId,
               userId: user.id,
-              refreshTokenHash: await bcrypt.hash(tokens.refreshToken, 10),
+              refreshTokenHash: tokenDigest(tokens.refreshToken),
               ipAddress,
               userAgent,
               expiresAt: this._sessionIdleExpiry(now, absoluteExpiresAt),
@@ -268,6 +273,21 @@ export class AuthService {
     });
 
     if (!user) {
+      await bcrypt.compare(dto.password, TIMING_EQUALIZER_HASH);
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
+    // Verify the password before revealing anything about the account or its workspace.
+    const isPasswordValid = await bcrypt.compare(dto.password, user.passwordHash);
+    if (!isPasswordValid) {
+      this.logger.warn(`[AUTH] Invalid password for ${normalizedEmail}`);
+      await this.recordLoginFailure(
+        user.businessId,
+        user.id,
+        ipAddress,
+        userAgent,
+        'Invalid credentials',
+      );
       throw new UnauthorizedException('Invalid credentials');
     }
 
@@ -284,19 +304,6 @@ export class AuthService {
         'Inactive account',
       );
       throw new UnauthorizedException('User account is deactivated');
-    }
-
-    const isPasswordValid = await bcrypt.compare(dto.password, user.passwordHash);
-    if (!isPasswordValid) {
-      this.logger.warn(`[AUTH] Invalid password for ${normalizedEmail}`);
-      await this.recordLoginFailure(
-        user.businessId,
-        user.id,
-        ipAddress,
-        userAgent,
-        'Invalid credentials',
-      );
-      throw new UnauthorizedException('Invalid credentials');
     }
 
     // Bring older businesses' built-in roles up to date as new permissions ship.
@@ -319,7 +326,7 @@ export class AuthService {
       sessionId,
     );
 
-    const refreshTokenHash = await bcrypt.hash(tokens.refreshToken, 10);
+    const refreshTokenHash = tokenDigest(tokens.refreshToken);
     const now = new Date();
     const absoluteExpiresAt = this._sessionAbsoluteExpiry(now);
     await this.prisma.$transaction([
@@ -362,6 +369,9 @@ export class AuthService {
       refreshTokenCookie: tokens.refreshToken,
       idleExpiresAt: this._sessionIdleExpiry(now, absoluteExpiresAt).toISOString(),
       absoluteExpiresAt: absoluteExpiresAt.toISOString(),
+      // Older accounts may still use a password set before the strength rules; the app asks
+      // them to change it. Only the verdict leaves the server, never the password.
+      passwordChangeRecommended: !isStrongPassword(dto.password),
       user: {
         id: user.id,
         email: user.email,
@@ -417,7 +427,7 @@ export class AuthService {
 
     let matchedSession: (typeof sessions)[number] | undefined;
     for (const session of sessions) {
-      if (await bcrypt.compare(refreshTokenValue, session.refreshTokenHash)) {
+      if (await tokenMatches(refreshTokenValue, session.refreshTokenHash, { allowLegacy: true })) {
         matchedSession = session;
         break;
       }
@@ -476,7 +486,7 @@ export class AuthService {
       },
       { secret: this.config.get('JWT_REFRESH_SECRET'), expiresIn: refreshLifetime },
     );
-    const refreshTokenHash = await bcrypt.hash(rotatedRefreshToken, 10);
+    const refreshTokenHash = tokenDigest(rotatedRefreshToken);
     const idleExpiry = this._sessionIdleExpiry(nowAfterLookup, matchedSession.absoluteExpiresAt);
     const rotated = await this.prisma.$transaction((tx) =>
       tx.userSession.updateMany({
@@ -544,7 +554,10 @@ export class AuthService {
       where: { email: normalizedEmail },
     });
 
-    if (!user) {
+    // Unknown and deactivated accounts get the same answer and no link: a deactivated
+    // user could not sign in with a new password anyway.
+    if (!user || !user.isActive) {
+      if (!user) await bcrypt.compare(normalizedEmail, TIMING_EQUALIZER_HASH);
       return {
         message: 'If email exists, password reset link has been sent',
       };
@@ -563,7 +576,7 @@ export class AuthService {
       },
     );
 
-    const tokenHash = await bcrypt.hash(resetToken, 10);
+    const tokenHash = tokenDigest(resetToken);
     await this.prisma.user.update({
       where: { id: user.id },
       data: {
@@ -572,7 +585,9 @@ export class AuthService {
       },
     });
 
-    await this._sendPasswordResetEmail(user.businessId, user.email, user.firstName, resetToken);
+    // Not awaited: a direct platform SMTP send can take seconds, and a slower answer for real
+    // accounts would reveal which emails are registered. The helper never throws.
+    void this._sendPasswordResetEmail(user.businessId, user.email, user.firstName, resetToken);
 
     return {
       message: 'If email exists, password reset link has been sent',
@@ -600,10 +615,10 @@ export class AuthService {
     });
 
     if (!user) {
-      throw new BadRequestException('User not found');
+      throw new UnauthorizedException(RESET_LINK_MESSAGE);
     }
 
-    const isTokenValid = await bcrypt.compare(dto.token, user.passwordResetTokenHash || '');
+    const isTokenValid = await tokenMatches(dto.token, user.passwordResetTokenHash);
     if (!isTokenValid) {
       throw new UnauthorizedException(RESET_LINK_MESSAGE);
     }
@@ -665,8 +680,14 @@ export class AuthService {
     }
 
     const isCurrentPasswordValid = await bcrypt.compare(currentPassword, user.passwordHash);
+    // 400, not 401: the session is valid, only the typed password is wrong.
     if (!isCurrentPasswordValid) {
-      throw new UnauthorizedException('Current password is incorrect');
+      throw new BadRequestException('Current password is incorrect');
+    }
+    if (await bcrypt.compare(dto.newPassword, user.passwordHash)) {
+      throw new BadRequestException(
+        'Choose a new password that is different from your current one',
+      );
     }
 
     const hashedPassword = await bcrypt.hash(dto.newPassword, 10);
@@ -742,7 +763,7 @@ export class AuthService {
 
   async revokeSession(userId: string, sessionId: string): Promise<{ message: string }> {
     const result = await this.prisma.userSession.deleteMany({ where: { id: sessionId, userId } });
-    if (result.count !== 1) throw new UnauthorizedException('Session not found or already ended');
+    if (result.count !== 1) throw new NotFoundException('Session not found or already ended');
     return { message: 'Session signed out successfully' };
   }
 
@@ -1248,6 +1269,7 @@ export class AuthService {
       (ur) =>
         ur.role.name === 'Owner' && ur.role.isSystem && ur.role.businessId === user.businessId,
     );
+    if (!user) await bcrypt.compare(dto.password, TIMING_EQUALIZER_HASH);
     const business = user?.business;
     const restorable =
       !!business?.deletedAt &&

@@ -113,7 +113,7 @@ export class CreateAccountingPeriodDto {
   @IsDateString()
   endDate: string;
   @IsOptional()
-  @IsEnum(['OPEN'])
+  @IsIn(['OPEN'])
   status?: 'OPEN';
 }
 
@@ -155,8 +155,9 @@ export class PaymentListQueryDto {
   @IsIn(['INFLOW', 'OUTFLOW'])
   direction?: 'INFLOW' | 'OUTFLOW';
   @IsOptional()
-  @IsIn(['SALES_INVOICE', 'PURCHASE_ORDER', 'SUPPLIER_ACCOUNT', 'EXPENSE', 'OTHER'])
-  sourceType?: 'SALES_INVOICE' | 'PURCHASE_ORDER' | 'SUPPLIER_ACCOUNT' | 'EXPENSE' | 'OTHER';
+  @IsIn(['SALES_INVOICE', 'PURCHASE_ORDER', 'SUPPLIER_ACCOUNT', 'SALES_RETURN', 'EXPENSE', 'OTHER'])
+  sourceType?:
+    'SALES_INVOICE' | 'PURCHASE_ORDER' | 'SUPPLIER_ACCOUNT' | 'SALES_RETURN' | 'EXPENSE' | 'OTHER';
   @IsOptional()
   @IsString()
   @MaxLength(160)
@@ -191,7 +192,7 @@ export class FinancialReportQueryDto {
   @IsDateString()
   dateTo?: string;
   @IsOptional()
-  @IsEnum(['DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY'])
+  @IsIn(['DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY'])
   groupBy?: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'YEARLY';
   @IsOptional()
   @IsString()

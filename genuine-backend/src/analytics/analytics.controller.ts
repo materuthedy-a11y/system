@@ -146,8 +146,10 @@ export class AnalyticsController {
   @ApiOperation({
     summary: 'Get forward-looking cash flow forecast (expected receipts vs committed payables)',
   })
-  cashFlow(@Business() businessId: string) {
-    return this.analytics.getCashFlowForecast(businessId);
+  cashFlow(@Business() businessId: string, @UserId() userId: string) {
+    return this.run('cash-flow-forecast', businessId, userId, {}, () =>
+      this.analytics.getCashFlowForecast(businessId),
+    );
   }
 
   @Get('forecast')
@@ -242,6 +244,7 @@ export class AnalyticsController {
     @Query() filter: ExportFilterDto,
     @Res() response: Response,
   ) {
+    await this.analytics.assertReportAccess(businessId, userId);
     const result = await this.analytics.exportReport(businessId, filter);
     await this.analytics.recordReportAccess(
       businessId,
@@ -281,6 +284,9 @@ export class AnalyticsController {
     filter: unknown,
     execute: () => Promise<T>,
   ) {
+    // Report settings hold no business figures; every other report is business-wide.
+    if (reportName !== 'report-settings')
+      await this.analytics.assertReportAccess(businessId, userId);
     const result = await execute();
     const summary = Array.isArray(result)
       ? { rowCount: result.length }

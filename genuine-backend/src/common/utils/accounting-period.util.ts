@@ -51,6 +51,30 @@ export function businessDayBounds(day: string, timeZone: string): { start: Date;
   return { start, end: new Date(next.getTime() - 1) };
 }
 
+/** Calendar day (YYYY-MM-DD) of an instant in the business time zone (UTC if the zone is invalid). */
+export function businessLocalDay(date: Date, timeZone: string): string {
+  const format = (zone: string) =>
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: zone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  try {
+    return format(timeZone);
+  } catch {
+    return format('UTC');
+  }
+}
+
+/** True for an existing YYYY-MM-DD day (rejects e.g. 2026-02-30, which Date would roll over). */
+export function isRealCalendarDay(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!match) return false;
+  const day = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return day.toISOString().slice(0, 10) === match[0];
+}
+
 /** Reject posting dates inside locked or closed business periods. */
 export async function assertAccountingPeriodOpen(
   tx: Prisma.TransactionClient,

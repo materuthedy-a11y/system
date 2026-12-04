@@ -64,7 +64,13 @@ export default function SupplierDetailPage() {
     if (!canRecordPayment) return;
     let active = true;
     financeAPI.paymentMethods()
-      .then((methods) => { if (active) setPaymentMethods(methods.filter((method) => method.isActive)); })
+      .then((methods) => {
+        if (!active) return;
+        const usable = methods.filter((method) => method.isActive);
+        setPaymentMethods(usable);
+        // Preselect the business default, as the invoice and purchase-order payment forms do.
+        setPaymentMethodId((current) => current || usable.find((method) => method.isDefault)?.id || '');
+      })
       .catch((cause) => { if (active) setPaymentMethodsError(getApiError(cause, 'Could not load payment methods.')); });
     return () => { active = false; };
   }, [canRecordPayment]);

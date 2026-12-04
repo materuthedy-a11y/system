@@ -25,6 +25,7 @@ const envSchema = z
       .default('12h'),
     PORT: z.coerce.number().int().min(1).max(65535).optional(),
     API_PORT: z.coerce.number().int().min(1).max(65535).default(3002),
+    TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(1),
     CORS_ORIGIN: z.string().default('http://localhost:3000'),
     FRONTEND_URL: z.string().default('http://localhost:3000'),
     NOTIFICATION_CONFIG_ENCRYPTION_KEY: z.string().optional(),

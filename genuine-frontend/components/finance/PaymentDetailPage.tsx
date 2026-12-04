@@ -22,6 +22,8 @@ function sourceDetails(payment: FinancePayment) {
   if (payment.poId) return { label: payment.po?.poNumber || payment.sourceReference || 'Purchase order', href: `/dashboard/purchases/orders/${payment.poId}`, permission: 'purchases.view' };
   if (payment.expenseId) return { label: payment.expense?.expenseNumber || payment.sourceReference || 'Expense', href: `/dashboard/expenses/${payment.expenseId}`, permission: 'expenses.view' };
   if (payment.sourceType === 'SUPPLIER_ACCOUNT' && payment.supplierId) return { label: payment.counterpartyName || payment.sourceReference || 'Supplier account', href: `/dashboard/suppliers/${payment.supplierId}`, permission: 'suppliers.view' };
+  // Refunds point at the return; there is no single-return page, so open the returns register.
+  if (payment.sourceType === 'SALES_RETURN') return { label: `Return ${payment.sourceReference || ''}`.trim(), href: '/dashboard/sales/returns', permission: 'sales.view' };
   return null;
 }
 

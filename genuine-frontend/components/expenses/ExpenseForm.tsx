@@ -1,12 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Loader2, Plus, Save, Trash2 } from 'lucide-react';
 import { expensesAPI, type ExpenseInput, type ExpenseOptions, type ExpenseRecord } from '@/lib/api/expenses';
 import { getApiError } from '@/lib/api';
-import { notify } from '@/components/ui/AppToaster';
+import { notify, toastInvalidField } from '@/components/ui/AppToaster';
 import { useAuthStore } from '@/store/authStore';
 import { useWorkspaceStore } from '@/store/workspaceStore';
 import { Input } from '@/components/ui/forms/input';
@@ -31,7 +31,9 @@ export default function ExpenseForm({ mode, expense }: { mode: 'create' | 'edit'
   const [options, setOptions] = useState<ExpenseOptions | null>(null);
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setErrorState] = useState<string>('');
+  // Every error shown on the page is also raised as a toast (duplicates are collapsed by notify).
+  const setError = useCallback((message: string) => { setErrorState(message); if (message) notify.error(message); }, []);
   const [expenseDate, setExpenseDate] = useState(inputDate(expense?.expenseDate));
   const [description, setDescription] = useState(expense?.description || '');
   const [reference, setReference] = useState(expense?.reference || '');
@@ -57,7 +59,7 @@ export default function ExpenseForm({ mode, expense }: { mode: 'create' | 'edit'
       .catch((cause) => { if (active) setError(getApiError(cause, 'Could not load expense categories and business options.')); })
       .finally(() => { if (active) setLoadingOptions(false); });
     return () => { active = false; };
-  }, []);
+  }, [setError]);
 
   useEffect(() => {
     if (!expense && locationId === undefined && activeLocation?.id && options?.locations.some((location) => location.id === activeLocation.id)) setLocationId(activeLocation.id);
@@ -102,7 +104,7 @@ export default function ExpenseForm({ mode, expense }: { mode: 'create' | 'edit'
       else {
         setExpenseDate(inputDate()); setDescription(''); setReference(''); setSupplierId(''); setAttachmentUrl('');
         setPaymentMethodId(''); setNotes(''); setBudgetCode(''); setItems([newItem()]);
-        setError('Draft created. Your role can create expenses but cannot open saved drafts; ask an administrator for expenses.view if you need to review them.');
+        setErrorState('Draft created. Your role can create expenses but cannot open saved drafts; ask an administrator for expenses.view if you need to review them.');
       }
     } catch (cause) { const message = getApiError(cause, mode === 'create' ? 'Could not create this expense.' : 'Could not save this expense.'); setError(message); notify.error(message); }
     finally { setSaving(false); }
@@ -114,7 +116,7 @@ export default function ExpenseForm({ mode, expense }: { mode: 'create' | 'edit'
   return <div className="mx-auto min-w-0 max-w-4xl space-y-5">
     <div><Link href={mode === 'edit' && expense ? `/dashboard/expenses/${expense.id}` : permissions.includes('expenses.view') ? '/dashboard/expenses' : '/dashboard'} className="ui-back-link text-xs font-semibold text-emerald-800 underline underline-offset-4 dark:text-emerald-300">← {permissions.includes('expenses.view') ? 'Back to expenses' : 'Back to workspace'}</Link><p className="mt-4 text-xs font-bold uppercase tracking-[0.14em] text-[#7a6214] dark:text-[var(--warning)]">Expenses</p><h1 className="mt-1 text-2xl font-semibold text-[var(--text-1)] dark:text-white">{mode === 'create' ? 'New expense' : 'Edit expense draft'}</h1><p className="mt-1 text-sm text-[var(--text-3)]">Record the expense details first. Payment can only be recorded after approval.</p></div>
     {error ? <div role="alert" className="flex gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/20 dark:text-rose-200"><AlertCircle size={17} className="mt-0.5 shrink-0"/>{error}</div> : null}
-    {loadingOptions ? <div role="status" className={`${panel} grid min-h-32 place-items-center text-sm text-[var(--text-3)] dark:text-[var(--text-3)]`}><span className="flex items-center gap-2"><Loader2 size={17} className="animate-spin"/>Loading business options…</span></div> : !options ? <section className={panel}><p className="text-sm text-[var(--text-3)]">Expense options could not load. Use Refresh or sign in with expense access.</p><button type="button" onClick={() => { setLoadingOptions(true); expensesAPI.options().then(setOptions).catch((cause) => setError(getApiError(cause, 'Could not load expense options.'))).finally(() => setLoadingOptions(false)); }} className="mt-3 min-h-9 rounded-lg border border-[var(--border-2)] px-3 text-xs font-semibold dark:border-white/10">Retry</button></section> : <form onSubmit={(event) => void submit(event)} className="space-y-4">
+    {loadingOptions ? <div role="status" className={`${panel} grid min-h-32 place-items-center text-sm text-[var(--text-3)] dark:text-[var(--text-3)]`}><span className="flex items-center gap-2"><Loader2 size={17} className="animate-spin"/>Loading business options…</span></div> : !options ? <section className={panel}><p className="text-sm text-[var(--text-3)]">Expense options could not load. Use Refresh or sign in with expense access.</p><button type="button" onClick={() => { setLoadingOptions(true); expensesAPI.options().then(setOptions).catch((cause) => setError(getApiError(cause, 'Could not load expense options.'))).finally(() => setLoadingOptions(false)); }} className="mt-3 min-h-9 rounded-lg border border-[var(--border-2)] px-3 text-xs font-semibold dark:border-white/10">Retry</button></section> : <form onInvalidCapture={toastInvalidField} onSubmit={(event) => void submit(event)} className="space-y-4">
       <section className={panel}><h2 className="mb-4 text-sm font-bold text-[var(--text-1)] dark:text-white">Expense details</h2><div className="grid gap-4 sm:grid-cols-2">
         <label className="text-xs font-semibold sm:col-span-2">Description *<Input required maxLength={1000} className={`${input} mt-1.5`} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="e.g. Monthly shop rent"/></label>
         <label className="text-xs font-semibold">Expense date *<Input required type="date" className={`${input} mt-1.5`} value={expenseDate} onChange={(event) => setExpenseDate(event.target.value)}/></label>

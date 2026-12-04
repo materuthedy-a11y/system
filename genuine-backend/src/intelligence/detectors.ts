@@ -57,7 +57,7 @@ export const salesDeclineDetector: Detector = async ({ prisma, businessId, locat
         issuedDate: { gte: start, lte: end },
         ...(scope ? { locationId: scope } : {}),
       },
-      _sum: { totalAmount: true },
+      _sum: { totalAmount: true, taxAmount: true },
       _count: { _all: true },
     }),
     prisma.salesInvoice.groupBy({
@@ -68,32 +68,50 @@ export const salesDeclineDetector: Detector = async ({ prisma, businessId, locat
         issuedDate: { gte: prevStart, lt: start },
         ...(scope ? { locationId: scope } : {}),
       },
-      _sum: { totalAmount: true },
+      _sum: { totalAmount: true, taxAmount: true },
       _count: { _all: true },
     }),
-    prisma.salesReturn.aggregate({
+    prisma.salesReturn.findMany({
       where: {
         businessId,
         status: { in: ['RECEIVED', 'COMPLETED'] },
         returnDate: { gte: start, lte: end },
         ...(scope ? { invoice: { locationId: scope } } : {}),
       },
-      _sum: { totalAmount: true },
+      select: { totalAmount: true, invoice: { select: { totalAmount: true, taxAmount: true } } },
     }),
-    prisma.salesReturn.aggregate({
+    prisma.salesReturn.findMany({
       where: {
         businessId,
         status: { in: ['RECEIVED', 'COMPLETED'] },
         returnDate: { gte: prevStart, lt: start },
         ...(scope ? { invoice: { locationId: scope } } : {}),
       },
-      _sum: { totalAmount: true },
+      select: { totalAmount: true, invoice: { select: { totalAmount: true, taxAmount: true } } },
     }),
   ]);
-  const retCur = money(curRet._sum.totalAmount || 0);
-  const retPrev = money(prevRet._sum.totalAmount || 0);
-  const curRevenue = money(cur.reduce((s, r) => s + (r._sum.totalAmount || 0), 0) - retCur);
-  const prevRevenue = money(prev.reduce((s, r) => s + (r._sum.totalAmount || 0), 0) - retPrev);
+  // Net revenue as in Reports: invoices less tax, less returns net of their invoice's tax share.
+  const netReturns = (
+    rows: Array<{
+      totalAmount: number;
+      invoice: { totalAmount: number; taxAmount: number } | null;
+    }>,
+  ) =>
+    rows.reduce(
+      (sum, row) =>
+        sum +
+        row.totalAmount *
+          (1 -
+            (row.invoice && row.invoice.totalAmount > 0
+              ? row.invoice.taxAmount / row.invoice.totalAmount
+              : 0)),
+      0,
+    );
+  const netInvoices = (
+    rows: Array<{ _sum: { totalAmount: number | null; taxAmount: number | null } }>,
+  ) => rows.reduce((sum, row) => sum + (row._sum.totalAmount || 0) - (row._sum.taxAmount || 0), 0);
+  const curRevenue = money(netInvoices(cur) - netReturns(curRet));
+  const prevRevenue = money(netInvoices(prev) - netReturns(prevRet));
   const curCount = cur.reduce((s, r) => s + r._count._all, 0);
   const prevCount = prev.reduce((s, r) => s + r._count._all, 0);
   if (prevRevenue < 1 || prevCount < 3) return drafts;
@@ -108,7 +126,7 @@ export const salesDeclineDetector: Detector = async ({ prisma, businessId, locat
     title: `Sales down ${Math.round(declinePct)}% vs the previous 30 days`,
     summary: `Net revenue was ${money(curRevenue)} over the last 30 days versus ${money(prevRevenue)} in the prior 30 days (${curCount} vs ${prevCount} invoices).`,
     detail:
-      'Compares issued (non-draft, non-cancelled) invoices net of received sales returns over two consecutive 30-day windows. Returns are included so the comparison reflects money actually kept.',
+      'Compares net revenue (issued non-draft, non-cancelled invoices excluding sales tax, less received sales returns net of tax — the same rule as Reports) over two consecutive 30-day windows.',
     evidence: {
       currentRevenue: curRevenue,
       previousRevenue: prevRevenue,

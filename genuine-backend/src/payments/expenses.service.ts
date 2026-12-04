@@ -9,6 +9,11 @@ import { Prisma, ExpenseCategory } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { accessibleLocationIds } from '../common/utils/location-access.util';
 import {
+  businessDayBounds,
+  businessLocalDay,
+  isRealCalendarDay,
+} from '../common/utils/accounting-period.util';
+import {
   CreateExpenseDto,
   CreateExpenseItemDto,
   ExpenseFilterDto,
@@ -43,8 +48,14 @@ export class ExpensesService {
   async createCategory(businessId: string, userId: string, dto: CreateExpenseCategoryDto) {
     this.validateBudgetPair(dto.budgetLimit, dto.budgetPeriod);
     const name = dto.name.trim();
+    if (!name) throw new BadRequestException('Category name cannot be empty');
     const code = this.normalizeCode(dto.code || name);
-    if (!name || !code) throw new BadRequestException('Category name and code are required');
+    if (!code)
+      throw new BadRequestException(
+        dto.code
+          ? 'Category code must contain letters or numbers'
+          : 'Category name must contain letters or numbers to generate a code',
+      );
     try {
       const category = await this.prisma.$transaction(async (tx) => {
         const row = await tx.expenseCategory.create({
@@ -139,9 +150,7 @@ export class ExpensesService {
     await this.assertExpenseScope(businessId, userId, dto.locationId, 'target');
     if (dto.isPaid)
       throw new BadRequestException('Expenses must be approved and paid through the workflow');
-    const expenseDate = dto.expenseDate ? new Date(dto.expenseDate) : new Date();
-    if (!Number.isFinite(expenseDate.getTime()))
-      throw new BadRequestException('Invalid expenseDate');
+    const expenseDate = dto.expenseDate ? this.parseExpenseDate(dto.expenseDate) : new Date();
     const items = this.prepareItems(dto.items, dto.expenseCategoryId);
     const amount = this.sumItems(items);
     this.assertTotal(dto.totalAmount, amount);
@@ -243,7 +252,7 @@ export class ExpensesService {
 
   async getExpenseOptions(businessId: string, userId: string) {
     const accessibleIds = await accessibleLocationIds(this.prisma, businessId, userId);
-    const [categories, locations, suppliers, paymentMethods, business] = await Promise.all([
+    const [categories, locations, suppliers, methods, business, settings] = await Promise.all([
       this.prisma.expenseCategory.findMany({
         where: { businessId, isActive: true },
         orderBy: { name: 'asc' },
@@ -269,7 +278,16 @@ export class ExpensesService {
         select: { id: true, name: true, methodType: true, requiresReference: true },
       }),
       this.prisma.business.findUnique({ where: { id: businessId }, select: { currency: true } }),
+      this.prisma.businessSettings.findUnique({
+        where: { businessId },
+        select: { defaultPaymentMethodId: true },
+      }),
     ]);
+    // The business default lets the pay form preselect a sensible method.
+    const paymentMethods = methods.map((method) => ({
+      ...method,
+      isDefault: method.id === settings?.defaultPaymentMethodId,
+    }));
     return {
       categories,
       locations,
@@ -291,8 +309,7 @@ export class ExpensesService {
       });
       if (!location) throw new NotFoundException('Location not found');
     }
-    if (filter.fromDate && filter.toDate && filter.fromDate > filter.toDate)
-      throw new BadRequestException('fromDate must be on or before toDate');
+    const dateRange = await this.parseDateRange(businessId, filter.fromDate, filter.toDate);
     if (filter.minAmount != null && filter.maxAmount != null && filter.minAmount > filter.maxAmount)
       throw new BadRequestException('minAmount must be less than or equal to maxAmount');
     const page = filter.page ?? 1;
@@ -329,14 +346,7 @@ export class ExpensesService {
       ],
       ...(filter.status && { status: filter.status }),
       ...(filter.supplierId && { supplierId: filter.supplierId }),
-      ...(filter.fromDate || filter.toDate
-        ? {
-            expenseDate: {
-              ...(filter.fromDate && { gte: new Date(`${filter.fromDate}T00:00:00.000Z`) }),
-              ...(filter.toDate && { lte: new Date(`${filter.toDate}T23:59:59.999Z`) }),
-            },
-          }
-        : {}),
+      ...(dateRange && { expenseDate: dateRange }),
       ...(filter.minAmount != null || filter.maxAmount != null
         ? {
             amount: {
@@ -399,9 +409,9 @@ export class ExpensesService {
         await this.assertExpenseScope(businessId, userId, dto.locationId, 'target');
       if (before.status !== ExpenseStatus.DRAFT)
         throw new ConflictException('Only draft expenses can be updated');
-      const expenseDate = dto.expenseDate ? new Date(dto.expenseDate) : before.expenseDate;
-      if (!Number.isFinite(expenseDate.getTime()))
-        throw new BadRequestException('Invalid expenseDate');
+      const expenseDate = dto.expenseDate
+        ? this.parseExpenseDate(dto.expenseDate)
+        : before.expenseDate;
       await this.assertPeriodOpen(tx, businessId, expenseDate);
 
       const inputItems = dto.items
@@ -429,20 +439,33 @@ export class ExpensesService {
             : (dto.paymentMethodId ?? undefined),
       });
 
-      const reference = dto.reference !== undefined ? dto.reference : dto.referenceNumber;
-      const attachment = dto.attachmentUrl !== undefined ? dto.attachmentUrl : dto.attachment;
-      if (attachment !== undefined) this.validateAttachmentUrl(attachment);
+      // Same normalisation as create: trimmed text, empty → null; description is required,
+      // so clearing it falls back to the item descriptions or "Business expense".
+      const text = (value: string | null | undefined) =>
+        value === undefined ? undefined : value?.trim() || null;
+      const reference = text(dto.reference !== undefined ? dto.reference : dto.referenceNumber);
+      const attachment = text(dto.attachmentUrl !== undefined ? dto.attachmentUrl : dto.attachment);
+      if (attachment) this.validateAttachmentUrl(attachment);
+      const description =
+        dto.description === undefined
+          ? undefined
+          : dto.description?.trim() ||
+            (inputItems ?? before.items)
+              .map((item) => item.description?.trim())
+              .filter(Boolean)
+              .join('; ') ||
+            'Business expense';
       const updated = await tx.expense.update({
         where: { id },
         data: {
           categoryId: mainCategoryId,
           amount,
           ...(dto.expenseDate !== undefined && { expenseDate }),
-          ...(dto.description !== undefined && { description: dto.description }),
+          ...(description !== undefined && { description }),
           ...(reference !== undefined && { reference }),
           ...(attachment !== undefined && { attachmentUrl: attachment }),
-          ...(dto.notes !== undefined && { notes: dto.notes }),
-          ...(dto.budgetCode !== undefined && { budgetCode: dto.budgetCode }),
+          ...(dto.notes !== undefined && { notes: text(dto.notes) }),
+          ...(dto.budgetCode !== undefined && { budgetCode: text(dto.budgetCode) }),
           ...(dto.locationId !== undefined && { locationId: dto.locationId ?? null }),
           ...(dto.supplierId !== undefined && { supplierId: dto.supplierId ?? null }),
           ...(dto.paymentMethodId !== undefined && {
@@ -573,7 +596,7 @@ export class ExpensesService {
   }
 
   async getExpenseSummary(businessId: string, from?: string, to?: string, userId?: string) {
-    const range = this.parseDateRange(from, to);
+    const range = await this.parseDateRange(businessId, from, to);
     // Location-restricted staff see totals for their own locations only.
     const accessibleIds = userId
       ? await accessibleLocationIds(this.prisma, businessId, userId)
@@ -647,9 +670,14 @@ export class ExpensesService {
   }
 
   async getBudgetStatus(businessId: string, asOfInput?: string | Date) {
-    const asOf =
-      asOfInput instanceof Date ? asOfInput : asOfInput ? new Date(asOfInput) : new Date();
-    if (!Number.isFinite(asOf.getTime())) throw new BadRequestException('Invalid budget date');
+    const timeZone = await this.businessTimeZone(businessId);
+    let asOf: Date;
+    if (asOfInput instanceof Date) asOf = asOfInput;
+    else if (asOfInput) {
+      if (!isRealCalendarDay(asOfInput) || !/^\d{4}-\d{2}-\d{2}$/.test(asOfInput))
+        throw new BadRequestException('Invalid budget date; use a real calendar date (YYYY-MM-DD)');
+      asOf = businessDayBounds(asOfInput, timeZone).start;
+    } else asOf = new Date();
     const categories = await this.prisma.expenseCategory.findMany({
       where: { businessId, isActive: true, budgetLimit: { not: null } },
       orderBy: { name: 'asc' },
@@ -669,7 +697,11 @@ export class ExpensesService {
             status: 'ON_TRACK' as const,
           };
         }
-        const bounds = this.budgetRange(asOf, category.budgetPeriod as ExpenseBudgetPeriod);
+        const bounds = this.budgetRange(
+          asOf,
+          category.budgetPeriod as ExpenseBudgetPeriod,
+          timeZone,
+        );
         const spent = await this.sumCommittedCategoryItems(
           this.prisma,
           businessId,
@@ -704,8 +736,15 @@ export class ExpensesService {
     const months = monthsInput === undefined ? 6 : Number(monthsInput);
     if (!Number.isInteger(months) || months < 1 || months > 24)
       throw new BadRequestException('months must be an integer between 1 and 24');
-    const now = new Date();
-    const firstMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months + 1, 1));
+    // Months are business-time-zone months (an expense at 01:00 EAT on the 1st is in that month).
+    const timeZone = await this.businessTimeZone(businessId);
+    const today = businessLocalDay(new Date(), timeZone);
+    const [year, monthIndex] = [Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1];
+    const monthKey = (offset: number) =>
+      new Date(Date.UTC(year, monthIndex - offset, 1)).toISOString().slice(0, 7);
+    const firstMonth = businessDayBounds(`${monthKey(months - 1)}-01`, timeZone).start;
+    const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).toISOString().slice(0, 10);
+    const periodEnd = businessDayBounds(lastDay, timeZone).end;
     const accessibleIds = userId
       ? await accessibleLocationIds(this.prisma, businessId, userId)
       : null;
@@ -713,20 +752,16 @@ export class ExpensesService {
       where: {
         businessId,
         status: { in: RECOGNIZED_EXPENSE_STATUSES },
-        expenseDate: { gte: firstMonth, lte: now },
+        expenseDate: { gte: firstMonth, lte: periodEnd },
         ...(accessibleIds ? { locationId: { in: accessibleIds } } : {}),
       },
       include: { category: true, items: { include: { category: true } } },
     });
     const totals = new Map<string, { total: number; byCategory: Map<string, number> }>();
-    for (let index = 0; index < months; index += 1) {
-      const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - index, 1))
-        .toISOString()
-        .slice(0, 7);
-      totals.set(month, { total: 0, byCategory: new Map() });
-    }
+    for (let index = 0; index < months; index += 1)
+      totals.set(monthKey(index), { total: 0, byCategory: new Map() });
     for (const row of rows) {
-      const month = row.expenseDate.toISOString().slice(0, 7);
+      const month = businessLocalDay(row.expenseDate, timeZone).slice(0, 7);
       const bucket = totals.get(month);
       if (!bucket) continue;
       bucket.total += row.amount;
@@ -894,11 +929,16 @@ export class ExpensesService {
     });
     if (categories.length !== ids.length)
       throw new NotFoundException('Expense category not found in this business');
+    const timeZone = await this.businessTimeZone(businessId, tx);
     for (const category of categories) {
       if (!category.isActive)
         throw new ConflictException(`Expense category ${category.name} is inactive`);
       if (category.budgetLimit == null || category.budgetPeriod == null) continue;
-      const bounds = this.budgetRange(expenseDate, category.budgetPeriod as ExpenseBudgetPeriod);
+      const bounds = this.budgetRange(
+        expenseDate,
+        category.budgetPeriod as ExpenseBudgetPeriod,
+        timeZone,
+      );
       const spent = await this.sumCommittedCategoryItems(
         tx,
         businessId,
@@ -940,33 +980,61 @@ export class ExpensesService {
     return roundMoney(result._sum.amount || 0);
   }
 
-  private budgetRange(date: Date, period: ExpenseBudgetPeriod) {
-    const year = date.getUTCFullYear();
-    const month = date.getUTCMonth();
-    let start: Date;
-    let end: Date;
-    if (period === ExpenseBudgetPeriod.MONTHLY) {
-      start = new Date(Date.UTC(year, month, 1));
-      end = new Date(Date.UTC(year, month + 1, 0, 23, 59, 59, 999));
-    } else if (period === ExpenseBudgetPeriod.QUARTERLY) {
-      const firstQuarterMonth = Math.floor(month / 3) * 3;
-      start = new Date(Date.UTC(year, firstQuarterMonth, 1));
-      end = new Date(Date.UTC(year, firstQuarterMonth + 3, 0, 23, 59, 59, 999));
-    } else {
-      start = new Date(Date.UTC(year, 0, 1));
-      end = new Date(Date.UTC(year, 11, 31, 23, 59, 59, 999));
-    }
-    return { start, end };
+  /** Budget window around `date` in whole business-time-zone days (EAT months/quarters/years). */
+  private budgetRange(date: Date, period: ExpenseBudgetPeriod, timeZone: string) {
+    const day = businessLocalDay(date, timeZone);
+    const year = Number(day.slice(0, 4));
+    const month = Number(day.slice(5, 7)) - 1;
+    const [firstMonth, monthCount] =
+      period === ExpenseBudgetPeriod.MONTHLY
+        ? [month, 1]
+        : period === ExpenseBudgetPeriod.QUARTERLY
+          ? [Math.floor(month / 3) * 3, 3]
+          : [0, 12];
+    const iso = (value: Date) => value.toISOString().slice(0, 10);
+    const firstDay = iso(new Date(Date.UTC(year, firstMonth, 1)));
+    const lastDay = iso(new Date(Date.UTC(year, firstMonth + monthCount, 0)));
+    return {
+      start: businessDayBounds(firstDay, timeZone).start,
+      end: businessDayBounds(lastDay, timeZone).end,
+    };
   }
 
-  private parseDateRange(from?: string, to?: string) {
-    if (from && to && from > to)
+  /** Inclusive whole business days; both ends must be real calendar dates. */
+  private async parseDateRange(businessId: string, from?: string, to?: string) {
+    for (const [field, value] of [
+      ['fromDate', from],
+      ['toDate', to],
+    ] as const)
+      if (value && !isRealCalendarDay(value))
+        throw new BadRequestException(`${field} must be a real calendar date (YYYY-MM-DD)`);
+    if (from && to && from.slice(0, 10) > to.slice(0, 10))
       throw new BadRequestException('fromDate must be on or before toDate');
     if (!from && !to) return undefined;
+    const timeZone = await this.businessTimeZone(businessId);
     return {
-      ...(from && { gte: new Date(`${from}T00:00:00.000Z`) }),
-      ...(to && { lte: new Date(`${to}T23:59:59.999Z`) }),
+      ...(from && { gte: businessDayBounds(from, timeZone).start }),
+      ...(to && { lte: businessDayBounds(to, timeZone).end }),
     };
+  }
+
+  /** Expense dates must be real calendar dates; impossible days (2026-02-30) are rejected. */
+  private parseExpenseDate(value: string) {
+    const date = new Date(value);
+    if (!isRealCalendarDay(value) || !Number.isFinite(date.getTime()))
+      throw new BadRequestException('expenseDate must be a real calendar date (YYYY-MM-DD)');
+    return date;
+  }
+
+  private async businessTimeZone(
+    businessId: string,
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    const business = await client.business.findUnique({
+      where: { id: businessId },
+      select: { timezone: true },
+    });
+    return business?.timezone || 'Africa/Dar_es_Salaam';
   }
 
   private validateBudgetPair(limit?: number | null, period?: string | null) {
@@ -985,15 +1053,46 @@ export class ExpensesService {
       .slice(0, 32);
   }
 
+  /**
+   * `EXP-YYYYMM-#####` where YYYYMM is the expense date's month in the business time zone.
+   * Only numeric suffixes take part in the sequence (a custom `EXP-202612-ABC` cannot break
+   * it), and numbers of deleted drafts are never handed out again: their DELETE audit
+   * entries still name them.
+   */
   private async nextExpenseNumber(tx: Prisma.TransactionClient, businessId: string, date: Date) {
-    const prefix = `EXP-${date.getUTCFullYear()}${String(date.getUTCMonth() + 1).padStart(2, '0')}-`;
+    const day = businessLocalDay(date, await this.businessTimeZone(businessId, tx));
+    const prefix = `EXP-${day.slice(0, 4)}${day.slice(5, 7)}-`;
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`expense-number:${businessId}:${prefix}`}, 0)) IS NULL AS locked`;
-    const last = await tx.expense.findFirst({
-      where: { businessId, expenseNumber: { startsWith: prefix } },
-      orderBy: { expenseNumber: 'desc' },
-      select: { expenseNumber: true },
-    });
-    const sequence = last ? Number(last.expenseNumber.slice(prefix.length)) + 1 : 1;
+    const [rows, deleted] = await Promise.all([
+      tx.expense.findMany({
+        where: { businessId, expenseNumber: { startsWith: prefix } },
+        select: { expenseNumber: true },
+      }),
+      tx.auditLog.findMany({
+        where: {
+          businessId,
+          entityType: 'Expense',
+          action: 'DELETE',
+          beforeData: { contains: `"expenseNumber":"${prefix}` },
+        },
+        select: { beforeData: true },
+      }),
+    ]);
+    const numbers = [
+      ...rows.map((row) => row.expenseNumber),
+      ...deleted.map((row) => {
+        try {
+          return String(JSON.parse(row.beforeData || '{}').expenseNumber || '');
+        } catch {
+          return '';
+        }
+      }),
+    ];
+    const highest = numbers.reduce((max, number) => {
+      const suffix = number.startsWith(prefix) ? number.slice(prefix.length) : '';
+      return /^\d+$/.test(suffix) ? Math.max(max, Number(suffix)) : max;
+    }, 0);
+    const sequence = highest + 1;
     if (sequence > 99999)
       throw new ConflictException('Expense number sequence exhausted for this month');
     return `${prefix}${String(sequence).padStart(5, '0')}`;

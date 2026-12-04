@@ -1,32 +1,27 @@
+import { IsStrongPassword } from '../../common/validators/password-policy';
 import { Transform } from 'class-transformer';
-import {
-  IsEmail,
-  IsIn,
-  IsNotEmpty,
-  IsString,
-  MinLength,
-  MaxLength,
-  Matches,
-} from 'class-validator';
+import { IsEmail, IsIn, IsNotEmpty, IsString, MinLength, MaxLength } from 'class-validator';
 
 export class RegisterDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsEmail({}, { message: 'Email must be valid' })
+  @MaxLength(254, { message: 'Email must not exceed 254 characters' })
   email: string;
 
   @IsString()
-  @MinLength(8, { message: 'Password must be at least 8 characters' })
-  @MaxLength(128, { message: 'Password must not exceed 128 characters' })
-  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])/, {
-    message: 'Password must contain uppercase, lowercase, number, and special character',
-  })
+  @IsStrongPassword()
   password: string;
 
   @IsString()
-  @MinLength(2)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @MinLength(2, { message: 'First name must be at least 2 characters' })
+  @MaxLength(60, { message: 'First name must not exceed 60 characters' })
   firstName: string;
 
   @IsString()
-  @MinLength(2)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @MinLength(2, { message: 'Last name must be at least 2 characters' })
+  @MaxLength(60, { message: 'Last name must not exceed 60 characters' })
   lastName: string;
 
   @IsString()

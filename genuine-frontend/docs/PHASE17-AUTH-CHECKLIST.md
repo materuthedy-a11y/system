@@ -1,165 +1,258 @@
-# Phase 17 — Authentication: Checklist ya majaribio
+# Phase 17 — Authentication (Login, Register, Session, Recovery, Security)
 
-Tutapima kipengele kimoja kwa wakati. Kila kipimo kikifaulu, rekodi `GREEN` pamoja na data na response tuliyoona. Kikishindwa, simama hapo, rekebisha chanzo, rudia kipimo hicho, kisha endelea. Tumia mazingira ya development pekee; registration huunda business na owner mpya.
+Checklist hii imeandikwa upya 2026-12-04 baada ya kusoma code yote ya auth: backend `src/auth/*` (controller, service, DTO, JWT strategy, `session-lifetime`), `common/guards/jwt-auth.guard.ts`, `notifications.enqueuePasswordResetEmail`, na frontend `middleware.ts`, `lib/api.ts`, `store/authStore.ts`, `app/{login,register,forgot-password,reset-password}`, `app/dashboard/security`, `app/dashboard/layout.tsx` na `components/auth/SessionTimeoutGuard.tsx`.
 
-## Checkpoint ya 2026-09-30
+**Kanuni:** kila kitu kipimwe kwa kweli (API + DB + browser), bila mocks. Tiki `[x]` inawekwa tu kukiwa na ushahidi. Kosa likipatikana, linarekebishwa kwanza kabla ya kuendelea. Makosa yote yaonekane kwenye toast. Tokens, passwords na reset links haziandikwi kwenye checklist wala logs.
 
-Phase 17 bado haijafungwa. Hifadhi maendeleo haya ili tuendelee hapa tutakaporudi:
+**Mazingira ya majaribio:** frontend `http://localhost:3001`, backend `http://localhost:3002`. Port 3000 ni project nyingine, haiguswi. Akaunti ni za majaribio `ph17.*`. Barua za reset zinapitia tenant B (local SMTP sink `127.0.0.1:1025`), si Gmail halisi ya Genuine. Session ya Owner kwenye pane haiguswi: majaribio ya UI yanafanywa kwenye tab yangu tofauti.
 
-- **GREEN:** Reset link halali ilikubali password mpya mara ya kwanza; kutumia link ileile tena kulikataliwa kwa `Invalid reset token` (single-use).
-- **GREEN:** Forgot-password email ilifika; inaeleza link inaisha baada ya saa moja na hutumika mara moja, na haionyeshi password ya sasa.
-- **GREEN:** Reset UI ilikubali token iliyokuwa kwenye query, ikaondoa query string kwenye address bar, na haikuonyesha tena `Reset token not found`.
-- **GREEN:** Client-side password validation ilikataa password yenye herufi chini ya 8, yenye herufi 129, isiyo na uppercase, isiyo na lowercase, isiyo na namba, isiyo na alama inayokubalika, na confirmation isiyolingana.
-- **GREEN:** Token ya majaribio iliyoharibika ilikataliwa na UI kwa `Invalid or expired reset token`.
-- **NEXT:** Token ya Business B: hakikisha token yake inaweza kubadilisha Business B pekee, na Business A inabaki bila mabadiliko. Tumia akaunti za majaribio tu; usinakili reset token kwenye log au ujumbe.
-- **PENDING:** Kwenye invalid-token cases, jaribu token iliyo-expire na token isiyo ya password-reset. Jaribio la reused token tayari ni GREEN hapo juu.
-- **PENDING:** Hakikisha reset imefuta sessions zote; old password ikataliwe na new password ikubaliwe; jaribu reset requests mbili za wakati mmoja.
-- **PENDING:** Malizia vipimo vingine vilivyo unchecked katika Sections 5–12; usihitimishe Phase 17 yote GREEN kwa checkpoint hii.
+## A. Ramani ya flow (contract ya sasa)
 
-## Maandalizi
+- **Access token:** JWT ya muda mfupi (`JWT_ACCESS_EXPIRATION=15m`). Iko kwenye memory tu (si localStorage). Ina `sid` ya session.
+- **Refresh token:** iko kwenye cookie ya HttpOnly pekee: `mizania-refresh` (dev) au `__Host-mizania-refresh` (prod), `SameSite=Lax`, `Path=/`.
+  - Inazungushwa (rotation) kila refresh. Hash yake inahifadhiwa kwenye `UserSession.refreshTokenHash`.
+  - Token iliyotumika ikitumiwa tena inakataliwa.
+- **Session:** idle `SESSION_IDLE_TIMEOUT=30m` (`expiresAt`, inaguswa na API requests au refresh), na absolute `SESSION_ABSOLUTE_TIMEOUT=12h` (`absoluteExpiresAt`).
+  - JWT guard inakagua session kwenye DB kila request (`validateSession`), kwa hiyo session iliyofutwa inakataliwa mara moja hata kama access token bado haijaisha.
+- **Middleware:** inaangalia kuwepo kwa refresh cookie kwa navigation tu. Data inalindwa na backend guard.
+- **Reload ya ukurasa:** hakuna access token → `POST /auth/refresh` (cookie) → `GET /auth/me`.
+- **Logout:** inafuta session ya sasa tu na kuandika audit `LOGOUT`. Tabs nyingine za browser hiyo zinaarifiwa kupitia BroadcastChannel `mizania-auth`.
+- **Kufuta sessions zote:** reset password na change password zinafuta sessions zote za user. Security page inaweza kufuta session moja moja (`DELETE /auth/sessions/:id`).
+- **Throttles (kwa client/IP + kwa akaunti):** kila route ina kikomo cha IP; login/forgot/restore pia zina kikomo kwa email (login 10/dk 15, forgot 3/dk 15, restore 5/dk 15) kisichokwepeka kwa kughushi IP. `429` ina `Retry-After` na ujumbe "Try again in N minutes". `TRUST_PROXY` (default 1) inaeleza idadi ya proxies.
+- **Hash za tokens:** refresh/reset tokens zinahifadhiwa kama `sha256:` ya token nzima (si bcrypt).
+- **Sheria ya password (moja kwa wote):** herufi 8–128, kubwa + ndogo + namba + alama yoyote; au herufi 15+ (kubwa + ndogo + namba) bila alama. Login yenye password dhaifu ya zamani inaonya mtumiaji aibadilishe.
+- **Throttles (za awali):**
 
-- [ ] Washa backend na frontend; health ya backend iwe `GET http://localhost:3002/api/v1/health` → `200`.
-- [ ] Hakikisha frontend inafunguka `http://localhost:3000/login` na API base URL ni `http://localhost:3002/api/v1`.
-- [ ] Tumia business ya majaribio `dagaaa` na akaunti ya test `kilicareplus@gmail.com`; inbox hiyo ndiyo itatumika kwenye forgot/reset password.
-- [ ] Thibitisha email provider ya SMTP imewekwa kwa `dagaaa`; config imenakiliwa kutoka `Genuine Liquor Store` kwa data iliyosimbwa, bila kuonyesha SMTP password. Forgot-password email huwekwa kwenye notification outbox ya business hiyo.
-- [ ] Rekodi idadi ya businesses, users na sessions kabla ya registration; tumia email na business name za kipekee.
-- [ ] Usichapishe access token, refresh token, reset token, app password au authorization header kwenye terminal/ujumbe.
-- [ ] Fungua Developer Tools kwa kuangalia errors za UI/network tu; usinakili au kushiriki token values.
+  | Route | Kikomo |
+  |---|---|
+  | register | 5/saa |
+  | login | 10/dakika |
+  | refresh | 30/dakika |
+  | restore | 5/dakika 15 |
+  | forgot | 3/dakika 5 |
+  | reset | 10/dakika |
+  | Global | 300/dakika |
 
-## 1. Login UI na validation
+- **Restore workspace:** Owner wa business iliyofungwa ndani ya retention anaweza kuifungua tena kwa email na password.
 
-- [ ] Fungua `/` bila session; inakupeleka `/login`.
-- [ ] Hakikisha login inaonekana vizuri desktop, tablet na mobile; labels, focus ring, button loading na links vinafanya kazi.
-- [ ] Bonyeza `Sign in` bila email/password; ujumbe wa validation uonekane na request isiende API.
-- [ ] Jaribu email format isiyo sahihi; UI ikatae kabla ya request.
-- [ ] Badilisha password kuwa show/hide; thamani ibaki ileile na isi-submit kwa kubonyeza eye.
-- [ ] Login kwa credentials zisizo sahihi; pata ujumbe wa kawaida, usiofichua kama email ipo.
-- [ ] Login kwa account iliyozimwa; ikataliwe bila kupewa session.
-- [ ] Login kwa account hai; response iwe na user, business, roles, permissions, access token, refresh token na expiry; UI iende `/dashboard`.
-- [ ] Jaribu email yenye uppercase/nafasi za pembeni; normalization ifanye login kwa akaunti ileile.
-- [ ] Dashboard ionyeshe jina, email, role na business sahihi; isiweke metrics za kubuni kama mapato halisi.
+## S. Mashaka yaliyoonekana kwenye code (yapimwe; yakithibitika yarekebishwe)
 
-## 2. Registration na ownership
+- [x] **S1** `FRONTEND_URL`/`CORS_ORIGIN` kwenye `.env` ni `http://localhost:3000`, kwa hiyo link ya reset email inaenda project nyingine. Iwe `http://localhost:3001`.
+- [x] **S2** Login inasema "User account is deactivated" au "workspace has been closed" kabla ya kukagua password. Hii inafichua hali ya akaunti kwa mtu asiyejua password. Password ikaguliwe kwanza; email isiyokuwepo ipate muda sawa (dummy bcrypt).
+- [x] **S3** Change password yenye current password isiyo sahihi inarudisha `401`. Interceptor inaichukulia kama session imeisha: inafanya refresh bure na inazuia toast. Inatakiwa `400` na ujumbe wazi.
+- [x] **S4** `DELETE /auth/sessions/:id` ya session isiyopo inarudisha `401` (ileile refresh-loop). Inatakiwa `404`.
+- [x] **S5** `/auth/restore-workspace` haipo kwenye orodha ya auth-entry ya interceptor. `401` yake inaanzisha refresh, kisha kufuta storage na kurudisha login.
+- [x] **S6** Baada ya change password, store inatuma `session-ended`. Layout inapeleka `/login?reason=session-expired` ("Your session expired") badala ya ujumbe wa "password updated". `?reason=password-updated` haina notice yoyote.
+- [x] **S7** Makosa ya Security page (change password, sessions) hayaendi kwenye toast. Muda wa session ("30 minutes", "12 hours") umeandikwa hardcoded badala ya kutoka kwenye session.
+- [x] **S8** `/register` ukiwa tayari umeingia haikupeleki dashboard (login inafanya hivyo).
+- [x] **S9** `?next=` ya login inakubali `/\evil.com`, ambayo browser huisoma kama `//evil.com` (open redirect).
+- [x] **S10** Forgot password ya user aliyezimwa (inactive) bado inatuma link ya reset, ingawa hawezi kuingia.
+- [x] **S11** Reset token ya user aliyefutwa inarudisha "User not found" badala ya ujumbe wa link batili.
+- [x] **S12** Register DTO haitrim/hailimiti `firstName`/`lastName` (mfano `" a"` inapita MinLength 2), na email haina kikomo cha urefu.
+- [x] **S13** Change password inakubali password mpya iliyo sawa na ya sasa.
+- [x] **S14** Kazi ya mtumiaji kwenye UI (kubofya/kuandika) haiongezi idle ya server. Mtumiaji anayefanya kazi bila API call kwa dakika 30 anatolewa ghafla kwenye request inayofuata.
 
-- [ ] Fungua `/register`; hakikisha first name, last name, email, business name, business type, password na confirmation vipo.
-- [ ] Jaribu majina mafupi kuliko herufi 2; registration ikataliwe upande wa UI.
-- [ ] Jaribu email isiyo sahihi, business name tupu na business type tupu; validation ifanye kazi.
-- [ ] Jaribu password chini ya herufi 8, bila uppercase/lowercase, bila namba, bila alama inayokubalika, au zaidi ya herufi 128; ikataliwe.
-- [ ] Password confirmation isiyolingana ikataliwe bila kutuma request.
-- [ ] Password fields za show/hide na requirement indicators zionyeshe hali sahihi.
-- [ ] Register kwa data halali na unique; business, user, default roles/permissions, Owner assignment na refresh session vitengenezwe pamoja.
-- [ ] Hakikisha response ina owner wa business mpya na UI iende dashboard bila login ya pili.
-- [ ] Jaribu login na refresh request ya akaunti mpya; refresh ifanye kazi kwa sababu server-side session iliundwa wakati wa registration.
-- [ ] Register tena kwa email iliyopo; irudi `409`/ujumbe unaofaa, bila business au user ya ziada.
-- [ ] Tuma registration mbili kwa wakati mmoja zenye email ileile; account moja tu itengenezwe, na transaction iachie hakuna business/user nusu.
-- [ ] Jaribu registration yenye `businessType` halali tofauti; backend ihifadhi aina iliyotumwa.
-- [ ] Thibitisha database counts: success moja = business moja, user mmoja, role assignment moja, session moja; failure = hakuna rekodi nusu.
+### Mashaka mapya yaliyopatikana wakati wa majaribio (yote yamerekebishwa)
+
+- [x] **S15 (usalama, P0)** bcrypt inasoma byte 72 za kwanza tu. JWT zote za user mmoja zinashiriki byte hizo, kwa hiyo refresh token ya zamani iliyozungushwa ilikubaliwa tena (`200`), na reset link ya zamani ingefanya kazi hata baada ya kuomba mpya. **Fix:** `token-digest.ts` hutumia SHA-256 ya token nzima (timing-safe). Sessions za zamani zinakubaliwa hadi refresh inayofuata; reset links za zamani hazikubaliwi. Spec `token-digest.spec.ts`.
+- [x] **S16 (usalama, P0)** Throttling ilikwepeka kwa `X-Forwarded-For` bandia: proxy ya Next inapitisha XFF ya mteja, na login 12/12 zilipita bila `429`. Pia, kwa deployment (web → URL ya umma ya API), watumiaji wote wangeonekana na IP moja ya server ya web. **Fix:** throttler ya pili kwa akaunti (`account-throttler.ts`); `TRUST_PROXY` ya `.env` (imeandikwa kwenye `DEPLOYMENT.md`); `AppThrottlerGuard` (`Retry-After` + ujumbe unaosomeka).
+- [x] **S17** Logout ikiwa server haipatikani ilibaki na session na cookie halali. Backend iliporudi, `/login` ilimrudisha mtumiaji ndani bila password (imethibitishwa). **Fix:** `mizania.pendingSignOut`; load inayofuata inafanya refresh → logout kabla ya kurejesha kitu chochote.
+- [x] **S18** Sheria ya password ilikubali alama 7 tu (`@$!%*?&`), kwa hiyo password za Chrome (`Kx9#mP2qR`, `Ab3-cd9_Ef7.gh`, `Wq7nR4tXk9LmP2s`) zilikataliwa. **Fix:** sheria moja (`common/validators/password-policy.ts` + `lib/passwordPolicy.ts`) kwa register, reset, change password na uundaji/reset wa users wa timu.
+- [x] **S19** Password dhaifu za zamani (mf. `admin123`) bado zinaingia bila onyo. **Fix:** login inarudisha `passwordChangeRecommended`, na UI inaonyesha onyo la sekunde 15 kumwelekeza Password & security.
+- [x] **S20** Saa ya idle ya UI inaweza kuzidi muda wa server (shughuli baada ya keep-alive haifiki server), kwa hiyo dialog ingesema "dakika 2 zimebaki" wakati server imeshaisha. **Fix:** countdown haizidi `idleExpiresAt` ya server.
+- [x] **S21** Restore workspace ilirudisha `201` (si `200`) na ilikuwa ya haraka zaidi kwa email isiyokuwepo. **Fix:** `@HttpCode(200)` + dummy bcrypt. Forgot password haisubiri tena kutuma barua (muda wa jibu hautofautishi akaunti zilizopo).
+- [x] **S22** Login/forgot API zilikataa email yenye nafasi pembeni (`400 email must be an email`), na ujumbe haukusomeka. **Fix:** trim + ujumbe "Enter a valid email address". Cookie ya refresh isiyo JWT sasa inarudisha `401` na kufutwa (ilikuwa `400`). Ujumbe wa `5xx` usio na maelezo sasa ni "The server is not responding right now…".
+
+## 1. Login
+
+- [x] Ukurasa `/login` una email, password, show/hide, "Forgot password?", "Create an account" na "Closed workspace? Reopen it".
+- [x] Email/password tupu au email isiyo sahihi zinakataliwa upande wa UI. Hakuna request inayotumwa, na kosa linaonekana kwenye toast pamoja na inline `role=alert`.
+- [x] Credentials sahihi: `200`, `accessToken` iko kwenye body, cookie ya HttpOnly `mizania-refresh` imewekwa, na `UserSession` moja imeundwa. Audit `LOGIN` na `lastLogin` vinasasishwa. UI inaenda dashboard.
+- [x] Response ya login haina refresh token, password hash wala reset hash.
+- [x] Password isiyo sahihi: `401 Invalid credentials`, toast, audit `LOGIN_FAILED`, na hakuna session.
+- [x] Email isiyokuwepo inapata ujumbe na status sawa na password isiyo sahihi (hakuna enumeration).
+- [x] Email casing/whitespace tofauti (`  PH17.Owner@...  `) inaingia kwenye akaunti ileile.
+- [x] User aliyezimwa (inactive) au business iliyofungwa: kwa password sahihi anapata ujumbe husika; kwa password isiyo sahihi anapata "Invalid credentials" tu (S2).
+- [x] `?next=/dashboard/sales` inarudisha pale baada ya login. `?next=//evil.com`, `?next=/\evil.com` na `?next=https://evil.com` zinaenda `/dashboard` (S9).
+- [x] `?reason=session-expired` inaonyesha toast ya warning mara moja tu.
+- [x] Double submit (Enter mara mbili) inatuma request moja tu. Button imezimwa na overlay inaonekana.
+
+## 2. Registration
+
+- [x] `/register` ina first/last name, email, business name, business type, password, confirm, indicators za sheria za password na show/hide.
+- [x] Validation ya UI (bila request) inakataa:
+  - majina < herufi 2;
+  - email batili;
+  - business name tupu;
+  - business type tupu;
+  - password dhaifu au > 128;
+  - confirmation isiyolingana.
+
+  Kila kosa linaonekana kwenye toast.
+- [x] Validation ya backend (API moja kwa moja): password dhaifu, businessType isiyo kwenye orodha, majina ya nafasi tupu (S12) na email ndefu kupita kiasi vinarudisha `400` yenye ujumbe unaosomeka.
+- [x] Register halali inaunda pamoja (transaction moja):
+  - business (TZS, VAT 18%, FIFO);
+  - user;
+  - permissions;
+  - roles 4 za system;
+  - Owner assignment;
+  - session moja;
+  - cookie.
+
+  UI inaenda dashboard bila login ya pili, na `businessType` iliyotumwa inahifadhiwa.
+- [x] Majina na business name vinahifadhiwa vikiwa vimetrimiwa; email ni lowercase.
+- [x] Akaunti mpya inaweza `refresh` na `/auth/me` mara moja (session ya server iliundwa wakati wa register).
+- [x] Email iliyopo (hata casing tofauti) inarudisha `409`, na hakuna business/user ya ziada.
+- [x] Registrations mbili sambamba zenye email ileile: moja inapata `201`, nyingine `409`. Hakuna business yatima (orphan).
+- [x] Ukiwa umeingia, `/register` inakupeleka dashboard (S8).
 
 ## 3. Session restore na routes zilizolindwa
 
-- [ ] Reload dashboard ukiwa na session halali; UI ianze na loading state, ithibitishe `/auth/me`, kisha ibaki dashboard.
-- [ ] Fungua `/dashboard/security` moja kwa moja ukiwa na session halali; route ifunguke.
-- [ ] Logout, kisha jaribu `/dashboard` na `/dashboard/security`; middleware ikupeleke login.
-- [ ] Ondoa cookie ya `genuine-session` ukiwa ume-logout; route iliyolindwa isionekane.
-- [ ] Weka cookie ya `genuine-session=1` bila bearer token; middleware inaweza kupitisha ukurasa kwa UX, lakini `/auth/me` lazima ikatae session batili na UI irudi login. Cookie hii si authorization.
-- [ ] Tumia access token isiyo halali/iliyokwisha muda; API ilinde data na isiruhusu mutations.
-- [ ] Thibitisha public routes `/login`, `/register`, `/forgot-password`, `/reset-password` zinafunguka bila session.
-- [ ] Ukiwa na session halali, `/login` na `/register` zikupeleke dashboard; forgot/reset bado ziweze kufunguliwa kwa recovery inayohitajika.
-- [ ] API isipopatikana kwa muda wakati `/auth/me` inakaguliwa, UI isifute token halali kimyakimya; jaribio la API lioneshe network error ya kawaida.
+- [x] Reload ya dashboard yenye session halali: loading → `refresh` → `/auth/me` → inabaki dashboard. Hakuna access token kwenye localStorage.
+- [x] `/dashboard/security` inafunguka moja kwa moja ukiwa na session.
+- [x] Bila refresh cookie, `/dashboard` na `/dashboard/security` zinaenda `/login` (na `?next=` kwa route isiyo dashboard).
+- [x] Cookie bandia `mizania-refresh=xyz`: middleware inapitisha, lakini refresh inakataliwa, cookie inafutwa na UI inarudi login. Hakuna data inayovuja.
+- [x] Bearer token batili, iliyoisha muda, au iliyosainiwa kwa secret nyingine inarudisha `401` kwenye endpoint zilizolindwa, na mutation haitokei.
+- [x] Access token halali ambayo session yake imefutwa kwenye DB inakataliwa mara moja (`Session expired`).
+- [x] Public routes `/login`, `/register`, `/forgot-password` na `/reset-password` zinafunguka bila session. `/` inaelekeza kulingana na cookie.
+- [x] Ukiwa na session, `/login` inaenda dashboard; forgot/reset bado zinafunguka.
+- [x] Backend ikiwa chini wakati wa reload, UI haifuti session kimyakimya. Inajaribu tena, na backend ikirudi inaendelea.
 
-## 4. Access token refresh
+## 4. Refresh na rotation
 
-- [ ] Thibitisha login na registration zote zinahifadhi refresh session upande wa server.
-- [ ] Baada ya access token ku-expire, ombi lililolindwa lifanye refresh kisha lirudie ombi la awali mara moja.
-- [ ] Tuma maombi mengi yanayopata `401` kwa wakati mmoja; refresh request moja itumike na maombi yarudi bila duplicate logout.
-- [ ] Refresh token isiyo sahihi, iliyofutwa au iliyo-expire; tokens za browser zifutwe na user arudishwe login.
-- [ ] Refresh token ya session ya zamani ifanye kazi hata account ina login sessions nyingine hai.
-- [ ] User aliyezimwa akijaribu refresh akataliwe.
-- [ ] Request ya login yenye `401` isijaribu refresh token iliyopo; ionyeshe error ya credentials.
-- [ ] Thibitisha response ya refresh ina access token mpya bila kuhitaji refresh token mpya (hii ndiyo backend contract ya sasa).
+- [x] Refresh inarudisha access token mpya na metadata ya session tu. Cookie mpya inawekwa (rotation) na `refreshTokenHash` kwenye DB inabadilika.
+- [x] Refresh token ya zamani (iliyokwisha zungushwa) ikitumiwa tena inapata `401`, na cookie inafutwa.
+- [x] Refresh bila cookie inapata `401`. Cookie iliyoharibika inapata `400`/`401` (si `500`).
+- [x] Refresh ya session iliyoisha idle au absolute inapata `401`.
+- [x] User aliyezimwa akijaribu refresh anakataliwa.
+- [x] Access token ikiisha muda, request iliyolindwa inafanya refresh moja kisha inarudiwa mara moja tu. Requests nyingi sambamba zinatumia refresh moja.
+- [x] Sessions mbili za user mmoja (vifaa viwili) zinafanya refresh kila moja bila kuathiri nyingine.
+- [x] `401` ya login/register/forgot/reset/restore haijaribu refresh (S5).
 
-## 5. Forgot password na barua ya reset
+## 5. Idle na absolute timeout
 
-- [ ] Fungua `/forgot-password`; tuma email ya account iliyopo yenye provider configured.
-- [ ] API response iwe ujumbe wa jumla pekee; isiweke reset token au kuthibitisha kama akaunti ipo.
-- [ ] Outbox itengeneze `PASSWORD_RESET` email yenye recipient sahihi na status ya awali `PENDING`; baadaye iwe `SENT` ikiwa SMTP imekubali.
-- [ ] Pokea email, fungua link; link iende `/reset-password?token=...` kwenye frontend origin iliyosanidiwa.
-- [ ] Hakikisha barua haisemi password ya sasa, inaeleza link inaisha baada ya saa moja na inaweza kutumika mara moja.
-- [ ] Omba reset kwa email isiyosajiliwa; response iwe sawa na ya akaunti iliyopo, hakuna reset token/email/outbox itolewe.
-- [ ] Tumia email casing tofauti; lookup bado ipate akaunti ileile.
-- [ ] Business isiyo na email provider: response ya API ibaki ya jumla, hakuna token itakayorudishwa; outbox/logs zisifichue token.
-- [ ] SMTP ikikataa email, reset request isitoe token kwa API response; notification irekodi failure/retry bila kuonyesha secret.
-- [ ] Omba reset mara mbili; token mpya ifanye ya zamani isiweze kutumika.
+- [x] Session ikikaribia mwisho (dakika 2), dialog ya onyo inaonekana. "Continue session" inafanya refresh na kuongeza `expiresAt`.
+- [x] Muda ukiisha bila kitendo, UI inatoka na kwenda `/login?reason=session-expired`, na session ya server inafutwa.
+- [x] Absolute expiry: refresh haiwezi kupita `absoluteExpiresAt`, na dialog inasema lazima uingie tena.
+- [x] Kazi ya mtumiaji (bila API call) inafanya session ya server ibaki hai (S14).
 
-## 6. Reset password
+## 6. Forgot password na barua ya reset
 
-- [ ] Fungua `/reset-password` bila token; form isiruhusu reset na itoe njia ya kuomba link mpya.
-- [ ] Password mpya chini ya herufi 8, zaidi ya 128, isiyo na uppercase/lowercase/namba/alama inayokubalika, au confirmation isiyolingana ikataliwe kabla ya API.
-- [ ] Token iliyoharibika, ya user mwingine, iliyokwisha muda, iliyotumika tayari au isiyo ya password-reset ikataliwe.
-- [ ] Token halali na password inayolingana ikubaliwe; response ya success ionekane.
-- [ ] Baada ya page kusoma token, query string iondolewe kwenye address bar; referrer isipeleke token kwa page nyingine.
-- [ ] Baada ya reset, sessions zote za user zifutwe na token ya zamani ikataliwe.
-- [ ] Login kwa password ya zamani ishindwe; password mpya ifanye kazi.
-- [ ] Request mbili za kutumia reset token moja kwa wakati mmoja: ni reset moja tu ikubaliwe; token isibaki usable.
+- [x] `/forgot-password`: email ya akaunti iliyopo inapata `200` na ujumbe wa jumla. Response haina token.
+- [x] Notification `PASSWORD_RESET` inaundwa (`PENDING` → `SENT`) na recipient sahihi, na barua inafika kwenye sink.
+- [x] Link ya barua ni `http://localhost:3001/reset-password?token=…` (S1). Barua inasema link inaisha baada ya saa moja na inatumika mara moja, na haina password.
+- [x] Email isiyosajiliwa inapata response ileile, bila notification wala token.
+- [x] Email yenye casing tofauti inapata akaunti ileile.
+- [x] API za notifications (`GET /notifications`, `GET /notifications/:id`) hazionyeshi body/link ya reset (`[redacted]`).
+- [x] User aliyezimwa hapati link (S10), na response ni ileile ya jumla.
+- [x] Reset ikiombwa mara mbili, token ya kwanza inakataliwa na ya pili inafanya kazi.
+- [x] SMTP ikikataa barua, response ya API haibadiliki, notification inarekodi failure/retry, na hakuna token kwenye logs.
+- [x] Throttle: ombi la 4 ndani ya dakika 5 linapata `429`, na UI inaonyesha "Too many attempts…" kwenye toast.
 
-## 7. Change password
+## 7. Reset password
 
-- [ ] Fungua `/dashboard/security` ukiwa umeingia; current/new/confirm fields na maelezo ya sign-out vionekane.
-- [ ] Current password isiyo sahihi ikataliwe bila kubadilisha password au kufuta sessions.
-- [ ] Password mpya dhaifu, ndefu kuliko 128, isiyo na uppercase/lowercase/namba/alama inayokubalika au confirmation isiyolingana ikataliwe kabla ya API.
-- [ ] Password mpya halali ikubaliwe; update ya password na kufuta sessions zote zitokee ndani ya transaction moja.
-- [ ] UI imtoe user na imrudishe login baada ya success.
-- [ ] Login ya zamani ishindwe na password mpya ifanye kazi.
-- [ ] Kosa la database katikati lisibadilishe password bila kufuta sessions, au kufuta sessions bila kubadilisha password.
+- [x] `/reset-password` bila token: submit inakataliwa, toast inaonekana, na kuna link ya "Request a new link".
+- [x] Password dhaifu, > 128, au confirmation isiyolingana inakataliwa kabla ya API (toast).
+- [x] Tokens zifuatazo zinakataliwa kwa ujumbe mmoja wa "link invalid":
+  - iliyoharibika;
+  - iliyosainiwa kwa secret nyingine;
+  - ya aina nyingine (refresh/access);
+  - iliyotumika tayari;
+  - iliyoisha muda;
+  - ya user aliyefutwa (S11).
+- [x] Token halali inafanya reset. Ukurasa wa success unaonekana, audit `PASSWORD_RESET` inaandikwa, na sessions zote za user zinafutwa.
+- [x] Query string ya token inaondolewa kwenye address bar baada ya kusomwa.
+- [x] Password ya zamani inashindwa kuingia; password mpya inafanya kazi.
+- [x] Requests mbili sambamba kwa token moja: moja inafanikiwa, nyingine inapata `401`.
 
-## 8. Logout
+## 8. Change password na vifaa (Security page)
 
-- [ ] Logout kutoka dashboard; backend ifute refresh sessions kulingana na kanuni ya sasa, local tokens/user data/cookie vifutwe, kisha UI iende login.
-- [ ] Jaribu kutumia access token ya zamani kwenye endpoint iliyolindwa; ikataliwe baada ya access token expiry/refresh validation.
-- [ ] Logout API ikishindwa kwa network, local sign-out bado ikamilike.
-- [ ] Baada ya logout, browser refresh isirudishe dashboard kupitia stale Zustand/localStorage state.
-- [ ] Test login kwa browser/tab nyingine; thibitisha tab nyingine ishughulikiwe kulingana na backend logout inayofuta sessions zote za user.
+- [x] `/dashboard/security`: fields za current/new/confirm zipo, pamoja na maelezo kwamba sessions zote zitatoka na orodha ya Active devices.
+- [x] Current password isiyo sahihi: `400` (si `401`, S3). Toast inaonekana, password haibadiliki na sessions zinabaki.
+- [x] Password mpya dhaifu au confirmation isiyolingana: UI inakataa (toast).
+- [x] Password mpya iliyo sawa na ya sasa inakataliwa (S13).
+- [x] Password mpya halali: password inabadilika, sessions zote zinafutwa (transaction moja) na audit `PASSWORD_CHANGE` inaandikwa. UI inaenda login na ujumbe wa "password updated", si "session expired" (S6).
+- [x] Password ya zamani inashindwa; mpya inafanya kazi.
+- [x] Active devices zinaonyesha sessions hai pamoja na "This device". Sign out ya kifaa kingine inafuta session hiyo, na token yake inakataliwa mara moja.
+- [x] Kufuta session isiyopo kunapata `404` na toast (S4). Huwezi kufuta session ya user mwingine.
+- [x] Muda wa idle/absolute unaoonyeshwa unatoka kwenye session halisi (S7).
 
-## 9. Business isolation, ruhusa na data
+## 9. Logout na tabs nyingi
 
-- [ ] Login kwa users wa businesses tofauti; jina, businessId, roles na permissions za dashboard zilingane na token husika.
-- [ ] User wa Business A asione business/user data ya Business B kupitia `/auth/me` au endpoint yoyote inayolindwa.
-- [ ] Forged session cookie au stale profile isiweze kupitisha API bila valid bearer token.
-- [ ] Permissions zinazoonyeshwa kwenye profile zitoke backend; UI isizitumie kama mbadala wa backend authorization.
-- [ ] Pitia response ya login, `/auth/me`, refresh, forgot/reset na change-password; isiwe na password hash, reset token, refresh hash au SMTP secret.
+- [x] Logout inafuta session ya sasa tu, inaandika audit `LOGOUT`, inafuta cookie na memory/localStorage ya user, na UI inaenda `/login`.
+- [x] Access token ya zamani baada ya logout inakataliwa mara moja.
+- [x] Logout API ikishindwa (network), local sign-out bado inakamilika.
+- [x] Baada ya logout, reload au back button haurudishi dashboard.
+- [x] Tab nyingine ya browser ileile inatoka pia (BroadcastChannel). Kifaa/session nyingine ya user haiguswi.
 
-## 10. API errors na ubora wa UI
+## 10. Restore workspace
 
-- [ ] Hakikisha error za `400`, `401`, `403`, `409` na network timeout zina ujumbe unaosomeka; hakuna stack trace au raw server internals.
-- [ ] Validation ya backend ikirudisha array ya errors, UI izionyeshe bila kuanguka.
-- [ ] Double-click submit wakati request inaendelea isitoe requests mbili; button ionyeshe loading na izimwe.
-- [ ] Password field values zisibaki kwenye form baada ya logout/reset, wala zisiandikwe console.
-- [ ] Keyboard-only: tab order, Enter submit, password toggle, links na focus visibility vifanye kazi.
-- [ ] Screen reader: fields zina labels, errors zina `role=alert`, loading/success status inatangazwa.
-- [ ] Responsive layout kwenye simu (320px+), tablet na desktop; hakuna horizontal scroll au controls zilizofichwa.
-- [ ] Brand, rangi, contrasts na placeholders zilingane; modules za baadaye zionekane kama hazijatekelezwa badala ya link zinazovunjika.
+- [x] Owner wa business iliyofungwa (ndani ya retention), kwa email na password sahihi, anaweza kuirejesha. Business inakuwa active, audit inaandikwa, na login inafanya kazi.
+- [x] Password isiyo sahihi, user asiye Owner, business isiyofungwa, au retention iliyopita: wote wanapata ujumbe mmoja wa jumla `401`, unaoonekana kwenye toast. Storage ya auth haifutwi (S5).
 
-## 11. Build na mwisho wa phase
+## 11. Isolation, ruhusa na usalama wa data
 
-- [ ] `tsc --noEmit` ya frontend ipite.
-- [ ] ESLint ya frontend ipite.
-- [ ] Next.js production build ipite.
-- [ ] NestJS backend build na ESLint zipite baada ya maboresho ya auth.
-- [ ] Hakikisha routes `/login`, `/register`, `/forgot-password`, `/reset-password`, `/dashboard` na `/dashboard/security` zina-build.
-- [ ] Hakikisha `.env.local`, `.env.production`, tokens, reset links na provider credentials hazijaingia Git.
-- [ ] Baada ya kila kipimo, andika data iliyotumika, status code, response muhimu na `GREEN`/`ERROR`; usiende next baada ya error mpaka irejee GREEN.
+- [x] Users wa businesses mbili: `/auth/me` ina jina, businessId, roles na permissions sahihi za kila mmoja.
+- [x] User wa A hawezi kupata data ya B kwa token yake (mfano `GET /products/:idB` inarudisha `404`).
+- [x] Permissions zinatoka backend; kubadilisha localStorage `genuine.user` hakutoi ruhusa ya ziada kwenye API.
+- [x] Hakuna response (login, me, refresh, forgot, reset, change, sessions) yenye `passwordHash`, `refreshTokenHash`, `passwordResetTokenHash` au secrets.
+- [x] Throttle ya login: ombi la 11 ndani ya dakika moja linapata `429` pamoja na `Retry-After`, na UI inaonyesha toast. Kikomo kinarudi baada ya muda.
 
-## Maelezo ya contract ya sasa
+## 12. UI, makosa na ubora
 
-- API envelope: `{ statusCode, timestamp, data }`; auth client hufungua `data` kabla ya kutumia payload.
-- Access token huishi muda mfupi; refresh token ina server-side session ya hadi siku 7. Refresh endpoint hurudisha access token mpya pekee.
-- Middleware hutumia cookie ya presence kwa navigation tu. Backend JWT guard ndiyo inayolinda data na endpoints.
-- Logout na password reset/change-password hufuta sessions zote za user kwenye backend.
-- Password-reset email hutumia email provider iliyosanidiwa kwa business husika; jibu la forgot-password halitoi reset token.
+- [x] Makosa yote ya `400`/`401`/`409`/`429`/network kwenye kurasa za auth yanaonekana kwenye toast kwa ujumbe unaosomeka, bila stack trace.
+- [x] Hakuna maandishi ya code yanayovuja kwenye skrini (template literals, `undefined`, `NaN`, `[object Object]`).
+- [x] Keyboard: tab order, Enter submit, toggle ya password, na focus inaonekana.
+- [x] Labels zipo kwenye fields zote, na errors zina `role=alert`.
+- [x] Responsive: 375px na desktop, bila horizontal scroll.
+- [x] Password haziandikwi kwenye console wala hazibaki kwenye form baada ya success.
 
-## 12. P0 follow-up audit — rate limiting na email (2026-11-23)
+## 13. Build na mwisho
 
-- [x] **Code audit — throttling is wired:** global `ThrottlerGuard` is registered; auth routes define explicit limits for register (5/hour), login (10/minute), refresh (30/minute), restore (5/15 minutes), forgot-password (3/5 minutes) and reset-password (10/minute). `trust proxy = 1` is configured for Express. This confirms source configuration only; it does not prove the deployed proxy/IP behavior or a live HTTP 429 response.
-- [x] **Code audit — password-reset delivery path exists:** forgot-password generates a time-limited reset token, stores only its hash and uses a generic response; notification delivery checks the business provider and can fall back to platform SMTP configuration. Missing SMTP configuration returns a safe failure and does not return the reset token to the caller. Worker/outbox code is present.
-- [ ] **P0 live delivery remains unverified:** confirm a sandbox reset email reaches the inbox through the configured provider, outbox/delivery status becomes `SENT`, the link works once, and failed-provider behavior/retry is safe. Runtime SMTP/provider configuration was not inspected or exposed in this audit; `.env.example` has SMTP entries commented out, which is not evidence of deployed configuration.
-- [ ] **P0 live throttling remains unverified:** using a dedicated test account/IP, safely exercise the documented limits and confirm HTTP 429 plus `Retry-After`/reset behavior through the actual local/deployed proxy. Do not test by locking a real user account.
+- [x] Backend: unit tests za auth zinapita (zikiwemo mpya za marekebisho), pamoja na jest nzima, `tsc` na ESLint.
+- [x] Frontend: `tsc --noEmit`, ESLint na production build vinapita.
+- [x] `.env` na secrets haviko kwenye Git (`.env` iko kwenye `.gitignore`).
+- [x] Data ya majaribio (`ph17.*`, businesses za majaribio, notifications, sessions) imesafishwa. Owner session na configs za Genuine hazijaguswa.
+
+## Matokeo (2026-12-04)
+
+Majaribio yote yalifanywa kwa kweli: API (`3002` moja kwa moja na kupitia proxy ya `3001`), DB (Prisma), na browser kwenye `http://127.0.0.1:3001` (host tofauti ili session ya Owner kwenye `localhost` isiguswe). Barua zote za reset zilipita SMTP sink ya ndani (tenant B). Hakuna barua halisi iliyotumwa.
+
+| Sehemu | Ushahidi muhimu | Hali |
+|---|---|---|
+| S1 | Link ya barua: origin `http://localhost:3001`, path `/reset-password` | GREEN (`.env` FRONTEND_URL/CORS_ORIGIN = 3001) |
+| S2 | Inactive + password mbaya → `401 Invalid credentials`; + password sahihi → `401 User account is deactivated`; muda: email isiyokuwepo 82ms vs password mbaya 151ms (ilikuwa 9 vs 100) | GREEN |
+| S3/S13 | Current mbaya → `400 Current password is incorrect`, session `200` bado hai; password ileile → `400`; UI: toast, hakuna refresh | GREEN |
+| S4 | Session isiyopo / ya user mwingine → `404`; ya user mwingine haiguswi (`200`) | GREEN |
+| S6 | Baada ya change: `/login?reason=password-updated`, toast "Password updated…", localStorage tupu | GREEN |
+| S7 | Security page: "3 minutes of inactivity" (config ya majaribio) / muda wa absolute halisi; makosa yote kwenye toast | GREEN |
+| S8 | `/register` na `/login` ukiwa ndani → dashboard | GREEN |
+| S9 | `?next=/\example.org` → dashboard ya ndani | GREEN |
+| S10/S11 | Inactive → hakuna notification wala barua; token ya user aliyefutwa → `401 link invalid` | GREEN |
+| S12 | `' a'`/`'   '` → `400 First/Last name must be at least 2 characters`; jina > 60 → `400` | GREEN |
+| S14 | Shughuli kila sekunde 10 → `expiresAt` ya server ilisogezwa (refresh ya keep-alive ~90s, nusu ya idle 3m) | GREEN |
+| S15 | Refresh token ya zamani: `200` → sasa `401` + cookie inafutwa; link ya reset ya kwanza baada ya ya pili → `401`; tokens mbili zinashiriki byte 72 (zimethibitishwa) | GREEN |
+| S16 | Login 12 kupitia proxy kwa XFF tofauti: `401×10, 429, 429`; forgot: `200×3, 429`; `Retry-After: 900`, "Try again in 15 minutes." | GREEN |
+| S17 | Kabla: `/login` → dashboard bila password. Baada: `pendingSignOut=1` → backend iliporudi `refresh 200 → logout 200` → inabaki `/login` | GREEN |
+| S18 | `Wq7nR4tXk9LmP2s`, `Ab3-cd9_Ef7.gh`, `Kx9#mP2qR` → `201`; `Wq7nR4tXk9LmP2`, `admin123` → `400`; viashiria vya UI vyote kijani; spec 11/11 | GREEN |
+| S19 | Login `weakpass1` → `passwordChangeRecommended: true` + toast "Your password is weak…"; password imara → `false` | GREEN |
+| S20 | Dialog "Your session is about to end" ilionekana; Continue → `refresh 200`; countdown sasa inafungwa kwa `idleExpiresAt` | GREEN |
+| 1 Login | Validation ya UI (toast + `role=alert`); `200` + cookie `HttpOnly; SameSite=Lax`; body haina refresh/hash; audit LOGIN/LOGIN_FAILED + lastLogin; casing/nafasi → `200` | GREEN |
+| 2 Register | DB: business (Wholesale, TZS, 18%, FIFO), Owner, roles 4 (53/52/40/9 perms), session 1; refresh + me `200`; dup `409`; race 3 → `201,409,409`, user 1, business 1; UI register → dashboard | GREEN |
+| 3 Routes | Reload → refresh + me `200`; bila cookie → `/login?next=…`; cookie bandia → inafutwa → login; bearer bandia/garbage/bila → `401`; mutation `401`; session iliyofutwa → `401` mara moja; backend chini → "Verifying…" kisha inaendelea | GREEN |
+| 4 Refresh | Rotation (cookie + hash ya DB vinabadilika); reuse `401`; bila cookie/garbage/forged `401`; idle iliyoisha `401`; inactive `401`; session nyingine haiathiriki | GREEN |
+| 6 Forgot | `200` ya jumla; notification `PENDING → SENT`; barua: To sahihi, saa 1, mara moja, haina password; API ya notifications `[redacted]`; unknown/inactive: notification 0, barua 0; SMTP chini → `FAILED` + `nextRetryAt`, logs hazina token, backend log haina `eyJ` | GREEN |
+| 7 Reset | Bila token → toast + link; dhaifu/zisizolingana → toast; garbage/secret nyingine/refresh/access/iliyoisha/iliyotumika → `401`; sambamba → `200,401`; sessions 0, audit PASSWORD_RESET; password ya zamani `401`, mpya `200`; URL inasafishwa, `no-referrer` | GREEN |
+| 8 Security | Change: sessions 0, audit PASSWORD_CHANGE, kifaa kingine `401`; UI sign out device → `DELETE 200` + toast, orodha 3 → 2 | GREEN |
+| 9 Logout | Session ya sasa imefutwa + audit LOGOUT; access/refresh ya zamani `401`; session nyingine `200`; tab ya pili imetoka (BroadcastChannel); API chini → local sign-out inakamilika | GREEN |
+| 10 Restore | Password mbaya/si Owner/business wazi/haipo/retention imepita → `401` moja; sahihi → `200`, business active + audit, login `200` | GREEN |
+| 11 Isolation | `/auth/me` sahihi (tenant B, Salesperson, perms 9); bidhaa ya Genuine kwa token ya B → `404`; hakuna hash/secret kwenye responses | GREEN |
+| 12 UI | 375px: login/register/forgot/security bila horizontal scroll; fields zote zina labels; show/hide `password→text`; hakuna maandishi ya code yanayovuja | GREEN |
+| 13 Build | Backend: jest 297 passed (16 skipped), tsc + eslint safi. Frontend: tsc + eslint safi, `next build` imepita (routes zote za auth). `.env` iko kwenye `.gitignore` | GREEN |
+
+**Usafi:** biashara 8 za PH17 na users 11 wa `ph17.*` (pamoja na roles, permissions, audit na notifications) zimefutwa. Tenant B (user 1, email config ipo) na Genuine (users 57) hazijaguswa. `SESSION_IDLE_TIMEOUT` imerudishwa `30m`. SMTP sink imezimwa.
+
+**Ya kufahamu (si kosa la code):**
+- Production iweke `TRUST_PROXY=2` ikiwa web inaita API kupitia URL ya umma (angalia `DEPLOYMENT.md`).
+- Owner wa Genuine anatumia password dhaifu ya zamani. Sasa ataonyeshwa onyo kila anapoingia hadi aibadilishe kwenye Password & security.
+- Kwenye dev, proxy ya Next bado inapitisha XFF ya mteja, kwa hiyo audit IP inaweza kughushiwa ndani ya dev. Kikomo kwa akaunti ndicho kinga isiyotegemea IP.

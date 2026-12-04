@@ -253,7 +253,8 @@ export const dashboardAPI = {
 
 export interface CashFlowForecast {
   currency: string;
-  receivables: { overdue: number; next7: number; next14: number; next30: number; next60: number; later: number; undated: number; total: number; count: number };
+  /** `total` matches the financial summary; `invoiceBalances` is the open-invoice part; the rest (opening balances less credits) is `undated`. */
+  receivables: { overdue: number; next7: number; next14: number; next30: number; next60: number; later: number; undated: number; total: number; invoiceBalances?: number; count: number };
   expectedInflow: { next7: number; next14: number; next30: number; next60: number };
   payables: { committedUnpaid: number; supplierPayables?: number; unpaidExpenses?: number; count: number };
   netNext30: number;

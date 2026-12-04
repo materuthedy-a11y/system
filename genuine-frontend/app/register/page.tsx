@@ -2,23 +2,22 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthField, AuthFrame, FormError, reportAuthError, SubmitButton } from '@/components/auth/AuthFrame';
 import { FormField } from '@/components/ui/forms/field';
 import { Select } from '@/components/ui/forms/select';
 import { AuthLoadingOverlay } from '@/components/auth/AuthLoadingOverlay';
 import { PasswordToggle } from '@/components/ui/forms/password-input';
 import { useAuthStore } from '@/store/authStore';
+import { passwordRules, PASSWORD_POLICY_MESSAGE } from '@/lib/passwordPolicy';
 
-const passwordRules = [
-  { label: 'At least 8 characters', test: (value: string) => value.length >= 8 },
-  { label: 'An uppercase and lowercase letter', test: (value: string) => /[a-z]/.test(value) && /[A-Z]/.test(value) },
-  { label: 'A number and a special character', test: (value: string) => /\d/.test(value) && /[@$!%*?&]/.test(value) },
-];
 
 export default function RegisterPage() {
   const router = useRouter();
   const register = useAuthStore((state) => state.register);
+  const authStatus = useAuthStore((state) => state.status);
+  const initialize = useAuthStore((state) => state.initialize);
+  const initializationStarted = useRef(false);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -31,6 +30,18 @@ export default function RegisterPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRedirecting, setIsRedirecting] = useState(false);
   const matchedRules = useMemo(() => passwordRules.map((rule) => rule.test(password)), [password]);
+
+  // Already signed in: there is no reason to create a second workspace from this browser.
+  useEffect(() => {
+    if (!initializationStarted.current) {
+      initializationStarted.current = true;
+      if (useAuthStore.getState().status === 'loading') void initialize();
+    }
+  }, [initialize]);
+
+  useEffect(() => {
+    if (authStatus === 'authenticated' && !isSubmitting && !isRedirecting) router.replace('/dashboard');
+  }, [authStatus, isSubmitting, isRedirecting, router]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -53,7 +64,7 @@ export default function RegisterPage() {
       return;
     }
     if (!matchedRules.every(Boolean)) {
-      reportAuthError('Choose a password that meets all the requirements below.', setError);
+      reportAuthError(PASSWORD_POLICY_MESSAGE, setError);
       return;
     }
     if (password !== confirmPassword) {
@@ -115,7 +126,6 @@ export default function RegisterPage() {
         <AuthField label="Password" id="password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="Create a strong password" value={password} onChange={setPassword} disabled={isSubmitting} maxLength={128} suffix={<PasswordToggle show={showPassword} disabled={isSubmitting} onToggle={() => setShowPassword((shown) => !shown)} />} />
         <div className="grid gap-1.5 rounded-xl border border-white/15 bg-black/20 px-3.5 py-3 text-xs backdrop-blur-sm sm:grid-cols-2">
           {passwordRules.map((rule, index) => <p key={rule.label} className={matchedRules[index] ? 'font-medium text-emerald-400' : 'font-medium text-red-400'}><span className="mr-1.5">{matchedRules[index] ? '✓' : '○'}</span>{rule.label}</p>)}
-          <p className={password.length <= 128 ? 'text-white/75' : 'font-medium text-red-400'}><span className="mr-1.5">{password.length <= 128 ? '○' : '!'}</span>Maximum 128 characters</p>
         </div>
         <AuthField label="Confirm password" id="confirmPassword" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="Type your password again" value={confirmPassword} onChange={setConfirmPassword} disabled={isSubmitting} maxLength={128} suffix={<PasswordToggle show={showPassword} disabled={isSubmitting} onToggle={() => setShowPassword((shown) => !shown)} />} />
         <p className="text-xs leading-5 text-white/70">By creating an account, you confirm that you are authorized to set up this business workspace.</p>

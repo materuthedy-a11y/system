@@ -10,6 +10,7 @@ import { AuthLoadingOverlay } from '@/components/auth/AuthLoadingOverlay';
 import { notify } from '@/components/ui/AppToaster';
 import { authAPI, getApiError } from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
+import { PASSWORD_POLICY_MESSAGE } from '@/lib/passwordPolicy';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -30,10 +31,11 @@ export default function LoginPage() {
   const [reopenSuccess, setReopenSuccess] = useState(false);
 
   useEffect(() => {
-    if (!expiryNoticeShown.current && new URLSearchParams(window.location.search).get('reason') === 'session-expired') {
-      expiryNoticeShown.current = true;
-      notify.warning('Your session expired. Sign in again to continue.');
-    }
+    const reason = new URLSearchParams(window.location.search).get('reason');
+    if (expiryNoticeShown.current || !reason) return;
+    expiryNoticeShown.current = true;
+    if (reason === 'session-expired') notify.warning('Your session expired. Sign in again to continue.');
+    else if (reason === 'password-updated') notify.success('Password updated. Sign in with your new password.');
   }, []);
 
   useEffect(() => {
@@ -61,14 +63,19 @@ export default function LoginPage() {
     }
     setIsSubmitting(true);
     try {
-      await login(email, password);
+      const { passwordChangeRecommended } = await login(email, password);
+      if (passwordChangeRecommended) {
+        notify.warning(`Your password is weak. Change it in Password & security. ${PASSWORD_POLICY_MESSAGE}`, { duration: 15_000 });
+      }
       try {
         window.sessionStorage.setItem('mizania.welcome.after-login.v1', 'yes');
       } catch {
         // Login remains available if browser storage is disabled.
       }
       const requestedPath = new URLSearchParams(window.location.search).get('next');
-      const safePath = requestedPath?.startsWith('/') && !requestedPath.startsWith('//') && requestedPath !== '/login' ? requestedPath : '/dashboard';
+      // Same-origin paths only. Browsers read "/\host" like "//host" and drop tabs/newlines
+      // ("/\t/host"), so backslashes and whitespace/control characters are refused too.
+      const safePath = requestedPath && requestedPath.startsWith('/') && !requestedPath.startsWith('//') && !/[\\\s\u0000-\u001f]/.test(requestedPath) && !requestedPath.startsWith('/login') ? requestedPath : '/dashboard';
       setIsRedirecting(true);
       router.replace(safePath);
     } catch (cause) {

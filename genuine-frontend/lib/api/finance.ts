@@ -1,7 +1,7 @@
 import { apiClient, unwrap } from '@/lib/api';
 
 export type PaymentDirection = 'INFLOW' | 'OUTFLOW';
-export type PaymentSourceType = 'SALES_INVOICE' | 'PURCHASE_ORDER' | 'SUPPLIER_ACCOUNT' | 'EXPENSE' | 'OTHER';
+export type PaymentSourceType = 'SALES_INVOICE' | 'PURCHASE_ORDER' | 'SUPPLIER_ACCOUNT' | 'SALES_RETURN' | 'EXPENSE' | 'OTHER';
 
 export interface FinancePayment {
   id: string;

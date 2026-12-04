@@ -10,7 +10,6 @@ import {
   Delete,
   Param,
   Patch,
-  BadRequestException,
   UnauthorizedException,
   Res,
 } from '@nestjs/common';
@@ -67,7 +66,8 @@ export class AuthController {
 
   @Post('login')
   @AllowAnonymous()
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  // Per client: 10/minute. Per account: 10 per 15 minutes, whatever addresses they come from.
+  @Throttle({ default: { limit: 10, ttl: 60_000 }, account: { limit: 10, ttl: 900_000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Login with email and password' })
   @ApiResponse({ status: 200, type: AuthResponseDto })
@@ -101,10 +101,17 @@ export class AuthController {
   > {
     const refreshToken = this.readRefreshCookie(req);
     if (!refreshToken) throw new UnauthorizedException('Session expired. Sign in again.');
-    const payload = this.jwtService.decode(refreshToken) as any;
-    const userId = payload?.sub;
+    let userId: string | undefined;
+    try {
+      const payload = this.jwtService.decode(refreshToken) as { sub?: unknown } | null;
+      userId = typeof payload?.sub === 'string' ? payload.sub : undefined;
+    } catch {
+      userId = undefined;
+    }
     if (!userId) {
-      throw new BadRequestException('Invalid refresh token');
+      // A cookie that is not a token at all is a dead session too: clear it like any other.
+      response.clearCookie(this.refreshCookieName(req), this.refreshCookieOptions(req));
+      throw new UnauthorizedException('Session expired. Sign in again.');
     }
     let result: Awaited<ReturnType<AuthService['refreshToken']>>;
     try {
@@ -125,7 +132,8 @@ export class AuthController {
 
   @Post('restore-workspace')
   @AllowAnonymous()
-  @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  @Throttle({ default: { limit: 5, ttl: 900_000 }, account: { limit: 5, ttl: 900_000 } })
+  @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Restore a closed business workspace (owner credentials, within retention)',
   })
@@ -135,7 +143,7 @@ export class AuthController {
 
   @Post('forgot-password')
   @AllowAnonymous()
-  @Throttle({ default: { limit: 3, ttl: 300_000 } })
+  @Throttle({ default: { limit: 3, ttl: 300_000 }, account: { limit: 3, ttl: 900_000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request password reset link' })
   @ApiResponse({ status: 200, type: PasswordResetRequestDto })

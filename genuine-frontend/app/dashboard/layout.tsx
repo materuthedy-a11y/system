@@ -241,6 +241,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       if (event.data?.type === 'session-ended') {
         expireSession();
         router.replace('/login?reason=session-expired');
+      } else if (event.data?.type === 'password-changed') {
+        expireSession();
+        router.replace('/login?reason=password-updated');
       } else if (event.data?.type === 'signed-out') {
         // A deliberate sign out (this tab or another): no "session expired" warning.
         expireSession();

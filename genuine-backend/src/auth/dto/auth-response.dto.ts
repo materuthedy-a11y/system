@@ -4,6 +4,8 @@ export class AuthResponseDto {
   idleTimeoutSeconds: number;
   idleExpiresAt: string;
   absoluteExpiresAt: string;
+  /** Login only: the password used does not meet the current strength rules. */
+  passwordChangeRecommended?: boolean;
   user: {
     id: string;
     email: string;

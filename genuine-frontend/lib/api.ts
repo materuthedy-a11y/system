@@ -62,6 +62,8 @@ export interface AuthResponse {
   idleTimeoutSeconds: number;
   idleExpiresAt: string;
   absoluteExpiresAt: string;
+  /** Login only: the password used does not meet the current strength rules. */
+  passwordChangeRecommended?: boolean;
   user: AuthUser;
 }
 
@@ -103,7 +105,7 @@ export const tokenStorage = {
     if (typeof window !== 'undefined') localStorage.setItem(USER_KEY, JSON.stringify(user));
   },
   /** Tell other tabs (and this tab's layout) the session is over: 'signed-out' is a deliberate sign out. */
-  notifySessionEnded(type: 'session-ended' | 'signed-out' = 'session-ended') {
+  notifySessionEnded(type: 'session-ended' | 'signed-out' | 'password-changed' = 'session-ended') {
     if (typeof BroadcastChannel === 'undefined') return;
     const channel = new BroadcastChannel(AUTH_CHANNEL);
     channel.postMessage({ type });
@@ -171,7 +173,7 @@ apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError<ApiEnvelope<unknown>>) => {
     const original = error.config as RetriableRequest | undefined;
-    const isAuthEntryRequest = /\/auth\/(login|register|refresh|forgot-password|reset-password)(\?|$)/.test(
+    const isAuthEntryRequest = /\/auth\/(login|register|refresh|forgot-password|reset-password|restore-workspace)(\?|$)/.test(
       original?.url || '',
     );
 
@@ -219,11 +221,20 @@ export function unwrap<T>(response: { data: ApiEnvelope<T> | T }): T {
 export function getApiError(error: unknown, fallback: string): string {
   if (axios.isAxiosError(error)) {
     if (error.response?.status === 429) {
-      return 'Too many attempts. Please wait a minute and try again.';
+      const seconds = Number(error.response.headers?.['retry-after']);
+      if (Number.isFinite(seconds) && seconds > 0) {
+        const minutes = Math.ceil(seconds / 60);
+        return seconds < 60
+          ? `Too many attempts. Try again in ${seconds} second${seconds === 1 ? '' : 's'}.`
+          : `Too many attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`;
+      }
+      return 'Too many attempts. Please wait a few minutes and try again.';
     }
     const message = error.response?.data?.message;
     if (Array.isArray(message)) return message.join('. ');
     if (typeof message === 'string' && message.trim()) return message;
+    // A 5xx without an API message comes from the proxy: the API itself is not answering.
+    if ((error.response?.status ?? 0) >= 500) return 'The server is not responding right now. Please try again in a moment.';
     if (error.code === 'ECONNABORTED') return 'The server took too long to respond. Please try again.';
     if (!error.response) return 'Could not connect to the server. Check your connection and try again.';
   }

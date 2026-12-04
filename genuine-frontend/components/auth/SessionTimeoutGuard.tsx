@@ -15,11 +15,13 @@ export function SessionTimeoutGuard() {
   const status = useAuthStore((state) => state.status);
   const idleTimeoutSeconds = useAuthStore((state) => state.idleTimeoutSeconds);
   const absoluteExpiresAt = useAuthStore((state) => state.absoluteExpiresAt);
+  const idleExpiresAt = useAuthStore((state) => state.idleExpiresAt);
   const logout = useAuthStore((state) => state.logout);
   const syncToken = useAuthStore((state) => state.syncToken);
   const lastActivityAt = useRef(Date.now());
   const lastPointerBroadcastAt = useRef(0);
   const warningOpenRef = useRef(false);
+  const keepAliveInFlight = useRef(false);
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -28,11 +30,27 @@ export function SessionTimeoutGuard() {
     if (status !== 'authenticated') return;
     lastActivityAt.current = Date.now();
     const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(ACTIVITY_CHANNEL) : null;
+    // The server only sees API requests. Someone working on a page without saving anything would
+    // otherwise reach the server's idle limit while this tab still counts them as active, so renew
+    // the server session once half of its idle window has passed.
+    const keepServerSessionAlive = () => {
+      const { idleExpiresAt, idleTimeoutSeconds: idleSeconds } = useAuthStore.getState();
+      if (!idleExpiresAt || keepAliveInFlight.current) return;
+      if (new Date(idleExpiresAt).getTime() - Date.now() > (idleSeconds * 1000) / 2) return;
+      keepAliveInFlight.current = true;
+      void authAPI.refreshSession()
+        .then(() => syncToken())
+        .catch((cause) => {
+          if (isSessionRejected(cause)) void logout({ expired: true }).finally(() => router.replace('/login?reason=session-expired'));
+        })
+        .finally(() => { keepAliveInFlight.current = false; });
+    };
     const markActivity = () => {
       if (warningOpenRef.current) return;
       lastActivityAt.current = Date.now();
       setMessage('');
       channel?.postMessage({ type: 'activity', at: lastActivityAt.current });
+      keepServerSessionAlive();
     };
     const markPointerActivity = () => {
       if (warningOpenRef.current) return;
@@ -66,10 +84,14 @@ export function SessionTimeoutGuard() {
       channel?.removeEventListener('message', onMessage);
       channel?.close();
     };
-  }, [status]);
+  }, [status, logout, router, syncToken]);
 
   const absoluteRemaining = absoluteExpiresAt ? new Date(absoluteExpiresAt).getTime() - now : Number.POSITIVE_INFINITY;
-  const idleRemaining = idleTimeoutSeconds * 1000 - (now - lastActivityAt.current);
+  // Never count past the server's own idle deadline: activity after the last renewal does not
+  // reach the server, so the earlier of the two is when the session really ends. Renewals
+  // (keep-alive, "Continue session") move idleExpiresAt forward.
+  const serverIdleRemaining = idleExpiresAt ? new Date(idleExpiresAt).getTime() - now : Number.POSITIVE_INFINITY;
+  const idleRemaining = Math.min(idleTimeoutSeconds * 1000 - (now - lastActivityAt.current), serverIdleRemaining);
   const absoluteWarning = absoluteRemaining <= idleRemaining;
   const remaining = Math.min(absoluteRemaining, idleRemaining);
   const shouldWarn = status === 'authenticated' && remaining <= WARNING_WINDOW_MS && remaining > 0;

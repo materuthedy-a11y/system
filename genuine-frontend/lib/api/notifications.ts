@@ -39,7 +39,13 @@ export const notificationEventLabels: Record<NotificationEventType, string> = {
   SALES_INVOICE_ISSUED: 'Sales invoice issued', EXPENSE_APPROVED: 'Expense approved', REPORT_GENERATED: 'Report generated',
 };
 export const notificationEventLabel = (eventType: NotificationEventType | 'PASSWORD_RESET' | 'SMS_TEST' | string) =>
-  eventType === 'SMS_TEST' ? 'SMS provider test' : notificationEventLabels[eventType as NotificationEventType] || eventType;
+  eventType === 'SMS_TEST'
+    ? 'SMS provider test'
+    : eventType === 'COLLECTION_REMINDER'
+      ? 'Collection reminder'
+      : eventType === 'PASSWORD_RESET'
+        ? 'Password reset'
+        : notificationEventLabels[eventType as NotificationEventType] || eventType;
 
 export const notificationsAPI = {
   async inbox(filters: { unreadOnly?: boolean; archivedOnly?: boolean; search?: string; page?: number; limit?: number } = {}) {

@@ -7,6 +7,7 @@ import { AuthField, AuthFrame, FormError, reportAuthError, SubmitButton } from '
 import { AuthLoadingOverlay } from '@/components/auth/AuthLoadingOverlay';
 import { PasswordToggle } from '@/components/ui/forms/password-input';
 import { authAPI, getApiError } from '@/lib/api';
+import { isStrongPassword, PASSWORD_POLICY_MESSAGE } from '@/lib/passwordPolicy';
 
 export default function ResetPasswordPage() {
   const [token, setToken] = useState('');
@@ -35,8 +36,8 @@ export default function ResetPasswordPage() {
       reportAuthError('This reset link is missing its security token. Request a new link.', setError);
       return;
     }
-    if (password.length < 8 || password.length > 128 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password) || !/[@$!%*?&]/.test(password)) {
-      reportAuthError('Use 8–128 characters with uppercase, lowercase, a number, and one of @$!%*?&.', setError);
+    if (!isStrongPassword(password)) {
+      reportAuthError(PASSWORD_POLICY_MESSAGE, setError);
       return;
     }
     if (password !== confirmPassword) {
@@ -67,7 +68,7 @@ export default function ResetPasswordPage() {
       ) : (
         <form onSubmit={handleSubmit} className="space-y-5" noValidate>
           <FormError message={error} />
-          <AuthField label="New password" id="password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="8+ chars, upper/lowercase, number, symbol" value={password} onChange={setPassword} disabled={isSubmitting} suffix={<PasswordToggle show={showPassword} disabled={isSubmitting} onToggle={() => setShowPassword((shown) => !shown)} />} />
+          <AuthField label="New password" id="password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="8+ chars with a symbol, or 15+ chars" value={password} onChange={setPassword} disabled={isSubmitting} suffix={<PasswordToggle show={showPassword} disabled={isSubmitting} onToggle={() => setShowPassword((shown) => !shown)} />} />
           <AuthField label="Confirm new password" id="confirmPassword" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="Type the new password again" value={confirmPassword} onChange={setConfirmPassword} disabled={isSubmitting} suffix={<PasswordToggle show={showPassword} disabled={isSubmitting} onToggle={() => setShowPassword((shown) => !shown)} />} />
           <SubmitButton loading={isSubmitting}>Update password <span aria-hidden="true">→</span></SubmitButton>
           {!token ? <p className="text-center text-xs text-red-200">Reset token not found. <Link href="/forgot-password" className="font-semibold underline">Request a new link</Link></p> : null}

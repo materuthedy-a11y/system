@@ -65,7 +65,14 @@ const USERS: Array<{ slug: string; permissions: string[]; restricted?: boolean }
   // Second person for approvals (creators cannot approve their own PO/expense).
   {
     slug: 'approver',
-    permissions: ['purchases.view', 'purchases.approve', 'expenses.view', 'expenses.approve'],
+    permissions: [
+      'purchases.view',
+      'purchases.approve',
+      'expenses.view',
+      'expenses.approve',
+      'sales.view',
+      'sales.approve',
+    ],
   },
   { slug: 'none', permissions: [] },
   { slug: 'view', permissions: ['payments.view'] },
@@ -160,7 +167,9 @@ async function main() {
         create: { businessId: business.id, userId: user.id, locationId },
         update: {},
       });
-    console.log(`user ${email} → ${spec.permissions.join(', ') || '(none)'}${spec.restricted ? ' [Main Warehouse only]' : ''}`);
+    console.log(
+      `user ${email} → ${spec.permissions.join(', ') || '(none)'}${spec.restricted ? ' [Main Warehouse only]' : ''}`,
+    );
   }
 
   // Credit customer for invoice fixtures. Email stays empty so PAYMENT_RECEIVED never tries to
@@ -187,7 +196,9 @@ async function main() {
       create: { businessId: business.id, ...method, methodType: 'CUSTOM' },
       update: { requiresReference: method.requiresReference, isActive: method.isActive },
     });
-    console.log(`method ${row.name} (${row.isActive ? 'active' : 'inactive'}${row.requiresReference ? ', reference required' : ''})`);
+    console.log(
+      `method ${row.name} (${row.isActive ? 'active' : 'inactive'}${row.requiresReference ? ', reference required' : ''})`,
+    );
   }
 }
 

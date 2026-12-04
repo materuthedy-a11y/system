@@ -33,7 +33,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'getSalesSummary',
     description:
-      'Total sales revenue and invoice count for a period (default: this month). Distinguishes revenue from cash collected.',
+      'Net sales revenue (excluding sales tax, after customer returns — the same figure as the Reports income statement), invoice count, tax and cash collected for the last N days (default 30).',
     parameters: {
       type: 'object',
       properties: { days: { type: 'number', description: 'Look back N days (default 30)' } },
@@ -42,16 +42,28 @@ export const TOOLS: ToolDef[] = [
       const days = Math.min(Math.max(num(a.days) || 30, 1), 365);
       const since = new Date(Date.now() - days * DAY);
       const locs = await locFilter(p, ctx, a.locationId);
-      const [agg, paid] = await Promise.all([
-        p.salesInvoice.aggregate({
+      const locationWhere = locs ? { locationId: { in: Array.isArray(locs) ? locs : [locs] } } : {};
+      const [invoices, returns, paid] = await Promise.all([
+        p.salesInvoice.findMany({
           where: {
             businessId: ctx.businessId,
             status: { notIn: ['DRAFT', 'CANCELLED'] },
-            invoiceDate: { gte: since },
-            ...(locs ? { locationId: { in: Array.isArray(locs) ? locs : [locs] } } : {}),
+            issuedDate: { gte: since },
+            ...locationWhere,
           },
-          _sum: { totalAmount: true, totalPaid: true },
-          _count: { _all: true },
+          select: { totalAmount: true, taxAmount: true, totalPaid: true },
+        }),
+        p.salesReturn.findMany({
+          where: {
+            businessId: ctx.businessId,
+            status: { in: ['RECEIVED', 'COMPLETED'] },
+            returnDate: { gte: since },
+            ...(locs ? { invoice: locationWhere } : {}),
+          },
+          select: {
+            totalAmount: true,
+            invoice: { select: { totalAmount: true, taxAmount: true } },
+          },
         }),
         p.payment.aggregate({
           where: {
@@ -63,13 +75,24 @@ export const TOOLS: ToolDef[] = [
           _sum: { amount: true },
         }),
       ]);
+      // Same rule as the income statement: tax is not revenue, and a return removes its
+      // invoice's tax share as well.
+      const share = (inv: { totalAmount: number; taxAmount: number }) =>
+        inv.totalAmount > 0 ? inv.taxAmount / inv.totalAmount : 0;
+      const round = (v: number) => Math.round(v * 100) / 100;
+      const grossInvoiced = invoices.reduce((s, i) => s + i.totalAmount, 0);
+      const invoiceTax = invoices.reduce((s, i) => s + i.taxAmount, 0);
+      const returned = returns.reduce((s, r) => s + r.totalAmount, 0);
+      const returnedTax = returns.reduce((s, r) => s + r.totalAmount * share(r.invoice), 0);
       return {
         period: `last ${days} days`,
-        invoiceCount: agg._count._all,
-        revenue: num(agg._sum.totalAmount),
-        collectedOnInvoices: num(agg._sum.totalPaid),
+        invoiceCount: invoices.length,
+        revenue: round(grossInvoiced - invoiceTax - (returned - returnedTax)),
+        salesTax: round(invoiceTax - returnedTax),
+        customerReturns: round(returned),
+        collectedOnInvoices: round(invoices.reduce((s, i) => s + i.totalPaid, 0)),
         cashReceived: num(paid._sum.amount),
-        note: 'Revenue ≠ cash. Collected-on-invoices counts payments applied to invoices; cashReceived counts all inflow payments.',
+        note: 'Revenue excludes sales tax and subtracts customer returns (matches Reports). Revenue ≠ cash: collected-on-invoices counts payments applied to these invoices; cashReceived counts all inflow payments.',
       };
     },
   },

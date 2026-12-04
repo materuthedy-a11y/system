@@ -14,6 +14,9 @@ describe('ExpensesService list filters', () => {
       location: {
         findFirst: jest.fn().mockResolvedValue({ id: 'location-a' }),
       },
+      business: {
+        findUnique: jest.fn().mockResolvedValue({ timezone: 'Africa/Dar_es_Salaam' }),
+      },
       expense: {
         findMany: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
@@ -35,9 +38,10 @@ describe('ExpensesService list filters', () => {
     expect(where).toMatchObject({
       businessId: 'business-a',
       status: 'DRAFT',
+      // 2 Dec 2026 as a whole EAT day (UTC+3).
       expenseDate: {
-        gte: new Date('2026-12-02T00:00:00.000Z'),
-        lte: new Date('2026-12-02T23:59:59.999Z'),
+        gte: new Date('2026-12-01T21:00:00.000Z'),
+        lte: new Date('2026-12-02T20:59:59.999Z'),
       },
     });
     expect(where.AND).toHaveLength(3);

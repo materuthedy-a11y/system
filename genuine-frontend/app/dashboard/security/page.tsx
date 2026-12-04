@@ -3,12 +3,13 @@
 import Link from 'next/link';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, KeyRound, Loader2, Monitor, RefreshCw, ShieldCheck, Smartphone, X } from 'lucide-react';
-import { FormError, SubmitButton } from '@/components/auth/AuthFrame';
+import { FormError, reportAuthError, SubmitButton } from '@/components/auth/AuthFrame';
 import { FormField } from '@/components/ui/forms/field';
 import { PasswordInput } from '@/components/ui/forms/password-input';
 import { AuthLoadingOverlay } from '@/components/auth/AuthLoadingOverlay';
 import { authAPI, getApiError, type ActiveAuthSession } from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
+import { isStrongPassword, PASSWORD_POLICY_MESSAGE } from '@/lib/passwordPolicy';
 import { useRouter } from 'next/navigation';
 import { notify } from '@/components/ui/AppToaster';
 
@@ -23,6 +24,9 @@ function sessionDevice(userAgent: string | null) {
 export default function SecurityPage() {
   const router = useRouter();
   const changePassword = useAuthStore((state) => state.changePassword);
+  const idleTimeoutSeconds = useAuthStore((state) => state.idleTimeoutSeconds);
+  const absoluteExpiresAt = useAuthStore((state) => state.absoluteExpiresAt);
+  const idleMinutes = Math.max(1, Math.round(idleTimeoutSeconds / 60));
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -39,7 +43,9 @@ export default function SecurityPage() {
     try {
       setSessions(await authAPI.listSessions());
     } catch (cause) {
-      setSessionsError(getApiError(cause, 'Could not load active sessions.'));
+      const message = getApiError(cause, 'Could not load active sessions.');
+      setSessionsError(message);
+      notify.error(message);
     } finally {
       setSessionsLoading(false);
     }
@@ -64,12 +70,20 @@ export default function SecurityPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
-    if (newPassword.length < 8 || newPassword.length > 128 || !/[a-z]/.test(newPassword) || !/[A-Z]/.test(newPassword) || !/\d/.test(newPassword) || !/[@$!%*?&]/.test(newPassword)) {
-      setError('Use 8–128 characters with uppercase, lowercase, a number, and one of @$!%*?&.');
+    if (!currentPassword) {
+      reportAuthError('Enter your current password.', setError);
+      return;
+    }
+    if (!isStrongPassword(newPassword)) {
+      reportAuthError(PASSWORD_POLICY_MESSAGE, setError);
       return;
     }
     if (newPassword !== confirmation) {
-      setError('The new passwords do not match.');
+      reportAuthError('The new passwords do not match.', setError);
+      return;
+    }
+    if (newPassword === currentPassword) {
+      reportAuthError('Choose a new password that is different from your current one.', setError);
       return;
     }
     setIsSubmitting(true);
@@ -77,7 +91,7 @@ export default function SecurityPage() {
       await changePassword(currentPassword, newPassword);
       router.replace('/login?reason=password-updated');
     } catch (cause) {
-      setError(getApiError(cause, 'We could not update your password. Check your current password and try again.'));
+      reportAuthError(getApiError(cause, 'We could not update your password. Check your current password and try again.'), setError);
     } finally {
       setIsSubmitting(false);
     }
@@ -100,7 +114,7 @@ export default function SecurityPage() {
           </FormField>
           <FormField label="New password" htmlFor="newPassword" className="gap-2">
             {(control) => (
-              <PasswordInput {...control} id="newPassword" name="newPassword" autoComplete="new-password" placeholder="8+ chars, upper/lowercase, number, symbol" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} disabled={isSubmitting} required maxLength={128} className="h-12" />
+              <PasswordInput {...control} id="newPassword" name="newPassword" autoComplete="new-password" placeholder="8+ chars with a symbol, or 15+ chars" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} disabled={isSubmitting} required maxLength={128} className="h-12" />
             )}
           </FormField>
           <FormField label="Confirm new password" htmlFor="confirmPassword" className="gap-2">
@@ -116,7 +130,7 @@ export default function SecurityPage() {
           <div className="flex items-start gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-[#eef4d7] text-[#5c7000] dark:bg-[#33391d] dark:text-[#e1ec8b]"><ShieldCheck size={19} /></span><div><h2 className="text-lg font-semibold text-[var(--text-1)] dark:text-white">Active devices</h2><p className="mt-1 max-w-xl text-sm leading-5 text-[var(--text-3)] dark:text-white/60">Sign out a device you no longer recognize. Your current device is marked below.</p></div></div>
           <button type="button" onClick={() => void loadSessions()} disabled={sessionsLoading} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-[var(--border-2)] px-3 text-xs font-semibold text-[var(--text-2)] hover:bg-[var(--surface-2)] disabled:opacity-60 dark:border-white/10 dark:text-white/80 dark:hover:bg-white/[0.06]">{sessionsLoading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}Refresh</button>
         </div>
-        <div className="mt-4 rounded-xl border border-[var(--border-1)] bg-[var(--surface-2)] p-3 text-xs leading-5 text-[var(--text-3)] dark:border-white/10 dark:bg-white/[0.03] dark:text-white/65">Sessions end after <strong className="text-[var(--text-1)] dark:text-white">30 minutes of inactivity</strong> or <strong className="text-[var(--text-1)] dark:text-white">12 hours</strong>, whichever comes first.</div>
+        <div className="mt-4 rounded-xl border border-[var(--border-1)] bg-[var(--surface-2)] p-3 text-xs leading-5 text-[var(--text-3)] dark:border-white/10 dark:bg-white/[0.03] dark:text-white/65">Sessions end after <strong className="text-[var(--text-1)] dark:text-white">{idleMinutes} minute{idleMinutes === 1 ? '' : 's'} of inactivity</strong>{absoluteExpiresAt ? <> or, for this device, at <strong className="text-[var(--text-1)] dark:text-white">{new Date(absoluteExpiresAt).toLocaleString()}</strong>, whichever comes first</> : null}.</div>
         {sessionsError ? <p role="alert" className="mt-4 text-sm font-medium text-[#a63832]">{sessionsError}</p> : null}
         {sessionsLoading ? <div className="mt-5 flex items-center gap-2 text-sm text-[var(--text-3)] dark:text-white/60"><Loader2 size={16} className="animate-spin" />Loading active sessions…</div> : sessions.length ? <div className="mt-4 divide-y divide-[var(--border-1)] dark:divide-white/[0.07]">{sessions.map((session) => {
           const { device, browser, os } = sessionDevice(session.userAgent);

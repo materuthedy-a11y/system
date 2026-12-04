@@ -91,9 +91,25 @@ export const notify = {
     }, errorToastDedupeWindowMs);
     return toast.custom((item) => <ToastCard item={item} kind="error" message={message} />, { duration: 6_000 });
   },
-  warning: (message: string) => toast.custom((item) => <ToastCard item={item} kind="warning" message={message} />, { duration: 5_500 }),
+  warning: (message: string, options?: { duration?: number }) => toast.custom((item) => <ToastCard item={item} kind="warning" message={message} />, { duration: options?.duration ?? 5_500 }),
   info: (message: string) => toast.custom((item) => <ToastCard item={item} kind="info" message={message} />, { duration: 5_500 }),
 };
+
+/**
+ * `onInvalidCapture` handler for forms: when the browser blocks a submit because a field is
+ * invalid (required, min/max, type), raise the same problem as an error toast, named by the
+ * field's label, so validation errors are never only a native bubble.
+ */
+export function toastInvalidField(event: { target: EventTarget | null }) {
+  const field = event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null;
+  if (!field || !('validationMessage' in field) || !field.validationMessage) return;
+  const label =
+    field.closest('label')?.firstChild?.textContent?.replace(/\*/g, '').trim() ||
+    field.getAttribute('aria-label') ||
+    field.getAttribute('placeholder') ||
+    '';
+  notify.error(label ? `${label}: ${field.validationMessage}` : field.validationMessage);
+}
 
 export function AppToaster() {
   useEffect(() => {

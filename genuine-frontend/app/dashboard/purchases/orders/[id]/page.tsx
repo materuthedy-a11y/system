@@ -28,6 +28,7 @@ import {
   type PurchaseReturn,
 } from '@/lib/api/purchases';
 import { notify } from '@/components/ui/AppToaster';
+import { financeAPI } from '@/lib/api/finance';
 import { formatBusinessDate } from '@/lib/format/businessDate';
 import { Input } from '@/components/ui/forms/input';
 import { Select } from '@/components/ui/forms/select';
@@ -102,6 +103,8 @@ export default function PurchaseOrderDetailPage() {
   const [receipt, setReceipt] = useState<ReceiptLine[]>([]);
   const [payAmount, setPayAmount] = useState('');
   const [methodId, setMethodId] = useState('');
+  const [payReference, setPayReference] = useState('');
+  const [payNotes, setPayNotes] = useState('');
   const [paymentError, setPaymentError] = useState('');
   const [paymentErrorTarget, setPaymentErrorTarget] = useState<'amount' | 'method' | ''>('');
   const paymentAmountRef = useRef<HTMLInputElement | null>(null);
@@ -191,14 +194,20 @@ export default function PurchaseOrderDetailPage() {
     void load();
   }, [load]);
   useEffect(() => {
-    if (permissions.includes('settings.view'))
-      purchasesAPI
+    // Same method list as every payment screen (needs payments.create, not settings.view);
+    // the business default comes first and is preselected.
+    if (permissions.includes('payments.create'))
+      financeAPI
         .paymentMethods()
         .then((rows) => {
-          setMethods(rows.filter((x) => x.isActive));
+          const active = rows.filter((x) => x.isActive);
+          setMethods(active);
+          setMethodId((current) => current || active.find((x) => x.isDefault)?.id || '');
         })
         .catch(() => undefined);
   }, [permissions]);
+  const selectedMethod = methods.find((m) => m.id === methodId);
+  const referenceRequired = !!selectedMethod?.requiresReference;
   async function act(key: string, fn: () => Promise<unknown>, success: string) {
     setBusy(key);
     setError('');
@@ -1353,7 +1362,7 @@ export default function PurchaseOrderDetailPage() {
               <>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="text-xs font-semibold">
-                    Amount
+                    Amount (up to {purchaseMoney(po.balanceDue)})
                     <Input
                       ref={paymentAmountRef}
                       type="number"
@@ -1391,17 +1400,42 @@ export default function PurchaseOrderDetailPage() {
                       <option value="">Select method</option>
                       {methods.map((m) => (
                         <option key={m.id} value={m.id}>
-                          {m.name}
+                          {m.name}{m.isDefault ? ' · Default' : ''}
                         </option>
                       ))}
                       </Select>
                       {paymentErrorTarget === 'method' && <span id="supplier-payment-error" role="alert" className="mt-1 block text-xs font-medium text-[#a63832]">{paymentError}</span>}
+                  </label>
+                  <label className="text-xs font-semibold">
+                    Reference {referenceRequired ? '(required)' : '(optional)'}
+                    <Input
+                      value={payReference}
+                      required={referenceRequired}
+                      maxLength={120}
+                      placeholder={referenceRequired ? 'Transaction or slip number' : 'Optional'}
+                      onChange={(e) => {
+                        setPayReference(e.target.value);
+                        setPaymentError('');
+                        setPaymentErrorTarget('');
+                      }}
+                      className={`${input} mt-1`}
+                    />
+                  </label>
+                  <label className="text-xs font-semibold">
+                    Notes (optional)
+                    <Input
+                      value={payNotes}
+                      maxLength={1000}
+                      onChange={(e) => setPayNotes(e.target.value)}
+                      className={`${input} mt-1`}
+                    />
                   </label>
                 </div>
                 <button
                   disabled={
                     !!busy ||
                     !methodId ||
+                    (referenceRequired && !payReference.trim()) ||
                     Number(payAmount) <= 0 ||
                     Number(payAmount) > po.balanceDue
                   }
@@ -1412,6 +1446,8 @@ export default function PurchaseOrderDetailPage() {
                         const payload = {
                           amount: Number(payAmount),
                           paymentMethodId: methodId,
+                          reference: payReference.trim() || undefined,
+                          notes: payNotes.trim() || undefined,
                         };
                         const retryScope = `${businessId}:${id}:payment`;
                         const result = await purchasesAPI.payment(id, {
@@ -1419,6 +1455,9 @@ export default function PurchaseOrderDetailPage() {
                           idempotencyKey: purchaseRetryKey(retryScope, payload),
                         });
                         clearPurchaseRetryKey(retryScope);
+                        setPayAmount('');
+                        setPayReference('');
+                        setPayNotes('');
                         return result;
                       },
                       'Payment recorded.'
@@ -1431,7 +1470,7 @@ export default function PurchaseOrderDetailPage() {
                 </button>
                 {!methods.length && (
                   <p className="text-xs text-[#93600c]">
-                    No active payment methods found or settings.view access is missing.
+                    No active payment methods found. Ask an administrator to add one in Settings.
                   </p>
                 )}
               </>

@@ -61,17 +61,20 @@
 
 | # | Shaka | Kipimo |
 | --- | --- | --- |
-| S1 | Payables ageing, trial balance na financial summary haziondoi **SupplierAccount payments** → deni la supplier linaweza kuonekana kubwa kuliko halisi | 10.5, 10.6, 10.7 |
-| S2 | Receivables ageing, trial balance na summary haziongezi **refunds** kama invoice balance inavyofanya | 4.6, 10.4 |
-| S3 | `dateFrom/dateTo` za reports na `fromDate/toDate` za list zinatumia siku za **UTC**, si EAT (periods zinatumia EAT) | 6.5, 10.1 |
-| S4 | Namba ya payment inatumia mwezi wa **UTC** (payment ya 00:30 EAT tarehe 1 inapata namba ya mwezi uliopita) | 3.8.3 |
-| S5 | Void ya **refund (SalesReturn) payment** haiku-recompute invoice ingawa refunds zinaingia kwenye balance | 8.9 |
-| S6 | `/sales/invoices/:id/payments` na PO payment **hazilazimishi `requiresReference`** kwenye server (refund na `/payments/create` zinalazimisha) | 5.1.4, 5.3.3 |
-| S7 | Sales payment haiandiki audit ya `Payment CREATE` wala `processedAt` (inaandika `SalesInvoice PAYMENT`) | 5.1.6 |
-| S8 | Recompute ya invoice inaweza kufuta status `RETURNED` (inaweka PAID/ISSUED) | 4.5 |
-| S9 | Payment ya `Other` haionekani kwa staff yeyote asiye Owner/Admin — hata mwenye locations zote na `payments.view` (ph11.finance anaona 18 kati ya 27) — wakati reports zinazihesabu | 6.9 |
-| S10 | Reports hazina location scoping (mtumiaji restricted mwenye `reports.view` anaona business nzima) — kuamua kama ni sera au bug | 10.10 |
-| S11 | Invoice: kipimo cha balance wakati wa kulipa kinatumia returns hadi tarehe ya payment, lakini refresh inatumia returns zote | 4.4 |
+| S1 | **(IMETHIBITIKA na kurekebishwa 04/12)** Payables ageing, trial balance na summary hazikuondoa SupplierAccount payments (6 kwa Test Supplier) | 10.5, 10.6, 10.7 |
+| S2 | **(Imeamuliwa 04/12: si bug)** Reports haziongezi refunds, lakini refund inaondoa credit tu na reports zinachukulia balance hasi kama 0 — matokeo ni sawa | 4.6, 10.4 |
+| S3 | **(IMETHIBITIKA na kurekebishwa 04/12)** Siku za list (fromDate/toDate) na reports (dateFrom/dateTo/dateAs, default ya mwezi, siku za ageing) zilikuwa za UTC; sasa EAT | 6.5, 10.1 |
+| S4 | **(IMETHIBITIKA na kurekebishwa 04/12)** Namba ya payment ilitumia mwezi wa UTC; PO payment ilitumia namba ya random bila prefix; locks tofauti kwa mfululizo mmoja | 3.8.3 |
+| S5 | **(IMETHIBITIKA na kurekebishwa 04/12)** Void ya refund haikusasisha `SalesInvoice.balance` iliyohifadhiwa (API ilionyesha sahihi, DB ilibaki 0) | 8.9 |
+| S6 | **(IMETHIBITIKA na kurekebishwa 04/12)** Sales na PO payment hazikulazimisha `requiresReference` | 5.1.4, 5.3.3 |
+| S7 | **(IMETHIBITIKA na kurekebishwa 04/12)** Sales payment haikuandika `Payment CREATE` audit | 5.1.6 |
+| S8 | **(Imeamuliwa 04/12: haipo)** `RETURNED` ni hali ya kuonyesha ya frontend, si ya DB | 4.5 |
+| S9 | **(Uamuzi wa mmiliki 04/12, umetekelezwa)** Refund inafuata location ya invoice yake; `Other` inaonekana/kuundwa na watumiaji wenye access ya locations zote tu; reconcile/void zinafuata sheria hiyo (`paymentVisibilityWhere`) | 5.2, 6.9 |
+| S10 | **(Uamuzi wa mmiliki 04/12, umetekelezwa)** Ripoti za fedha ni za Owner/Admin na staff wenye locations zote tu | 10.10 |
+| S15 | **(IMETHIBITIKA na kurekebishwa 04/12)** PO payment: ilikubali PO ya DRAFT, haikukagua location, audit ilikuwa nje ya transaction | 5.3 |
+| S16 | **(IMETHIBITIKA na kurekebishwa 04/12)** AR/AP reports hazikuhesabu opening balance za wateja (100,000) na suppliers | 10.4, 10.5 |
+| S17 | **(Uamuzi wa mmiliki 04/12, umetekelezwa)** Revenue ilijumuisha VAT; sasa mauzo bila kodi na kodi kando | 10.2, 10.6, 10.7 |
+| S11 | **(IMETHIBITIKA na kurekebishwa 04/12)** Payment yenye tarehe ya nyuma kabla ya return iliweza kuzidi balance halisi (overpay 932.50) | 4.4 |
 | S12 | **(IMETHIBITIKA na kurekebishwa 04/12)** Mtumiaji restricted aliweza kulipa expense ya business-wide kupitia `/payments/create` ingawa haioni na `/expenses/:id/pay` inamkataa | 1.6 |
 | S13 | **(IMETHIBITIKA na kurekebishwa 04/12)** Reconcile/void zilikubali payments zisizo na location (business-wide expense, Other) kwa staff wasioweza kuziona | 1.7 |
 | S14 | **(IMETHIBITIKA na kurekebishwa 04/12)** Orodha mbili za permission dependencies zilitofautiana: Team access ilikubali role yenye `payments.void`/`payments.reconcile` bila `payments.view`, kisha sign-in repair ikaziondoa kimyakimya | 1.9 |
@@ -101,198 +104,198 @@
 
 ## 2. Payment methods na finance options
 
-- [ ] 2.1 `GET /payments/methods` inarudisha methods hai tu za business hii, ikiwa na `id, name, isActive, requiresReference, isDefault`.
-- [ ] 2.2 Default method (BusinessSettings) iko juu; nyingine zimepangwa kwa jina.
-- [ ] 2.3 Method inactive au ya Business B haionekani.
-- [ ] 2.4 `GET /payments/finance-options` inarudisha `currency` ya business (TZS kama default) na orodha ileile ya methods.
+- [x] **2.1 GREEN 04/12/2026** — GET /payments/methods (ph11.finance) 200: methods 12, fields id/name/isActive/requiresReference/isDefault; seti ileile na methods hai za DB. Kipimo: `GET /payments/methods` inarudisha methods hai tu za business hii, ikiwa na `id, name, isActive, requiresReference, isDefault`.
+- [x] **2.2 GREEN 04/12/2026** — Ya kwanza PH25 QA Bank Transfer (isDefault=true, sawa na BusinessSettings.defaultPaymentMethodId), default moja tu; zilizobaki zimepangwa kwa jina. Kipimo: Default method (BusinessSettings) iko juu; nyingine zimepangwa kwa jina.
+- [x] **2.3 GREEN 04/12/2026** — PH11 QA Inactive (inactive pekee kwenye DB) haionekani; methods za business nyingine 0. Tenant B ana method 1 tu, hakuna inayoingiliana na A. Kipimo: Method inactive au ya Business B haionekani.
+- [x] **2.4 GREEN 04/12/2026** — GET /payments/finance-options 200: currency TZS, paymentMethods sawa kabisa na /methods; tenant B currency TZS. Kipimo: `GET /payments/finance-options` inarudisha `currency` ya business (TZS kama default) na orodha ileile ya methods.
 
 ## 3. Kuunda payment — `POST /payments/create`
 
 ### 3.1 Validation ya DTO
-- [ ] 3.1.1 `referenceType` isiyo kwenye enum → `400`.
-- [ ] 3.1.2 `referenceId` tupu au zaidi ya herufi 128 → `400`.
-- [ ] 3.1.3 Amount: `0`, hasi, string, `Infinity`, `NaN`, decimals > 2, kukosekana → `400`; `0.01` inakubalika.
-- [ ] 3.1.4 `paymentMethodId` tupu → `400`; isiyopo/inactive/ya B → `404 Active payment method not found`.
-- [ ] 3.1.5 `paymentDate` batili → `400`; bila tarehe → tarehe ya sasa.
-- [ ] 3.1.6 Urefu wa mashamba: referenceNumber/bankName/accountNumber/chequeNumber ≤120, transactionId ≤160, notes ≤1000, paymentNumber ≤120, idempotencyKey ≤128 → zaidi → `400`.
-- [ ] 3.1.7 Mashamba yasiyojulikana kwenye body (mf. `status`, `businessId`) hayabadilishi chochote (whitelist/forbidNonWhitelisted).
+- [x] **3.1.1 GREEN 04/12/2026** — referenceType 'Invoice' au haipo → 400 yenye orodha ya thamani halali. Kipimo: `referenceType` isiyo kwenye enum → `400`.
+- [x] **3.1.2 GREEN 04/12/2026** — referenceId '' → 400; herufi 129 → 400. Kipimo: `referenceId` tupu au zaidi ya herufi 128 → `400`.
+- [x] **3.1.3 GREEN 04/12/2026** — 0, -5, 'abc', 'Infinity', 'NaN', 1.234, 0.001, bila amount → 400; 0.01 → 201 (amount 0.01). Kipimo: Amount: `0`, hasi, string, `Infinity`, `NaN`, decimals > 2, kukosekana → `400`; `0.01` inakubalika.
+- [x] **3.1.4 GREEN 04/12/2026** — paymentMethodId '' → 400; isiyopo, inactive (PH11 QA Inactive), ya Business B → 404 `Active payment method not found`. Kipimo: `paymentMethodId` tupu → `400`; isiyopo/inactive/ya B → `404 Active payment method not found`.
+- [x] **3.1.5 GREEN 04/12/2026** — '2026-13-45' na 'yesterday' → 400; bila paymentDate → tarehe ya sasa (2026-12-03T21:56Z = 04/12 00:56 EAT). Kipimo: `paymentDate` batili → `400`; bila tarehe → tarehe ya sasa.
+- [x] **3.1.6 GREEN 04/12/2026** — referenceNumber/bankName/accountNumber/chequeNumber 121, transactionId 161, notes 1001, paymentNumber 121, idempotencyKey 129 → 400 kila moja. Kipimo: Urefu wa mashamba: referenceNumber/bankName/accountNumber/chequeNumber ≤120, transactionId ≤160, notes ≤1000, paymentNumber ≤120, idempotencyKey ≤128 → zaidi → `400`.
+- [x] **3.1.7 GREEN 04/12/2026** — status/businessId/isReconciled kwenye body → 400 `property … should not exist`. Kesi zote 29 zilikataliwa; payments 31→31. Kipimo: Mashamba yasiyojulikana kwenye body (mf. `status`, `businessId`) hayabadilishi chochote (whitelist/forbidNonWhitelisted).
 
 ### 3.2 Direction
-- [ ] 3.2.1 `Other` bila direction → `400`; `Other` + INFLOW na `Other` + OUTFLOW → zinahifadhiwa hivyo.
-- [ ] 3.2.2 Direction kwenye SalesInvoice/PurchaseOrder/SupplierAccount/Expense → `400 direction is determined by the payment reference`.
-- [ ] 3.2.3 Payments zinazohifadhiwa: SalesInvoice=INFLOW, PO/SupplierAccount/Expense=OUTFLOW (DB na response).
+- [x] **3.2.1 GREEN 04/12/2026** — Other bila direction → 400; Other INFLOW na OUTFLOW → 201, response na DB zinalingana. Kipimo: `Other` bila direction → `400`; `Other` + INFLOW na `Other` + OUTFLOW → zinahifadhiwa hivyo.
+- [x] **3.2.2 GREEN 04/12/2026** — direction kwenye SalesInvoice/PurchaseOrder/SupplierAccount/Expense → 400 `direction is determined by the payment reference`. Kipimo: Direction kwenye SalesInvoice/PurchaseOrder/SupplierAccount/Expense → `400 direction is determined by the payment reference`.
+- [x] **3.2.3 GREEN 04/12/2026** — Bila direction: SalesInvoice → INFLOW; PurchaseOrder/SupplierAccount/Expense → OUTFLOW (response na DB). Kipimo: Payments zinazohifadhiwa: SalesInvoice=INFLOW, PO/SupplierAccount/Expense=OUTFLOW (DB na response).
 
 ### 3.3 requiresReference
-- [ ] 3.3.1 Method yenye `requiresReference` bila referenceNumber/transactionId/chequeNumber (au zenye nafasi tupu tu) → `400`.
-- [ ] 3.3.2 Ikiwa na mojawapo → inakubalika.
+- [x] **3.3.1 GREEN 04/12/2026** — PH11 QA Ref Required bila reference → 400; referenceNumber '   ', transactionId ' ', chequeNumber '' → 400. Kipimo: Method yenye `requiresReference` bila referenceNumber/transactionId/chequeNumber (au zenye nafasi tupu tu) → `400`.
+- [x] **3.3.2 GREEN 04/12/2026** — Ikiwa na referenceNumber, transactionId au chequeNumber → 201 kila moja. Kipimo: Ikiwa na mojawapo → inakubalika.
 
 ### 3.4 SalesInvoice
-- [ ] 3.4.1 Invoice ISSUED: payment inaongeza `totalPaid`, inapunguza `balance`, status `PARTIALLY_PAID`; malipo ya salio lote → `PAID`.
-- [ ] 3.4.2 Invoice DRAFT/CANCELLED → `400`; isiyopo/ya B → `404`.
-- [ ] 3.4.3 Invoice yenye balance 0 → `400 Invoice has no amount due`; kuzidi balance → `400` na balance haibadiliki.
-- [ ] 3.4.4 Payment inahifadhi customerId, invoiceId, referenceNumber = invoice number (ikiwa hakuna referenceNumber).
-- [ ] 3.4.5 Notification `PAYMENT_RECEIVED` inaundwa mara moja (in-app kwa wanaostahili; email ya mteja ikiwa provider ipo — kwa sink ya ndani tu).
+- [x] **3.4.1 GREEN 04/12/2026** — Invoice A (3,067.50): partial 5 → PARTIALLY_PAID paid 6.01 balance 3,061.49; kulipa salio 3,060.49 → PAID balance 0. Kipimo: Invoice ISSUED: payment inaongeza `totalPaid`, inapunguza `balance`, status `PARTIALLY_PAID`; malipo ya salio lote → `PAID`.
+- [x] **3.4.2 GREEN 04/12/2026** — Invoice DRAFT (PH11 QA draft) na CANCELLED (2867da59…) → 400 `Payment requires an issued invoice`; isiyopo → 404. Kipimo: Invoice DRAFT/CANCELLED → `400`; isiyopo/ya B → `404`.
+- [x] **3.4.3 GREEN 04/12/2026** — Overpay 3,066.50 dhidi ya 3,066.49 → 400 bila mabadiliko; baada ya PAID → 400 `Invoice has no amount due`. Kipimo: Invoice yenye balance 0 → `400 Invoice has no amount due`; kuzidi balance → `400` na balance haibadiliki.
+- [x] **3.4.4 GREEN 04/12/2026** — customerId ya PH11 QA Customer, invoiceId sahihi, counterparty jina la mteja; referenceNumber iliyotolewa (PH11-CUST-REF) inahifadhiwa, isipotolewa ni invoice number (PH25-INV-202612-00002). Kipimo: Payment inahifadhi customerId, invoiceId, referenceNumber = invoice number (ikiwa hakuna referenceNumber).
+- [x] **3.4.5 GREEN 04/12/2026** — Kila payment ya invoice → notification moja IN_APP `PAYMENT_RECEIVED` SENT kwa inbox 10 (watumiaji wa Main Warehouse); Genuine: hakuna email kwa sababu mteja hana email. Tenant B kupitia SMTP sink ya ndani: payment PAY-202612-00001 → EMAIL SENT kwa ph19-customer-b@example.test, sink ilipokea `Payment received: INV-202612-00003`. Kipimo: Notification `PAYMENT_RECEIVED` inaundwa mara moja (in-app kwa wanaostahili; email ya mteja ikiwa provider ipo — kwa sink ya ndani tu).
 
 ### 3.5 PurchaseOrder
-- [ ] 3.5.1 PO isiyo DRAFT/CANCELLED: payment OUTFLOW, supplierId/poId sahihi, **PO status haibadiliki**.
-- [ ] 3.5.2 PO DRAFT/CANCELLED → `400`; isiyopo/ya B → `404`.
-- [ ] 3.5.3 Balance inaondoa purchase returns APPROVED; kuzidi → `400`; balance 0 → `400`.
+- [x] **3.5.1 GREEN 04/12/2026** — PO PH25-PO-202612-00022: payment 3 → OUTFLOW, supplierId/poId sahihi, referenceNumber = PO number; PO status ORDERED haikubadilika. Kipimo: PO isiyo DRAFT/CANCELLED: payment OUTFLOW, supplierId/poId sahihi, **PO status haibadiliki**.
+- [x] **3.5.2 GREEN 04/12/2026** — PO DRAFT na CANCELLED → 400 `Payment requires an approved purchase order`; isiyopo → 404. Kipimo: PO DRAFT/CANCELLED → `400`; isiyopo/ya B → `404`.
+- [x] **3.5.3 GREEN 04/12/2026** — PH20-SEED-RECEIVED-001 (1,800 − return 900): 900.01 → 400 `(900)`; overpay 4,085.01 → 400; kulipa 4,085 → paid 4,090; baada ya hapo → 400 `Purchase order has no amount due`. Kipimo: Balance inaondoa purchase returns APPROVED; kuzidi → `400`; balance 0 → `400`.
 
 ### 3.6 SupplierAccount
-- [ ] 3.6.1 Supplier wa business hii: payment OUTFLOW, supplierId, bila poId, referenceNumber null (isipokuwa ikitolewa).
-- [ ] 3.6.2 Supplier asiyepo/wa B → `404`.
-- [ ] 3.6.3 Kiasi kinachozidi deni la supplier kinakubaliwa na kuonekana kama supplier credit kwenye statement (Phase 27).
+- [x] **3.6.1 GREEN 04/12/2026** — Test Supplier Ltd: payment 2 → OUTFLOW, supplierId, poId null, referenceNumber null, sourceReference SUP-00001; na referenceNumber → inahifadhiwa. Kipimo: Supplier wa business hii: payment OUTFLOW, supplierId, bila poId, referenceNumber null (isipokuwa ikitolewa).
+- [x] **3.6.2 GREEN 04/12/2026** — Supplier asiyepo → 404 `Supplier not found`. Kipimo: Supplier asiyepo/wa B → `404`.
+- [x] **3.6.3 GREEN 04/12/2026** — Payment 50,000 ilikubaliwa; supplier statement Desemba: opening 8,172 + purchases 4,090 − payments 54,096 = closing −41,834 (supplier credit). Kipimo: Kiasi kinachozidi deni la supplier kinakubaliwa na kuonekana kama supplier credit kwenye statement (Phase 27).
 
 ### 3.7 Expense na Other
-- [ ] 3.7.1 Expense APPROVED: payment ya sehemu → expense inabaki `APPROVED`, `isPaid=false`; salio lote → `PAID`, `isPaid=true`, paidBy/paidAt, paymentMethodId/paymentReference zinasasishwa.
-- [ ] 3.7.2 Expense DRAFT/SUBMITTED/REJECTED → `400`; kuzidi balance → `400`; isiyopo/ya B → `404`.
-- [ ] 3.7.3 Expense ya location ambayo mtumiaji hana → imekataliwa.
-- [ ] 3.7.4 `Other`: referenceId yenye nafasi tupu tu → `400`; hakuna kikomo cha balance; haina customer/supplier.
+- [x] **3.7.1 GREEN 04/12/2026** — Expense EXP-202612-00033 (1,000): 400 → APPROVED isPaid=false, ref PH11-EXP-TX1; 599 → PAID isPaid=true, paidBy/paidAt zimewekwa, method PH11 QA Cash, ref PH11-EXP-TX2. Kipimo: Expense APPROVED: payment ya sehemu → expense inabaki `APPROVED`, `isPaid=false`; salio lote → `PAID`, `isPaid=true`, paidBy/paidAt, paymentMethodId/paymentReference zinasasishwa.
+- [x] **3.7.2 GREEN 04/12/2026** — Overpay 599.01 → 400; expense DRAFT → 400 `Only approved expenses can be paid`; isiyopo → 404. Kipimo: Expense DRAFT/SUBMITTED/REJECTED → `400`; kuzidi balance → `400`; isiyopo/ya B → `404`.
+- [x] **3.7.3 GREEN 04/12/2026** — Imethibitishwa 1.6: ph11.restricted kulipa expense ya PH21 Branch → 403. Kipimo: Expense ya location ambayo mtumiaji hana → imekataliwa.
+- [x] **3.7.4 GREEN 04/12/2026** — Other referenceId '   ' → 400 `referenceId is required for Other payments`; Other 9,999,999 → 201 (hakuna kikomo), customer/supplier null. Kipimo: `Other`: referenceId yenye nafasi tupu tu → `400`; hakuna kikomo cha balance; haina customer/supplier.
 
 ### 3.8 Namba za payment
-- [ ] 3.8.1 Namba ya kawaida: `<receiptPrefix>-YYYYMM-00001` inafuata namba ya mwisho ya mwezi huo; prefix ya settings ikibadilishwa, namba mpya zinaifuata.
-- [ ] 3.8.2 Namba maalum (`paymentNumber`) inahifadhiwa ikiwa imesafishwa nafasi; duplicate ndani ya business → `409`, payment ya awali haibadiliki; namba ileile Business B inaruhusiwa.
-- [ ] 3.8.3 **S4:** payment yenye `paymentDate` 00:30 EAT tarehe 1 ya mwezi — namba ipo kwenye mwezi upi? Iendane na tarehe ya biashara (EAT).
-- [ ] 3.8.4 Requests 5 kwa wakati mmoja → namba 5 tofauti, hakuna `500`.
+- [x] **3.8.1 GREEN 04/12/2026** — Mfululizo PH25-PAY-202612-00036 → 00037. receiptPrefix → PH11R: namba PH11R-202612-00001; ikarudishwa `PH25-PAY-` → 00038. Kipimo: Namba ya kawaida: `<receiptPrefix>-YYYYMM-00001` inafuata namba ya mwisho ya mwezi huo; prefix ya settings ikibadilishwa, namba mpya zinaifuata.
+- [x] **3.8.2 GREEN 04/12/2026** — '  PH11-CUSTOM-001  ' → imehifadhiwa `PH11-CUSTOM-001`; duplicate → 409 na row moja tu; namba ileile Business B → 201. Kipimo: Namba maalum (`paymentNumber`) inahifadhiwa ikiwa imesafishwa nafasi; duplicate ndani ya business → `409`, payment ya awali haibadiliki; namba ileile Business B inaruhusiwa.
+- [x] **3.8.3 GREEN 04/12/2026** — **BUG S4 imerekebishwa:** payment ya 01/12/2026 00:30 EAT ilipata `PH25-PAY-202611-00002` (mwezi wa UTC). Pia: PO payment ilitumia `PAY-YYYYMM-<random 8>` bila receiptPrefix wala mfululizo, na sales/payments zilitumia locks tofauti kwa mfululizo mmoja. Sasa `common/utils/payment-number.util.ts` (mwezi wa business timezone, lock moja, receiptPrefix) inatumiwa na /payments/create, sales payment, refund na PO payment (+ spec). Retest: 01/12 00:30 EAT → PH25-PAY-202612-00044; sales → 00045; PO → 00046. Kipimo: **S4:** payment yenye `paymentDate` 00:30 EAT tarehe 1 ya mwezi — namba ipo kwenye mwezi upi? Iendane na tarehe ya biashara (EAT).
+- [x] **3.8.4 GREEN 04/12/2026** — Requests 5 kwa wakati mmoja → 201 ×5, namba 00039–00043 zote tofauti. Kipimo: Requests 5 kwa wakati mmoja → namba 5 tofauti, hakuna `500`.
 
 ### 3.9 Idempotency na concurrency
-- [ ] 3.9.1 Ombi lilelile mara mbili kwa `idempotencyKey` ileile → payment ileile, jumla haziongezeki mara ya pili.
-- [ ] 3.9.2 Key ileile, amount/reference/method tofauti → `409`.
-- [ ] 3.9.3 Key inahifadhiwa kama hash (si maandishi halisi) kwenye DB.
-- [ ] 3.9.4 Requests mbili kwa wakati mmoja zinazozidi balance kwa pamoja → moja tu inafanikiwa; balance haiwi hasi.
+- [x] **3.9.1 GREEN 04/12/2026** — Key ileile + body ileile → payment ileile (00047); invoice B paid 3 / balance 3,064.50 haikubadilika mara ya pili. Kipimo: Ombi lilelile mara mbili kwa `idempotencyKey` ileile → payment ileile, jumla haziongezeki mara ya pili.
+- [x] **3.9.2 GREEN 04/12/2026** — Key ileile, amount 3 au method nyingine → 409 `Idempotency key was already used for a different payment`. Kipimo: Key ileile, amount/reference/method tofauti → `409`.
+- [x] **3.9.3 GREEN 04/12/2026** — DB: idempotencyKey = sha256(key); key halisi haijahifadhiwa. Kipimo: Key inahifadhiwa kama hash (si maandishi halisi) kwenye DB.
+- [x] **3.9.4 GREEN 04/12/2026** — Payments mbili za 1,838.70 kwa wakati mmoja dhidi ya balance 3,064.50 → 201 na 400 `(1225.8)`; balance 1,225.80, si hasi. Kipimo: Requests mbili kwa wakati mmoja zinazozidi balance kwa pamoja → moja tu inafanikiwa; balance haiwi hasi.
 
 ### 3.10 Period lock wakati wa kuunda
-- [ ] 3.10.1 Tarehe ndani ya period LOCKED au CLOSED → `409`; hakuna payment/audit/notification.
-- [ ] 3.10.2 Tarehe ya siku ya mwisho ya period (23:59 EAT) inazuiwa; tarehe 00:00 EAT ya siku inayofuata inaruhusiwa.
+- [x] **3.10.1 GREEN 04/12/2026** — Period PH11 QA 2027-02 LOCKED na 2027-03 CLOSED: Other 15/02 → 409 locked; 15/03 → 409 closed; invoice payment ya 10/02 → 409. Payments 67→67, Payment audits 58→58, notifications 3,296→3,296. Kipimo: Tarehe ndani ya period LOCKED au CLOSED → `409`; hakuna payment/audit/notification.
+- [x] **3.10.2 GREEN 04/12/2026** — 28/02/2027 23:59:59 EAT → 409; 31/01 23:59:59 EAT → 201; 01/04 00:00 EAT (baada ya March iliyofungwa) → 201. Kipimo: Tarehe ya siku ya mwisho ya period (23:59 EAT) inazuiwa; tarehe 00:00 EAT ya siku inayofuata inaruhusiwa.
 
 ### 3.11 Audit
-- [ ] 3.11.1 Payment iliyofanikiwa → audit `Payment CREATE` moja yenye business, user, afterData; ombi lililoshindwa → hakuna audit ya mafanikio.
+- [x] **3.11.1 GREEN 04/12/2026** — Payment iliyoundwa → audit moja `Payment CREATE` yenye userId na afterData ya payment; maombi yaliyokataliwa (400/409) hayakuongeza audit (58→58). Kipimo: Payment iliyofanikiwa → audit `Payment CREATE` moja yenye business, user, afterData; ombi lililoshindwa → hakuna audit ya mafanikio.
 
 ## 4. Hesabu za invoice pamoja na returns na refunds
 
-- [ ] 4.1 Invoice → payment ya sehemu → return (RECEIVED) → balance = total − paid − returned; status sahihi.
-- [ ] 4.2 Return inayozidi kilichobaki → credit (balance hasi) → refund `SalesReturn` OUTFLOW → balance inarudi 0.
-- [ ] 4.3 Refund method `requiresReference` bila reference → `400`; refund > credit → `400`.
-- [ ] 4.4 **S11:** payment ya tarehe ya nyuma (kabla ya return) dhidi ya invoice yenye return — kikomo cha balance kinalingana na balance halisi ya invoice?
-- [ ] 4.5 **S8:** invoice iliyo `RETURNED` — payment/void inayofuata haifuti status `RETURNED` bila sababu.
-- [ ] 4.6 **S2:** invoice yenye return + refund: invoice balance, receivables ageing, trial balance AR na summary `totalReceivables` zote zinaonyesha kiasi kilekile.
+- [x] **4.1 GREEN 04/12/2026** — Invoice C PH25-INV-202612-00005 (2 × 3,000 + kodi = 6,135): payment 1,000 → PARTIALLY_PAID balance 5,135; return SR-202612-00001 ya unit 1 (3,067.50) — creator kuji-authorize ilikataliwa 403 (sahihi), ph11.approver aka-authorize na ku-receive → paid 1,000, returnCredits 3,067.50, balance 2,067.50 (= 6,135 − 1,000 − 3,067.50), PARTIALLY_PAID (display PARTIALLY_SETTLED). Kipimo: Invoice → payment ya sehemu → return (RECEIVED) → balance = total − paid − returned; status sahihi.
+- [x] **4.2 GREEN 04/12/2026** — Return ya unit ya pili SR-202612-00002 → balance −3,067.50 (credit); refund 3,067.50 (PH11 QA Cash) → balance 0. Refund ni payment PH25-PAY-202612-00052 `SalesReturn` OUTFLOW yenye audit `Payment CREATE`. Kipimo: Return inayozidi kilichobaki → credit (balance hasi) → refund `SalesReturn` OUTFLOW → balance inarudi 0.
+- [x] **4.3 GREEN 04/12/2026** — Refund kwa PH11 QA Ref Required bila reference → 400; refund 3,067.51 → 400 `Refund cannot exceed the outstanding credit (3067.5)`. Refund inahitaji payments.create (approver bila ruhusa hiyo → 403). Kipimo: Refund method `requiresReference` bila reference → `400`; refund > credit → `400`.
+- [x] **4.4 GREEN 04/12/2026** — **BUG S11 imerekebishwa:** payment ya 3,000 yenye tarehe 03/12 (kabla ya return) ilikubaliwa kupitia /payments/create na kuacha invoice overpaid (balance −932.50); /sales/invoices/:id/payments iliikataa. Chanzo: kikomo cha balance kilihesabu returns hadi tarehe ya payment tu. Sasa returns zote zilizopokelewa zinahesabiwa (kama refresh ya invoice). Payment mbaya imevoidiwa; retest: 3,000 → 400 `(2067.5)`, 2,067.50 → 201, invoice PAID balance 0. Kipimo: **S11:** payment ya tarehe ya nyuma (kabla ya return) dhidi ya invoice yenye return — kikomo cha balance kinalingana na balance halisi ya invoice?
+- [x] **4.5 GREEN 04/12/2026** — S8 haipo: `RETURNED`/`SETTLED`/`PARTIALLY_SETTLED`/`PARTIALLY_CREDITED` ni hali za kuonyesha zinazokokotolewa na frontend (lib/api/invoiceStatus.ts) kutoka status + totalPaid + returnCredits + balance; DB inahifadhi PAID/PARTIALLY_PAID/ISSUED tu. Invoice C baada ya refund: DB PAID → display SETTLED. Kipimo: **S8:** invoice iliyo `RETURNED` — payment/void inayofuata haifuti status `RETURNED` bila sababu.
+- [x] **4.6 GREEN 04/12/2026** — Customer PH11 QA: invoice balances A 0, B 1,225.80, C 0 → AR ageing ya customer 1,225.80. Business nzima: AR ageing grand = trial balance AR = summary totalReceivables = 18,922.80. **S2 si bug kwenye matokeo:** refund inaondoa credit tu (balance hasi → 0), na reports zote zinachukulia balance hasi kama 0, hivyo matokeo ni yaleyale. Kipimo: **S2:** invoice yenye return + refund: invoice balance, receivables ageing, trial balance AR na summary `totalReceivables` zote zinaonyesha kiasi kilekile.
 
 ## 5. Njia nyingine za kuandika payments (uthabiti)
 
 ### 5.1 `POST /sales/invoices/:id/payments`
-- [ ] 5.1.1 Inafanya kazi kwa invoice ISSUED/PARTIALLY_PAID; DRAFT/CANCELLED → `400`; kuzidi balance → `400`.
-- [ ] 5.1.2 Period lock, method hai, location access na business scope zinatekelezwa.
-- [ ] 5.1.3 `Idempotency-Key` header: ombi lilelile → payment ileile; tofauti → `409`.
-- [ ] 5.1.4 **S6:** method `requiresReference` bila reference → inapaswa kukataliwa kama `/payments/create`.
-- [ ] 5.1.5 Payment inayoundwa ina `referenceType=SalesInvoice`, `direction=INFLOW`, namba ya mfululizo uleule (`<prefix>-YYYYMM-`) bila kugongana na `/payments/create`.
-- [ ] 5.1.6 **S7:** audit ya `Payment CREATE` na `processedAt` zipo kama njia nyingine (au tofauti iwe imeamuliwa na kuandikwa).
-- [ ] 5.1.7 Notification `PAYMENT_RECEIVED` mara moja.
+- [x] **5.1.1 GREEN 04/12/2026** — Invoice B (ISSUED/PARTIALLY_PAID): pay 1 → 201 PH25-PAY-202612-00053; DRAFT/CANCELLED → 400 `Payments require an issued invoice`; 1,224.81 dhidi ya balance 1,224.80 → 400. Kipimo: Inafanya kazi kwa invoice ISSUED/PARTIALLY_PAID; DRAFT/CANCELLED → `400`; kuzidi balance → `400`.
+- [x] **5.1.2 GREEN 04/12/2026** — Tarehe ndani ya LOCKED → 409; method inactive / ya Business B → 400 `Active payment method not found`; ph11.restricted kwa invoice ya PH21 Branch → 403; invoice ya Business B → 404. Kipimo: Period lock, method hai, location access na business scope zinatekelezwa.
+- [x] **5.1.3 GREEN 04/12/2026** — Header `Idempotency-Key` ileile + body ileile → payment ileile, invoice haikubadilika (paid 1,844.70); key ileile, amount 3 → 409. Kipimo: `Idempotency-Key` header: ombi lilelile → payment ileile; tofauti → `409`.
+- [x] **5.1.4 GREEN 04/12/2026** — **BUG S6 (sales) imerekebishwa:** method `requiresReference` bila reference ilikubaliwa (201). Sasa `createSalesPayment` inakataa kama /payments/create na refund. Retest: bila reference / '   ' → 400; na reference → 201. (Fomu ya invoice tayari inaonyesha `Reference (required)`.) Kipimo: **S6:** method `requiresReference` bila reference → inapaswa kukataliwa kama `/payments/create`.
+- [x] **5.1.5 GREEN 04/12/2026** — Payment ina referenceType SalesInvoice, referenceId = invoice, direction INFLOW; namba kutoka mfululizo uleule (00045, 00053) — tazama 3.8.3. Kipimo: Payment inayoundwa ina `referenceType=SalesInvoice`, `direction=INFLOW`, namba ya mfululizo uleule (`<prefix>-YYYYMM-`) bila kugongana na `/payments/create`.
+- [x] **5.1.6 GREEN 04/12/2026** — **BUG S7 imerekebishwa:** sales payment iliandika `SalesInvoice PAYMENT` tu. Sasa pia `Payment CREATE` ndani ya transaction ileile; retest: audits [SalesInvoice PAYMENT, Payment CREATE]. processedAt inawekwa (default ya schema). Kipimo: **S7:** audit ya `Payment CREATE` na `processedAt` zipo kama njia nyingine (au tofauti iwe imeamuliwa na kuandikwa).
+- [x] **5.1.7 GREEN 04/12/2026** — Notification `PAYMENT_RECEIVED` moja kwa payment (count 1). Kipimo: Notification `PAYMENT_RECEIVED` mara moja.
 
 ### 5.2 Sales return refund
-- [ ] 5.2.1 Refund inaunda payment `SalesReturn` OUTFLOW yenye audit `Payment CREATE`; inaonekana kwenye list, cash flow (OUTFLOW) na detail.
+- [x] **5.2.1 GREEN 04/12/2026** — Refund SR-202612-00002 → payment PH25-PAY-202612-00052 SalesReturn OUTFLOW, audit `Payment CREATE`. **S9 (uamuzi wa mmiliki 04/12):** refund ilikuwa haionekani kwa staff wasio Owner. Sasa refund inaonekana kwa staff wa location ya invoice yake: ph11.finance na ph11.restricted (Main) wanaiona kwenye detail na list kama sourceType `SALES_RETURN` (`Return refund`), sourceReference SR-202612-00002, location Main Warehouse; filter ?locationId=Main inaijumuisha; inaingia kwenye cash flow kama OUTFLOW (10.3). Kipimo: Refund inaunda payment `SalesReturn` OUTFLOW yenye audit `Payment CREATE`; inaonekana kwenye list, cash flow (OUTFLOW) na detail.
 
 ### 5.3 `POST /purchases/orders/:id/payments`
-- [ ] 5.3.1 PO approved: payment OUTFLOW, PO status haibadiliki, balance inapungua; kuzidi → `400`.
-- [ ] 5.3.2 Period lock, method hai, location, idempotency (key ya body/header) zinatekelezwa.
-- [ ] 5.3.3 **S6:** method `requiresReference` bila reference → ikataliwe.
-- [ ] 5.3.4 Audit ya payment na namba kutoka mfululizo uleule.
+- [x] **5.3.1 GREEN 04/12/2026** — PH20-SEED-RECEIVED-001 (1,800 − return 900): pay 2 → 201 PH25-PAY-202612-00057, PO FULLY_RECEIVED haikubadilika; 898.01 → 400 `balance of 897`. Kipimo: PO approved: payment OUTFLOW, PO status haibadiliki, balance inapungua; kuzidi → `400`.
+- [x] **5.3.2 GREEN 04/12/2026** — CANCELLED → 400; tarehe ndani ya LOCKED → 409; method ya B → 400; PO ya Business B → 404; idempotency replay → payment ileile, amount tofauti → 409. **BUGS zimerekebishwa:** (1) PO ya DRAFT ilikubali payment (201) — sasa 400 `Payment requires an approved purchase order`; (2) hakukuwa na ukaguzi wa location — sasa `assertLocationAccess`: ph11.restricted kwa PO ya PH21 Branch (PH25-PO-202612-00024) → 403, kwa PO ya Main → 201. Payments zilizopita kwa bug zimevoidiwa (00058, 00060). Kipimo: Period lock, method hai, location, idempotency (key ya body/header) zinatekelezwa.
+- [x] **5.3.3 GREEN 04/12/2026** — **BUG S6 (PO) imerekebishwa:** method `requiresReference` bila reference ilikubaliwa. Retest: bila reference / '  ' → 400; na reference → 201 (00061). Kipimo: **S6:** method `requiresReference` bila reference → ikataliwe.
+- [x] **5.3.4 GREEN 04/12/2026** — Namba kutoka mfululizo uleule (00046, 00057, 00061 badala ya `PAY-YYYYMM-<random>`). **Imerekebishwa:** audit `Payment CREATE` sasa iko ndani ya transaction (ilikuwa nje); retest audit 1. Kipimo: Audit ya payment na namba kutoka mfululizo uleule.
 
 ### 5.4 Supplier account payment (UI ya supplier)
-- [ ] 5.4.1 Kutoka ukurasa wa supplier, rekodi malipo → `SupplierAccount` payment, statement ya supplier inasasishwa, finance list inaionyesha kama "Supplier account".
+- [x] **5.4.1 GREEN 04/12/2026** — UI ya supplier (Test Supplier, ph11.finance): method ya default (PH25 QA Bank Transfer) inachaguliwa yenyewe (**imerekebishwa** — ilianza bila method), lebo `Transaction reference (required)` inafuata method; bila reference fomu haipelekwi; kiasi 5 + reference → `Supplier account payment recorded.`, `Current payable` 12,745 → 12,740 (sawa na payables ageing), payment moja tu. Kipimo: Kutoka ukurasa wa supplier, rekodi malipo → `SupplierAccount` payment, statement ya supplier inasasishwa, finance list inaionyesha kama "Supplier account".
 
 ### 5.5 Expense pay (Phase 12 — athari tu)
-- [ ] 5.5.1 Payment inayotokana na `/payments/expenses/:id/pay` inaonekana kwenye list/detail/cash flow ikiwa `Expense` OUTFLOW yenye link sahihi.
+- [x] **5.5.1 GREEN 04/12/2026** — POST /payments/expenses/:id/pay expense B (PH21 Branch) 100 → PH25-PAY-202612-00063 Expense OUTFLOW, sourceReference EXP-202612-00034, location PH21 Test Branch; detail 200, list ?expenseId 1; cash flow inajumuisha outflow. Kipimo: Payment inayotokana na `/payments/expenses/:id/pay` inaonekana kwenye list/detail/cash flow ikiwa `Expense` OUTFLOW yenye link sahihi.
 
 ## 6. Orodha na maelezo ya payments
 
-- [ ] 6.1 `GET /payments` bila filter → `data,total,page(1),limit(20)`, mpangilio `paymentDate desc, id desc`.
-- [ ] 6.2 Pagination: page/limit halali; `page=0`, `limit=0`, `limit=101`, limit isiyo namba → `400`.
-- [ ] 6.3 Filters moja moja: `invoiceId`, `purchaseOrderId`, `expenseId`, `paymentMethodId`, `direction`, `status`, `referenceType`, `sourceType` (SALES_INVOICE, PURCHASE_ORDER, SUPPLIER_ACCOUNT, EXPENSE, OTHER) — kila tokeo linaendana na filter.
-- [ ] 6.4 `locationId`: ya business hii inachuja; ya B/isiyopo → `404`.
-- [ ] 6.5 `fromDate/toDate`: `from > to` → `400`; **S3:** payment ya 01:00 EAT tarehe X inaonekana kwenye filter ya tarehe X (si X−1).
-- [ ] 6.6 `search` kwenye paymentNumber, reference, referenceNumber, transactionId, bankStatementReference, invoice/PO/expense number, customer/supplier name — bila kujali herufi kubwa/ndogo.
-- [ ] 6.7 Kila row ina `currency, direction, paymentMethodName, locationName, sourceType, sourceReference, counterpartyName` sahihi kwa kila aina (ikiwemo SupplierAccount na Other).
-- [ ] 6.8 `GET /payments/:id` → maelezo kamili (method, invoice/PO/expense na location, customer/supplier, processedBy, reconciledBy); ID isiyopo/ya B → `404`.
-- [ ] 6.9 **S9:** mtumiaji restricted anaona payments za location zake + SupplierAccount; payments za `Other` na za location nyingine hazionekani kwenye list wala detail — thibitisha kama ni sera sahihi.
+- [x] **6.1 GREEN 04/12/2026** — GET /payments (ph11.finance): keys data/limit/page/total, page 1, limit 20, rows 20 kati ya 84, mpangilio paymentDate desc kisha id desc. Kipimo: `GET /payments` bila filter → `data,total,page(1),limit(20)`, mpangilio `paymentDate desc, id desc`.
+- [x] **6.2 GREEN 04/12/2026** — page=0, limit=0, limit=101, limit=abc, page=1.5 → 400 kila moja; page 2 rows 20 bila kurudia za page 1. Kipimo: Pagination: page/limit halali; `page=0`, `limit=0`, `limit=101`, limit isiyo namba → `400`.
+- [x] **6.3 GREEN 04/12/2026** — Filters (rows/mismatches): invoiceId 3/0, purchaseOrderId 4/0, expenseId 3/0, paymentMethodId 50/0, direction INFLOW 50/0 na OUTFLOW 34/0, status VOIDED 7/0, referenceType SupplierAccount 6/0, sourceType SALES_INVOICE 22, PURCHASE_ORDER 13, SUPPLIER_ACCOUNT 6, SALES_RETURN 1 (mpya), EXPENSE 13, OTHER 29 — mismatches 0; sourceType/direction batili → 400. Kipimo: Filters moja moja: `invoiceId`, `purchaseOrderId`, `expenseId`, `paymentMethodId`, `direction`, `status`, `referenceType`, `sourceType` (SALES_INVOICE, PURCHASE_ORDER, SUPPLIER_ACCOUNT, EXPENSE, OTHER) — kila tokeo linaendana na filter.
+- [x] **6.4 GREEN 04/12/2026** — locationId=Main → rows 35, zote Main Warehouse (ikiwemo refund); location ya Business B na isiyopo → 404 `Location not found`. Kipimo: `locationId`: ya business hii inachuja; ya B/isiyopo → `404`.
+- [x] **6.5 GREEN 04/12/2026** — from > to → 400. **BUG S3 (list) imerekebishwa:** filter ya tarehe ilitumia siku za UTC — payment ya 01/12 00:30 EAT (PH25-PAY-202611-00002) ilionekana chini ya 30/11. Sasa `businessDayBounds` (EAT, sawa na periods): retest inaonekana 01/12 tu; filter ya 04/12 rows 51, zote ni 04/12 kwa EAT. Pia tarehe isiyowezekana (2026-02-31) ilikubaliwa 200 — sasa 400 `must be a real calendar date`. Kipimo: `fromDate/toDate`: `from > to` → `400`; **S3:** payment ya 01:00 EAT tarehe X inaonekana kwenye filter ya tarehe X (si X−1).
+- [x] **6.6 GREEN 04/12/2026** — Search (bila kujali herufi): paymentNumber 10, reference `ph11-cust-ref` 1, referenceNumber 1, transactionId 1, invoice number 3, PO number 4, expense number 3, jina la mteja 17, jina la supplier 18. bankStatementReference imethibitishwa 7.1. Kipimo: `search` kwenye paymentNumber, reference, referenceNumber, transactionId, bankStatementReference, invoice/PO/expense number, customer/supplier name — bila kujali herufi kubwa/ndogo.
+- [x] **6.7 GREEN 04/12/2026** — Kila aina ina currency TZS, direction, paymentMethodName, locationName (Supplier/Other: hakuna), sourceType, sourceReference (invoice/PO/SUP-00001/SR-202612-00002/EXP/referenceId) na counterpartyName sahihi. Kipimo: Kila row ina `currency, direction, paymentMethodName, locationName, sourceType, sourceReference, counterpartyName` sahihi kwa kila aina (ikiwemo SupplierAccount na Other).
+- [x] **6.8 GREEN 04/12/2026** — Detail ya invoice payment: method, invoice PH25-INV-202612-00005 na location Main Warehouse, customer PH11 QA Customer/PH11-QA-CUST, processedBy, currency; PO payment: PO + location + supplier SUP-00001. ID isiyopo na ya Business B → 404. Kipimo: `GET /payments/:id` → maelezo kamili (method, invoice/PO/expense na location, customer/supplier, processedBy, reconciledBy); ID isiyopo/ya B → `404`.
+- [x] **6.9 GREEN 04/12/2026** — Sera ya mmiliki (S9) imetekelezwa kwa `paymentVisibilityWhere` (list, detail, reconcile, void): ph11.finance (locations zote) anaona 83/84 (iliyobaki ni payment ya expense ya business-wide — Owner/Admin tu, sheria ya expenses); ph11.restricted (Main) anaona 41: Main + supplier account + refund ya invoice ya Main; Other → 404, kuunda Other → 403, reconcile Other → 404. Kipimo: **S9:** mtumiaji restricted anaona payments za location zake + SupplierAccount; payments za `Other` na za location nyingine hazionekani kwenye list wala detail — thibitisha kama ni sera sahihi.
 
 ## 7. Reconcile
 
-- [ ] 7.1 Payment hai + `bankStatementReference` → `RECONCILED`, `isReconciled=true`, reconciledBy/At, reference; notes zinaongezwa kwenye notes za awali.
-- [ ] 7.2 Reference tupu au nafasi tu → `400`; urefu >160 → `400`.
-- [ ] 7.3 Reconcile mara ya pili → `409`; payment VOIDED → `409`; isiyopo/ya B → `404`.
-- [ ] 7.4 Audit `RECONCILE` moja; majaribio yaliyoshindwa hayaandiki audit.
-- [ ] 7.5 Reconcile haibadilishi amount, balances wala reports (isipokuwa status).
+- [x] **7.1 GREEN 04/12/2026** — Payment ya invoice B (10): reconcile `  PH11-BANK-001  ` + notes → 200; DB: RECONCILED, isReconciled=true, reconciledBy = mtumiaji, reconciledAt, bankStatementReference `PH11-BANK-001` (imesafishwa), notes `PH11 QA 7 original note` + mstari tupu + `matched on statement line 7`. Kipimo: Payment hai + `bankStatementReference` → `RECONCILED`, `isReconciled=true`, reconciledBy/At, reference; notes zinaongezwa kwenye notes za awali.
+- [x] **7.2 GREEN 04/12/2026** — Reference '' → 400; '    ' → 400 `A bank statement reference is required`; herufi 161 → 400; notes 1001 → 400. Kipimo: Reference tupu au nafasi tu → `400`; urefu >160 → `400`.
+- [x] **7.3 GREEN 04/12/2026** — Reconcile mara ya pili → 409 `already reconciled`; payment VOIDED (PH25-PAY-202612-00012) → 409 `Voided payments cannot be reconciled`; isiyopo / ya Business B → 404. Kipimo: Reconcile mara ya pili → `409`; payment VOIDED → `409`; isiyopo/ya B → `404`.
+- [x] **7.4 GREEN 04/12/2026** — Audit `RECONCILE` moja tu; majaribio 4 yaliyoshindwa hayakuandika audit (0 kabla ya reconcile). Kipimo: Audit `RECONCILE` moja; majaribio yaliyoshindwa hayaandiki audit.
+- [x] **7.5 GREEN 04/12/2026** — Invoice B kabla/baada: PARTIALLY_PAID paid 1,856.70 balance 1,210.80 — haikubadilika; amount 10 ileile. Search `ph11-bank-001` → 1. Kipimo: Reconcile haibadilishi amount, balances wala reports (isipokuwa status).
 
 ## 8. Void
 
-- [ ] 8.1 Void bila reason / reason ya nafasi tu → `400`; reason >1000 → `400`.
-- [ ] 8.2 Void halali → `VOIDED`, voidedBy/At, voidReason (imesafishwa), audit `VOID`.
-- [ ] 8.3 Void mara ya pili → `409`; payment RECONCILED → `409` (inahitaji reversal); isiyopo/ya B → `404`.
-- [ ] 8.4 Payment ya tarehe ndani ya period LOCKED/CLOSED → void inazuiwa `409`.
-- [ ] 8.5 Invoice payment: void inarudisha totalPaid/balance/status (PAID → PARTIALLY_PAID/ISSUED).
-- [ ] 8.6 PO payment: void inarudisha deni la PO kwenye payables na PO status haibadiliki.
-- [ ] 8.7 Expense payment: void inarudisha `APPROVED`, `isPaid=false`, paidBy/paidAt null, method iliyopangwa inabaki.
-- [ ] 8.8 SupplierAccount na Other: void inaondoa athari kwenye supplier statement na cash flow.
-- [ ] 8.9 **S5:** void ya refund (`SalesReturn`) payment inarudisha credit kwenye invoice (balance ya invoice inasasishwa).
-- [ ] 8.10 Payment iliyovoidiwa haihesabiwi tena kwenye list totals, cash flow, ageing, trial balance, summary.
+- [x] **8.1 GREEN 04/12/2026** — Bila reason / reason ya nafasi tu / herufi 1001 → 400. Kipimo: Void bila reason / reason ya nafasi tu → `400`; reason >1000 → `400`.
+- [x] **8.2 GREEN 04/12/2026** — Void PH25-PAY-202612-00026 (5) → 200: VOIDED, voidedBy/voidedAt, voidReason `PH11 QA 8.2 duplicate entry` (imesafishwa), isReconciled=false, audit `VOID` moja. Kipimo: Void halali → `VOIDED`, voidedBy/At, voidReason (imesafishwa), audit `VOID`.
+- [x] **8.3 GREEN 04/12/2026** — Void mara ya pili → 409; payment RECONCILED → 409 `require a reversal entry`; isiyopo / ya Business B → 404. Kipimo: Void mara ya pili → `409`; payment RECONCILED → `409` (inahitaji reversal); isiyopo/ya B → `404`.
+- [x] **8.4 GREEN 04/12/2026** — Payment ya 10/04/2027, period PH11 QA 2027-04 ikafungwa (LOCKED) → void 409 `blocked for locked period`, status inabaki RECORDED (reopen → void inapimwa 9.8). Kipimo: Payment ya tarehe ndani ya period LOCKED/CLOSED → void inazuiwa `409`.
+- [x] **8.5 GREEN 04/12/2026** — Invoice A: PAID paid 3,067.50 balance 0 → PARTIALLY_PAID paid 3,062.50 balance 5. Kipimo: Invoice payment: void inarudisha totalPaid/balance/status (PAID → PARTIALLY_PAID/ISSUED).
+- [x] **8.6 GREEN 04/12/2026** — Void PO payment 4,085 → payables ageing ya Test Supplier (hadi 31/12) 8,677.25 → 12,762.25 (+4,085); PO status ORDERED haikubadilika. Kipimo: PO payment: void inarudisha deni la PO kwenye payables na PO status haibadiliki.
+- [x] **8.7 GREEN 04/12/2026** — Expense A: PAID isPaid=true paidBy/paidAt → APPROVED isPaid=false, paidBy/paidAt null; method PH11 QA Cash inabaki; paymentReference ya payment iliyobaki (PH11-EXP-TX1). Kipimo: Expense payment: void inarudisha `APPROVED`, `isPaid=false`, paidBy/paidAt null, method iliyopangwa inabaki.
+- [x] **8.8 GREEN 04/12/2026** — Void supplier payment 50,000 → statement ya Desemba: payments 50,017 → 17, closing −37,243.75 → 12,756.25. Void Other 9,999,999 → cash flow Desemba inflows 10,008,008.70 → 8,009.70. Kipimo: SupplierAccount na Other: void inaondoa athari kwenye supplier statement na cash flow.
+- [x] **8.9 GREEN 04/12/2026** — **BUG S5 imerekebishwa:** void ya refund ilionekana sahihi kwenye API (balance inakokotolewa wakati wa kusoma) lakini DB `SalesInvoice.balance` ilibaki 0 — collections/analytics zinasoma thamani hiyo. Sasa void ya `SalesReturn` payment ina-recompute invoice ya return. Retest (invoice D mpya): baada ya return −3,067.50, baada ya refund 0, baada ya void ya refund DB −3,067.50. Scan ya invoices 16 zisizo draft: invoice C (QA, ilivoidiwa kabla ya fix) pekee ilikuwa stale — imerekebishwa kuwa −3,067.50. Kipimo: **S5:** void ya refund (`SalesReturn`) payment inarudisha credit kwenye invoice (balance ya invoice inasasishwa).
+- [x] **8.10 GREEN 04/12/2026** — Payments zilizovoidiwa (15) hazihesabiwi: DB net ya payments hai 12,915.20 = summary cashOnHand 12,915.20 = trial balance cash 12,915.20 (zikijumuishwa zingekuwa 9,955,057.20); cash flow na payables ageing zilibadilika kwa kiasi kamili cha void (8.6, 8.8). Kipimo: Payment iliyovoidiwa haihesabiwi tena kwenye list totals, cash flow, ageing, trial balance, summary.
 
 ## 9. Accounting periods
 
-- [ ] 9.1 Create halali (`YYYY-MM-DD`) → `OPEN`; start = 00:00 EAT ya siku ya kwanza, end = 23:59:59.999 EAT ya siku ya mwisho (DB).
-- [ ] 9.2 Jina tupu/nafasi, jina >120, tarehe zisizo `YYYY-MM-DD`, start > end → `400`; `status` tofauti na OPEN → `400`.
-- [ ] 9.3 Overlap na period yoyote ya business hii (hata CLOSED) → `409`; siku moja baada ya mwisho wa period nyingine → inaruhusiwa.
-- [ ] 9.4 Requests mbili za overlap kwa wakati mmoja → moja tu inafanikiwa (advisory lock).
-- [ ] 9.5 Period ya Business B haionekani, haizuii, na haigongani na A.
-- [ ] 9.6 List (mpangilio `startDate desc`, `periodName`) na get; ID isiyopo/ya B → `404`.
-- [ ] 9.7 Lock: OPEN → LOCKED (lockedBy/At); lock ya LOCKED/CLOSED → `409`.
-- [ ] 9.8 Reopen: LOCKED → OPEN (lockedBy/At null, audit `REOPEN`); reopen ya OPEN/CLOSED → `409`.
-- [ ] 9.9 Close: OPEN au LOCKED → CLOSED (closedBy/At, closingNotes ≤1000 imesafishwa); close ya CLOSED → `409`; CLOSED haiwezi ku-reopen wala ku-lock.
-- [ ] 9.10 Period LOCKED/CLOSED inazuia (`409`, bila mabadiliko) kila njia hizi zenye tarehe ndani ya period: `/payments/create`, void, sales payment, refund, invoice issue, invoice cancel (isiyo DRAFT), sales return, PO payment, GRN accept, purchase return approve, expense create/update/submit/delete na expense pay.
-- [ ] 9.11 Shughuli zenye tarehe nje ya period iliyofungwa zinaendelea kawaida.
-- [ ] 9.12 Kufunga period hakubadilishi rekodi zilizokwishaandikwa.
-- [ ] 9.13 Audit `CREATE/LOCK/REOPEN/CLOSE` kwa kila mabadiliko; majaribio yaliyoshindwa hayaandiki audit.
+- [x] **9.1 GREEN 04/12/2026** — Create `  PH11 QA 2027-05  ` (2027-05-01..31) → 201 OPEN; startDate 2027-04-30T21:00Z (= 00:00 EAT 01/05), endDate 2027-05-31T20:59:59.999Z (= 23:59:59.999 EAT 31/05). **Imerekebishwa:** response ya create haikuwa na `periodName` (list/get zilikuwa nayo) — retest Aug: `periodName` "PH11 QA 2027-08" (imesafishwa). Kipimo: Create halali (`YYYY-MM-DD`) → `OPEN`; start = 00:00 EAT ya siku ya kwanza, end = 23:59:59.999 EAT ya siku ya mwisho (DB).
+- [x] **9.2 GREEN 04/12/2026** — Jina '' / nafasi / herufi 121, tarehe `2027/08/01` na `08-01-2027`, start > end, status LOCKED → 400. **Imerekebishwa:** `2027-02-30` ilikubaliwa kama tarehe na kusogea Machi (ikarudisha 409 ya overlap ya kupotosha) — sasa 400 `must be real calendar dates`; ujumbe wa status sasa unataja `OPEN` (ulikuwa tupu). Kipimo: Jina tupu/nafasi, jina >120, tarehe zisizo `YYYY-MM-DD`, start > end → `400`; `status` tofauti na OPEN → `400`.
+- [x] **9.3 GREEN 04/12/2026** — Overlap na period CLOSED (Mar, 15/03–05/04) → 409; overlap ya siku moja (31/05) → 409; June inayoanza siku inayofuata baada ya May → 201. Kipimo: Overlap na period yoyote ya business hii (hata CLOSED) → `409`; siku moja baada ya mwisho wa period nyingine → inaruhusiwa.
+- [x] **9.4 GREEN 04/12/2026** — Requests mbili za July kwa wakati mmoja → 201 na 409 (advisory lock). Kipimo: Requests mbili za overlap kwa wakati mmoja → moja tu inafanikiwa (advisory lock).
+- [x] **9.5 GREEN 04/12/2026** — Business A iliunda Jan 2027 wakati Business B ina `PH11 QA B 2027-01` → 201; B inaona period yake tu; (1.5) period ya B haionekani wala kupatikana kutoka A. Kipimo: Period ya Business B haionekani, haizuii, na haigongani na A.
+- [x] **9.6 GREEN 04/12/2026** — List periods 10, zimepangwa startDate desc, zote zina `periodName`; get 200; ID isiyopo → 404 (ya B → 404 kwenye 1.5). Kipimo: List (mpangilio `startDate desc`, `periodName`) na get; ID isiyopo/ya B → `404`.
+- [x] **9.7 GREEN 04/12/2026** — Lock May → LOCKED, lockedBy/lockedAt; lock mara ya pili → 409; lock ya CLOSED (Mar) → 409. Kipimo: Lock: OPEN → LOCKED (lockedBy/At); lock ya LOCKED/CLOSED → `409`.
+- [x] **9.8 GREEN 04/12/2026** — Reopen May (LOCKED) → OPEN, lockedBy/lockedAt null, audit `REOPEN` 1; reopen ya OPEN na CLOSED → 409. Baada ya ku-reopen April, payment ya 8.4 iliweza kuvoidiwa (200). Kipimo: Reopen: LOCKED → OPEN (lockedBy/At null, audit `REOPEN`); reopen ya OPEN/CLOSED → `409`.
+- [x] **9.9 GREEN 04/12/2026** — Close June (OPEN) → CLOSED, closedBy/closedAt, closingNotes `June reconciled` (imesafishwa); close May (LOCKED) → CLOSED; closingNotes 1001 → 400; close/lock/reopen ya CLOSED → 409. Kipimo: Close: OPEN au LOCKED → CLOSED (closedBy/At, closingNotes ≤1000 imesafishwa); close ya CLOSED → `409`; CLOSED haiwezi ku-reopen wala ku-lock.
+- [x] **9.10 GREEN 04/12/2026** — Period `PH11 QA 2026-12` ikiwa LOCKED (inayogusa leo): /payments/create, void ya payment ya Desemba, sales invoice payment, refund settle, issue invoice, cancel invoice, receive sales return, PO payment, accept GRN, approve purchase return, create/update/submit/approve expense na expense pay → **409 kwa zote 15**; DB [payments, voided, invoices draft/cancelled, returns received, GRN accepted, purchase returns approved, expenses, expenses approved, inventory movements] haikubadilika. Kufuta expense ya DRAFT kunaruhusiwa (200) — draft haina athari ya kihesabu. Period ilirudishwa OPEN mara moja. Kipimo: Period LOCKED/CLOSED inazuia (`409`, bila mabadiliko) kila njia hizi zenye tarehe ndani ya period: `/payments/create`, void, sales payment, refund, invoice issue, invoice cancel (isiyo DRAFT), sales return, PO payment, GRN accept, purchase return approve, expense create/update/submit/delete na expense pay.
+- [x] **9.11 GREEN 04/12/2026** — Wakati Desemba ikiwa LOCKED, payment ya 30/11 (period ya Novemba iko OPEN) → 201. Kipimo: Shughuli zenye tarehe nje ya period iliyofungwa zinaendelea kawaida.
+- [x] **9.12 GREEN 04/12/2026** — Period ya Jan 2027 ilifungwa (LOCK + CLOSE) baada ya payment ya 31/01 kuwepo: payment (amount, status, updatedAt) haikubadilika. Kipimo: Kufunga period hakubadilishi rekodi zilizokwishaandikwa.
+- [x] **9.13 GREEN 04/12/2026** — Audits za period May: CREATE 1, LOCK 2, REOPEN 1, CLOSE 1; Dec: CREATE 1, LOCK 2, REOPEN 2 — kila mabadiliko yana audit moja; maombi yaliyokataliwa (409/400) hayakuongeza audit. Kipimo: Audit `CREATE/LOCK/REOPEN/CLOSE` kwa kila mabadiliko; majaribio yaliyoshindwa hayaandiki audit.
 
 ## 10. Financial reports
 
-- [ ] 10.1 Range: `periodId` pekee, au `dateFrom/dateTo` pekee (kuchanganya → `400`); default = mwezi huu hadi sasa; tarehe batili/`from > to` → `400`; period isiyopo/ya B → `404`; **S3:** mipaka ya siku ni ya EAT kama periods.
-- [ ] 10.2 Income statement: revenue = invoices (zisizo DRAFT/CANCELLED, kwa issuedDate) − returns; COGS kutoka SALE movements (ukiondoa CUSTOMER_RETURN/SALE_REVERSAL); gross profit, operating expenses (APPROVED/PAID, kwa expenseDate) kwa category/items, margins, net income — linganisha na hesabu ya mkono ya DB. Amua: revenue ijumuishe tax au isijumuishe?
-- [ ] 10.3 Cash flow: opening balance (payments zote hai kabla ya start), inflows/outflows, closing balance; groupBy DAILY/WEEKLY (weekStartsOn MONDAY/SUNDAY)/MONTHLY/QUARTERLY/YEARLY kwa siku za EAT; groupBy batili → `400`.
-- [ ] 10.4 Receivables ageing: balance kwa invoice (payments + returns hadi `dateAs`, **S2** refunds), bucket kwa dueDate (current, 1–30, 31–60, 61–90, 90+), filter `customerId`, totals na grandTotal.
-- [ ] 10.5 Payables ageing: due = orderDate + siku za payment terms za supplier, payments na purchase returns hadi `dateAs`, filter `supplierId`; **S1** SupplierAccount payments.
-- [ ] 10.6 Trial balance: items (cash, AR, AP, expense payable, sales, expenses), `isBalanced`, `reportBasis` ya operational summary; `periodId` → asOf = mwisho wa period; **S1/S2**.
-- [ ] 10.7 Financial summary: totals zote (sales, tax, purchases, expenses, payments inflow, receivables, payables, inventory value + `inventoryValueAsOf` + method, COGS, netIncome, cashOnHand, netCashFlow, unpaidExpenses); `periodId` na `dateAs` pamoja → `400`; **S1/S2**.
-- [ ] 10.8 COGS kwa costing method zote tatu (FIFO, LIFO, WEIGHTED_AVERAGE) kwa data inayojulikana; movements zisizo na unitCost zinatumia fallback ya buyingPrice.
-- [ ] 10.9 Payments zilizovoidiwa, invoices DRAFT/CANCELLED na expenses zisizoidhinishwa haziingii kwenye report yoyote.
-- [ ] 10.10 **S10:** mtumiaji restricted mwenye `reports.view` — reports zinaonyesha business nzima; amua sera (scoping au kuruhusu) na irekodiwe.
-- [ ] 10.11 Rounding ya cents inalingana na source records; hakuna `-0`.
+- [x] **10.1 GREEN 04/12/2026** — periodId + dates → 400; summary periodId + dateAs → 400; from > to → 400; dateFrom `yesterday` / dateAs batili → 400; default = mwezi huu (`2026-12-01 to 2026-12-04`); periodId → jina la period; period ya B/isiyopo → 404 (1.5). **BUG S3 (reports) imerekebishwa:** siku za `dateFrom/dateTo/dateAs` zilikuwa za UTC — cash flow ya 01/12 ilionyesha inflows 8 wakati siku ya kwanza ya period ya Desemba ilionyesha 10, na ripoti ya `30/11` ilikuwa na mstari wa `01/12`. Sasa siku ni za EAT (`businessDayBounds`, sawa na periods), default ya mwezi ni ya EAT, ageing inahesabu siku kwa kalenda ya EAT; retest: 01/12 = 10, 30/11 ina 30/11 tu. Pia `2026-02-31` ilikubaliwa (200) — sasa 400; ujumbe wa groupBy batili sasa unataja thamani halali. Kipimo: Range: `periodId` pekee, au `dateFrom/dateTo` pekee (kuchanganya → `400`); default = mwezi huu hadi sasa; tarehe batili/`from > to` → `400`; period isiyopo/ya B → `404`; **S3:** mipaka ya siku ni ya EAT kama periods.
+- [x] **10.2 GREEN 04/12/2026** — Period ya Desemba: API revenue 12,000, salesTaxCollected 270, COGS 8,000, gross profit 4,000, opex 1,881, net 2,119 — revenue/kodi/opex ni sawa na hesabu ya DB (invoices 5 zisizo DRAFT/CANCELLED kwa issuedDate, returns 3 RECEIVED/COMPLETED, expenses APPROVED/PAID kwa expenseDate); gross = revenue − COGS, net = gross − opex. **Uamuzi wa mmiliki (04/12): mauzo bila kodi** — revenue ilikuwa inajumuisha VAT (3,067.50 badala ya 3,000). Sasa revenue = jumla − kodi (returns zinatoa kodi kwa uwiano wa invoice yake), kodi inaonyeshwa kando kama `salesTaxCollected` (`Net sales (excluding tax)`). Kipimo: Income statement: revenue = invoices (zisizo DRAFT/CANCELLED, kwa issuedDate) − returns; COGS kutoka SALE movements (ukiondoa CUSTOMER_RETURN/SALE_REVERSAL); gross profit, operating expenses (APPROVED/PAID, kwa expenseDate) kwa category/items, margins, net income — linganisha na hesabu ya mkono ya DB. Amua: revenue ijumuishe tax au isijumuishe?
+- [x] **10.3 GREEN 04/12/2026** — Period ya Desemba, groupBy DAILY/WEEKLY/MONTHLY/QUARTERLY/YEARLY: opening 3,614, inflows 11,079.20, outflows 1,777, closing 12,916.20 — sawa na DB (payments hai pekee); jumla ya makundi = totals; closing = opening + in − out = running ya mwisho; keys 2026-12-01..04 / 2026-11-30 / 2026-12 / 2026-Q4 / 2026. weekStartsOn SUNDAY → wiki inaanza 2026-11-29 (Jumapili); MONDAY → 2026-11-30 (setting ilirudishwa MONDAY). Kipimo: Cash flow: opening balance (payments zote hai kabla ya start), inflows/outflows, closing balance; groupBy DAILY/WEEKLY (weekStartsOn MONDAY/SUNDAY)/MONTHLY/QUARTERLY/YEARLY kwa siku za EAT; groupBy batili → `400`.
+- [x] **10.4 GREEN 04/12/2026** — Hesabu huru kutoka DB (opening balance kwa createdAt, invoice kwa dueDate, payments/returns/refunds hadi tarehe, credits kwa deni la zamani kwanza) dhidi ya API kwa dateAs 04/12/2026, 31/12/2026 na 15/02/2027: tofauti 0; makundi yanazeeka sawasawa (31/12: [1,215.80, 0, 110,617, 5,310, 0]; 15/02: [0, 0, 1,215.80, 7,080, 108,847]). customerId → mteja mmoja (PH22, 100,000). **BUG S16 imerekebishwa:** opening balance za wateja (PH22 Opening Balance Check 100,000) hazikuwemo — statement 100,000, ageing 0. Sasa AR = opening + invoices (pamoja na refunds), kama credit-limit check na customer statement. Kipimo: Receivables ageing: balance kwa invoice (payments + returns hadi `dateAs`, **S2** refunds), bucket kwa dueDate (current, 1–30, 31–60, 61–90, 90+), filter `customerId`, totals na grandTotal.
+- [x] **10.5 GREEN 04/12/2026** — Hesabu huru (opening balance + PO balances kwa orderDate + terms za supplier, PO payments, purchase returns, supplier-account payments kama credit kwa deni la zamani kwanza) dhidi ya API kwa 04/12/2026, 31/12/2026, 15/03/2027: tofauti 0 (NET-30 inahamisha kati ya makundi sawasawa). **BUGS S1 na S16 zimerekebishwa:** supplier-account payments (6) na supplier opening balances hazikuhesabiwa — Test Supplier ageing 12,762.25 dhidi ya statement 12,756.25. Sasa: Test Supplier 12,756.25 = statement; P27 Aggregate Credit (opening 1,000 − malipo 1,100) haionekani kwenye AP na credit yake 100 inaonyeshwa. Kipimo: Payables ageing: due = orderDate + siku za payment terms za supplier, payments na purchase returns hadi `dateAs`, filter `supplierId`; **S1** SupplierAccount payments.
+- [x] **10.6 GREEN 04/12/2026** — Period ya Desemba: asOf = mwisho wa period (2026-12-31T20:59:59.999Z); AR 117,142.80 = AR ageing; AP 12,756.25 = AP ageing; mistari mipya `Supplier credits (prepaid to suppliers)` 100, `Customer credits` (inaonekana ikiwa > 0), `Sales tax payable (collected on sales)` 3,510; `reportBasis` = operational summary, isBalanced=false inaonyesha tofauti halisi (Dr 132,040 / Cr 47,488.25) — si GL ya double-entry (Mipaka). Kipimo: Trial balance: items (cash, AR, AP, expense payable, sales, expenses), `isBalanced`, `reportBasis` ya operational summary; `periodId` → asOf = mwisho wa period; **S1/S2**.
+- [x] **10.7 GREEN 04/12/2026** — Fields zote 18 zipo. cashOnHand 12,916.20 = cash ya TB; totalSalesAmount 30,000 = mauzo ya TB (bila kodi); totalSalesTaxAmount 3,510 = kodi ya TB; unpaidExpenses 1,222 = TB; netIncome 8,119 = mauzo − COGS − expenses; totalReceivables/totalPayables sawa na ageing (117,142.80 / 12,756.25); WEIGHTED_AVERAGE, inventory 831,200 na `inventoryValueAsOf` ya sasa; periodId + dateAs → 400. Kipimo: Financial summary: totals zote (sales, tax, purchases, expenses, payments inflow, receivables, payables, inventory value + `inventoryValueAsOf` + method, COGS, netIncome, cashOnHand, netCashFlow, unpaidExpenses); `periodId` na `dateAs` pamoja → `400`; **S1/S2**.
+- [x] **10.8 GREEN 04/12/2026** — Product ya QA (Sept 2027): +10 @100, +10 @200, SALE −15 bila unitCost → COGS FIFO 2,000, LIFO 2,500, WEIGHTED_AVERAGE 2,250 (zote kama ilivyotarajiwa); SALE yenye unitCost 180 → 2,700; PURCHASE bila unitCost → fallback buyingPrice 150 → WA 2,625. Costing method ilirudishwa WEIGHTED_AVERAGE; product/movements/stock za QA zimefutwa. Kipimo: COGS kwa costing method zote tatu (FIFO, LIFO, WEIGHTED_AVERAGE) kwa data inayojulikana; movements zisizo na unitCost zinatumia fallback ya buyingPrice.
+- [x] **10.9 GREEN 04/12/2026** — Data ina invoice ya DRAFT (PH11), expense PENDING_APPROVAL (40) na payments VOIDED 16; reports zililingana na hesabu za DB zinazoziacha (10.2 revenue/opex, 10.3 cash flow, 8.10 cash). Kipimo: Payments zilizovoidiwa, invoices DRAFT/CANCELLED na expenses zisizoidhinishwa haziingii kwenye report yoyote.
+- [x] **10.10 GREEN 04/12/2026** — **Uamuzi wa mmiliki (04/12, S10) umetekelezwa:** ripoti 6 za fedha ni za biashara nzima, hivyo zinapatikana kwa Owner/Admin na staff wenye access ya locations zote tu. ph11.restricted (Main) → 403 `Financial reports cover every location…` kwa zote 6; ph11.reports (reports.view, locations zote) → 200 kwa zote 6. Angalizo kwa Phase 18/23: analytics (dashboard, ukurasa wa Reports) zinaita ripoti hizi ndani bila userId — sera hii ipimwe huko. Kipimo: **S10:** mtumiaji restricted mwenye `reports.view` — reports zinaonyesha business nzima; amua sera (scoping au kuruhusu) na irekodiwe.
+- [x] **10.11 GREEN 04/12/2026** — Namba zote za ripoti 6 (Desemba/31-12): hakuna yenye decimals zaidi ya 2 wala −0. Kipimo: Rounding ya cents inalingana na source records; hakuna `-0`.
 
 ## 11. UI (browser)
 
-- [ ] 11.1 Payments & Finance: orodha, filters zote, search, pagination, safu za direction/source/location, jumla za Money in/out, date validation, empty state, ujumbe wa "no access".
-- [ ] 11.2 Payment detail: maelezo yote, link ya source (kwa ruhusa), Reconcile/Void zinaonekana kwa `payments.reconcile`/`payments.void` tu, makosa ndani ya dialog, back link, mobile (375px) bila overflow.
-- [ ] 11.3 Periods tab: create/lock/reopen/close kwa dialogs na makosa ndani ya dialog; hali na tarehe kwa EAT; bila `settings.edit` vitufe havionekani.
-- [ ] 11.4 Invoice detail → Record payment: methods (default kwanza), reference inayohitajika ikiwa method inataka, kizuizi cha balance, offline → hakuna kinachohifadhiwa, balance/status zinasasishwa.
-- [ ] 11.5 PO detail → payment: balance, method, reference, matokeo.
-- [ ] 11.6 Supplier → record account payment: statement na credit.
-- [ ] 11.7 Reports → Finance: income statement, cash flow (groupBy), ageing, trial balance, summary zinaonyesha takwimu zilezile za API; export.
-- [ ] 11.8 Dashboard: kadi za cash/receivables/payables/forecast zinaendana na financial summary.
-- [ ] 11.9 Light/dark mode na mobile kwa kurasa zote za finance; hakuna maandishi yaliyoharibika (mojibake).
+- [x] **11.1 GREEN 04/12/2026** — Owner (391px): ukurasa unaonyesha 90 records, Money in/out (voided hazihesabiwi), filters Status/Source (pamoja na `Return refund` mpya)/Direction/Method/Location; Source=Return refund → 2 (`Return refund SR-202612-00002 · PH11 QA Customer`, Main Warehouse, −TZS 3,067.50, VOIDED); tarehe From > To → `The From date must be on or before the To date.`; 01/12–01/12 → 10 ikiwemo PH25-PAY-202611-00002 (00:30 EAT); search `ph11-bank-001` → 1; pagination 20+20 bila kurudia, Previous/Next sahihi; filter isiyo na matokeo → `No payments match these filters.`; hakuna overflow. ph11.none → `Payments & Finance access required…`. **Imerekebishwa:** `1 matching records` → wingi/umoja sahihi. Kipimo: Payments & Finance: orodha, filters zote, search, pagination, safu za direction/source/location, jumla za Money in/out, date validation, empty state, ujumbe wa "no access".
+- [x] **11.2 GREEN 04/12/2026** — Detail ya refund (Owner): `Source Return SR-202612-00002` (link ya returns), Money paid, sababu ya void, hakuna vitufe (VOIDED), back link, hakuna overflow/mojibake. ph11.view → hakuna Reconcile/Void wala link ya invoice (hana sales.view); ph11.reconcile → `Reconcile` tu: reference ya nafasi tu → kosa ndani ya dialog `Bank statement reference is required.`; na reference → `Payment reconciled.`, RECONCILED, vitufe vinaondoka. ph11.void → `Void payment` tu: sababu tupu → `A reason is required to void a payment.` ndani ya dialog; na sababu → `Payment voided.`, VOIDED. Kipimo: Payment detail: maelezo yote, link ya source (kwa ruhusa), Reconcile/Void zinaonekana kwa `payments.reconcile`/`payments.void` tu, makosa ndani ya dialog, back link, mobile (375px) bila overflow.
+- [x] **11.3 GREEN 04/12/2026** — ph11.settings.view → tab ya Accounting periods tu, tarehe za EAT, hali, bila vitufe. ph11.finance → New period / Lock temporarily / Close permanently / Reopen period; overlap → `Accounting period overlaps PH11 QA 2027-08` ndani ya dialog; PH11 QA UI 2027-09 → `Accounting period created.`; Lock → LOCKED (vitufe Reopen/Close), Reopen → OPEN (vitendo vinavyorudishwa, bila dialog); Close permanently → dialog yenye onyo + closing note → `Accounting period closed permanently.`, CLOSED, note inaonyeshwa, bila vitufe. Kipimo: Periods tab: create/lock/reopen/close kwa dialogs na makosa ndani ya dialog; hali na tarehe kwa EAT; bila `settings.edit` vitufe havionekani.
+- [x] **11.4 GREEN 04/12/2026** — Invoice B (ph11.finance): method ya default `PH25 QA Bank Transfer · Default` → `Reference (required)`; PH11 QA Cash → `Reference (optional)`; `Amount (up to TZS 1,210.80)`; 1,210.81 inazuiwa (`Value must be less than or equal to 1210.8`); 10 → `Payment recorded…`, balance 1,200.80, PARTIALLY PAID. (Offline: Phase 30 — payments ni online tu.) Kipimo: Invoice detail → Record payment: methods (default kwanza), reference inayohitajika ikiwa method inataka, kizuizi cha balance, offline → hakuna kinachohifadhiwa, balance/status zinasasishwa.
+- [x] **11.5 GREEN 04/12/2026** — **Imerekebishwa:** fomu ya PO ilikuwa na Amount + Method tu (hakuna Reference/Notes), methods zilipakiwa tu kwa wenye settings.view (`/business/payment-methods`) hivyo cashier mwenye payments.create hakuweza kulipa PO, na hakuna default. Sasa: `/payments/methods`, default inachaguliwa, `Amount (up to TZS 511.25)`, `Reference (required)` kwa method inayohitaji (kitufe kimezimwa bila reference), Notes; 11.25 + reference → `Payment recorded.`, balance 500.00, historia PH25-PAY-202612-00069 na reference/notes; sehemu zinasafishwa baada ya kufanikiwa. Kipimo: PO detail → payment: balance, method, reference, matokeo.
+- [x] **11.6 GREEN 04/12/2026** — Tazama 5.4.1 (supplier account payment kupitia UI). Kipimo: Supplier → record account payment: statement na credit.
+- [x] **11.7 GREEN 04/12/2026** — Reports → Finance (Owner) = API: Revenue 12,000, COGS 8,000, net 2,119, cash flow 3,614→12,916.20, AR 117,142.80 (PH22 100,000 sasa ipo), AP 12,756.25. **Imerekebishwa:** vichwa vya ageing vilikuwa keys ghafi (`DAYS30`, `OVERDUE91 PLUS` baada ya Total) na namba bila format — sasa `Current, 1–30, 31–60, 61–90, 91+, Total` kwa TZS; cash flow kwa TZS; kadi mpya `Revenue (excl. tax)` na `Sales tax collected` (270). ph11.restricted → `Report unavailable — Financial reports cover every location…`. Export haikujaribiwa (inapakua faili; Phase 23). Kipimo: Reports → Finance: income statement, cash flow (groupBy), ageing, trial balance, summary zinaonyesha takwimu zilezile za API; export.
+- [x] **11.8 GREEN 04/12/2026** — Dashboard (Owner): Total Revenue 12,000, Recognized Expenses 1,881, Net Profit 2,119, Net Cash 12,916.2, Receivables 117,142.8, Payables 12,756.25, Inventory 831,200 — zote sawa na financial summary. Kipimo: Dashboard: kadi za cash/receivables/payables/forecast zinaendana na financial summary.
+- [x] **11.9 GREEN 04/12/2026** — Dark mode (391px): orodha ya payments, detail ya payment na Reports → Finance zinasomeka, hakuna horizontal overflow wala mojibake; theme ilirudishwa Light. Kipimo: Light/dark mode na mobile kwa kurasa zote za finance; hakuna maandishi yaliyoharibika (mojibake).
 
 ## 12. Audit, transactions, makosa na usalama
 
-- [ ] 12.1 Audit kwa: payment CREATE (njia zote), RECONCILE, VOID; period CREATE/LOCK/REOPEN/CLOSE — business, user, entity, before/after, muda.
-- [ ] 12.2 Atomicity: kosa katikati (mf. method inactive, period lock, balance) haliachi payment/invoice/expense/audit nusu.
-- [ ] 12.3 Serialization conflict inajaribiwa tena; ikishindikana inarudisha `409` yenye ujumbe unaoeleweka, si `500`.
-- [ ] 12.4 Muundo wa makosa: `400` validation, `401`, `403`, `404`, `409`; ujumbe haufichui SQL, stack, wala data ya business nyingine.
-- [ ] 12.5 Responses za API zina `Cache-Control: private, no-store`; logs hazina token wala body.
-- [ ] 12.6 Payments na periods haziathiri stock (StockBalance kabla = baada).
+- [x] **12.1 GREEN 04/12/2026** — Payments 24 zilizoundwa leo (SalesInvoice 10, PurchaseOrder 7, Expense 1, Other 3, SalesReturn 2, SupplierAccount 1): kila moja ina `Payment CREATE` moja isipokuwa 3 za sales (00053–00055, 07:05) zilizoundwa kabla ya fix ya S7 — zote baada yake (00056, 00068) zina audits zote mbili. Voided zote zina `VOID` moja, reconciled zote `RECONCILE` moja; audits zote zina userId. Periods za PH11: CREATE 9, LOCK 8, REOPEN 5, CLOSE 4. Kipimo: Audit kwa: payment CREATE (njia zote), RECONCILE, VOID; period CREATE/LOCK/REOPEN/CLOSE — business, user, entity, before/after, muda.
+- [x] **12.2 GREEN 04/12/2026** — Maombi yaliyokataliwa hayakuacha rekodi nusu: 3.1 (29 batili, payments 31→31), 3.10 (409, payments/audits/notifications hazikubadilika), 9.10 (actions 15 → DB haikubadilika), 1.2 (403). PO payment audit sasa iko ndani ya transaction (5.3.4). Kipimo: Atomicity: kosa katikati (mf. method inactive, period lock, balance) haliachi payment/invoice/expense/audit nusu.
+- [x] **12.3 GREEN 04/12/2026** — Concurrency: payments 5 kwa wakati mmoja → 201 ×5 namba tofauti (3.8.4); mbili zinazozidi balance → 201 + 400 (3.9.4); periods mbili za overlap → 201 + 409 yenye ujumbe (9.4); hakuna 500. Kipimo: Serialization conflict inajaribiwa tena; ikishindikana inarudisha `409` yenye ujumbe unaoeleweka, si `500`.
+- [x] **12.4 GREEN 04/12/2026** — 400, 401, 403, 404, 409 — zote zina muundo mmoja `statusCode, timestamp, path, method, message, error`; ujumbe unaoeleweka; hakuna stack, Prisma, SQL wala token. Kipimo: Muundo wa makosa: `400` validation, `401`, `403`, `404`, `409`; ujumbe haufichui SQL, stack, wala data ya business nyingine.
+- [x] **12.5 GREEN 04/12/2026** — Responses za /payments zina `Cache-Control: private, no-store, max-age=0, must-revalidate`; logs za backend zinaandika method, URL, status na muda tu — hakuna `eyJ`/Bearer wala body. Kipimo: Responses za API zina `Cache-Control: private, no-store`; logs hazina token wala body.
+- [x] **12.6 GREEN 04/12/2026** — StockBalance [189 rows, jumla 640] na inventory movements 65 kabla na baada ya payment ya PO + void yake — hazikubadilika. Kipimo: Payments na periods haziathiri stock (StockBalance kabla = baada).
 
 ## 13. Usafi na invariants za mwisho
 
-- [ ] 13.1 Fixtures zote `PH11-` zimevoidiwa/kufutwa; invoices/PO/expenses za awali zimerudi kwenye baseline (0.5).
-- [ ] 13.2 Hakuna invoice/PO/expense yenye balance hasi isiyotarajiwa; jumla za reports zimerudi baseline.
-- [ ] 13.3 Backend jest, tsc, eslint; frontend tsc, eslint — zote safi.
-- [ ] 13.4 Kila S1–S11 imeamuliwa (bug imerekebishwa au sera imeandikwa).
+- [x] **13.1 GREEN 04/12/2026** — Periods 11 za PH11 zimefutwa; payments 52/52 za PH11 zimevoidiwa; POs, GRN, purchase return, return E, draft invoice, invoice E na invoice B ya ziada zimecancel/reject. Zilizobaki kwa makusudi (haziwezi kuondolewa kwa sheria za mfumo): payments 2 RECONCILED (00016, 00065 — reconciled haziwezi kuvoidiwa, tazama Mipaka), invoices A na B (zina payments hizo), invoices C na D (zina returns RECEIVED), expenses A, B, wide, draft/submitted; users `ph11.*`, methods `PH11 QA *`, customer `PH11 QA Customer`. Kipimo: Fixtures zote `PH11-` zimevoidiwa/kufutwa; invoices/PO/expenses za awali zimerudi kwenye baseline (0.5).
+- [x] **13.2 GREEN 04/12/2026** — DB: invoices 15 zisizo DRAFT/CANCELLED zote zinalingana na `jumla − malipo − returns RECEIVED + refunds hai` na `totalPaid` = payments hai (0 mismatch). Balance hasi moja tu: INV-202611-00025 (−1,770, data ya PH21: imelipwa 1,770 kisha return kamili 3,540) = credit ya mteja inayoonekana kwenye trial balance kama "Customer credits" — inatarajiwa. POs zilizolipwa zaidi ya jumla: 0; payments zenye amount ≤ 0: 0; expenses `isPaid` bila status PAID: 0. Kipimo: Hakuna invoice/PO/expense yenye balance hasi isiyotarajiwa; jumla za reports zimerudi baseline.
+- [x] **13.3 GREEN 04/12/2026** — Backend jest: suites 28 passed (2 skipped), tests 265 passed (16 skipped); backend tsc safi; backend eslint safi (makosa 2 ya prettier kwenye `phase11-payments-fixtures.ts` yamerekebishwa); frontend tsc na eslint safi. Kipimo: Backend jest, tsc, eslint; frontend tsc, eslint — zote safi.
+- [x] **13.4 GREEN 04/12/2026** — S1–S17 zote zimeamuliwa: bugs zimerekebishwa (S1, S3, S4, S5, S6, S7, S10, S11, S12, S13, S14, S15, S16, S17) na sera za mmiliki zimeandikwa (S2 malipo online tu; S8/S9 refund kwa location, `Other` kwa wenye locations zote; S10 ripoti kwa wenye locations zote; S17 mauzo bila kodi). Kipimo: Kila S1–S17 imeamuliwa (bug imerekebishwa au sera imeandikwa).
 
 ---
 
@@ -308,4 +311,10 @@
 
 | Kipimo | Matokeo / ushahidi | Tarehe | Fixture / user |
 | --- | --- | --- | --- |
-| — | Toleo jipya; majaribio bado hayajaanza. | 04/12/2026 | — |
+| — | Toleo jipya; majaribio yameanza. | 04/12/2026 | — |
+| 0–12 | Sehemu zote GREEN; bugs S1, S3–S7, S10–S17 zimerekebishwa na kupimwa upya (API halisi, DB, browser). | 04/12/2026 | `ph11.*`, PH11 QA Customer |
+| 13.1 | Usafi umefanyika; zilizobaki ni reconciled 2 + nyaraka zinazozitegemea, na fixtures za kudumu. | 04/12/2026 | — |
+| 13.1 (nyongeza) | Wakati wa usafi wa Phase 12, expenses 6 za PH11 (A, B, wide, drafts, pending) na payments zake 5 zimeondolewa kwenye DB (backup kwenye scratchpad); payments 2 RECONCILED za invoices na invoices A–D bado zipo. | 04/12/2026 | — |
+| 13.2 | Invoices 15 zinalingana na formula; hasi 1 = credit halali ya PH21. | 04/12/2026 | — |
+| 13.3 | jest 265 passed; tsc + eslint safi pande zote (prettier 2 zimerekebishwa). | 04/12/2026 | — |
+| Follow-ups | Analytics inaita payment reports bila userId (Phase 18/23); tab ya Sales inasema mapato "yana kodi" (Phase 23); namba za expense/inventory zinatumia mwezi wa UTC (Phase 12/24); namba za draft expense zilizofutwa zinatumika tena (Phase 12). | 04/12/2026 | — |

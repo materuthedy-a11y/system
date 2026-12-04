@@ -351,7 +351,7 @@ export default function DashboardPage() {
               <Link href="/dashboard/collections" className="group flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white/80 px-4 py-3 transition hover:border-amber-300 hover:shadow-sm dark:border-amber-900/60 dark:bg-black/20">
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-[var(--text-1)] dark:text-white">Overdue receivables</p>
-                  <p className="mt-0.5 text-xs text-[var(--text-3)]">{attention.currency} {attention.overdueDebt.toLocaleString(undefined, { maximumFractionDigits: 0 })} · {attention.debtorCount} customers</p>
+                  <p className="mt-0.5 text-xs text-[var(--text-3)]">{attention.currency} {attention.overdueDebt.toLocaleString(undefined, { maximumFractionDigits: 0 })} overdue · {attention.debtorCount} customer{attention.debtorCount === 1 ? '' : 's'} with balances</p>
                 </div>
                 <ArrowRight size={16} className="shrink-0 text-amber-700 transition group-hover:translate-x-0.5 dark:text-amber-300" />
               </Link>
@@ -381,7 +381,7 @@ export default function DashboardPage() {
             <div><p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)]">Committed payables</p><p className="mt-1 text-lg font-bold tabular-nums text-rose-700 dark:text-rose-300">{cashFlow.currency} {cashFlow.payables.committedUnpaid.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p></div>
             <div><p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)]">Net next 30 days</p><p className={`mt-1 text-lg font-bold tabular-nums ${cashFlow.netNext30 >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>{cashFlow.currency} {cashFlow.netNext30.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p></div>
           </div>
-          <p className="mt-3 text-[11px] text-[var(--text-3)]">Receivables: {cashFlow.receivables.count} open invoices totalling {cashFlow.currency} {cashFlow.receivables.total.toLocaleString(undefined, { maximumFractionDigits: 0 })}. Payables: {cashFlow.currency} {(cashFlow.payables.supplierPayables ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} owed to suppliers + {cashFlow.currency} {(cashFlow.payables.unpaidExpenses ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} unpaid on {cashFlow.payables.count} approved expense{cashFlow.payables.count === 1 ? '' : 's'}.</p>
+          <p className="mt-3 text-[11px] text-[var(--text-3)]">Receivables: {cashFlow.currency} {cashFlow.receivables.total.toLocaleString(undefined, { maximumFractionDigits: 0 })} in total ({cashFlow.receivables.count} open invoice{cashFlow.receivables.count === 1 ? '' : 's'} {cashFlow.currency} {(cashFlow.receivables.invoiceBalances ?? cashFlow.receivables.total).toLocaleString(undefined, { maximumFractionDigits: 0 })}; opening balances and credits without a due date are not counted as expected within 30 days). Payables: {cashFlow.currency} {(cashFlow.payables.supplierPayables ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} owed to suppliers + {cashFlow.currency} {(cashFlow.payables.unpaidExpenses ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} unpaid on {cashFlow.payables.count} approved expense{cashFlow.payables.count === 1 ? '' : 's'}.</p>
         </section>
       ) : null}
 

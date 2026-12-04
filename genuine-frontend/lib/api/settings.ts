@@ -43,6 +43,7 @@ export const settingsAPI = {
   async updatePaymentMethod(id: string, input: Partial<PaymentMethod>) { return unwrap<PaymentMethod>(await apiClient.patch(`/business/payment-methods/${encodeURIComponent(id)}`, input)); },
   async expenseCategories() { return unwrap<ExpenseCategory[]>(await apiClient.get('/business/expense-categories?includeInactive=true')); },
   async createExpenseCategory(input: Partial<ExpenseCategory>) { return unwrap<ExpenseCategory>(await apiClient.post('/business/expense-categories', input)); },
+  async deleteExpenseCategory(id: string) { return unwrap<{ message: string }>(await apiClient.delete(`/payments/expenses/categories/${encodeURIComponent(id)}`)); },
   async updateExpenseCategory(id: string, input: Partial<ExpenseCategory>) { return unwrap<ExpenseCategory>(await apiClient.patch(`/payments/expenses/categories/${encodeURIComponent(id)}`, input)); },
   async taxRates() { return unwrap<TaxRate[]>(await apiClient.get('/business/tax-rates')); },
   async createTaxRate(input: Partial<TaxRate>) { return unwrap<TaxRate>(await apiClient.post('/business/tax-rates', input)); },

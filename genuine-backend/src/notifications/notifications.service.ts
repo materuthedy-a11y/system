@@ -13,6 +13,7 @@ import nodemailer from 'nodemailer';
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../common/logger/logger.service';
+import { businessDayBounds, businessLocalDay } from '../common/utils/accounting-period.util';
 import {
   CreateNotificationDto,
   CreateNotificationTemplateDto,
@@ -328,6 +329,15 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         return notification.id;
       });
     } catch (error) {
+      // A concurrent request with the same key won the race: return its notification, the same
+      // answer a sequential retry gets, instead of failing the retry.
+      if (dto.idempotencyKey && (error as Prisma.PrismaClientKnownRequestError)?.code === 'P2002') {
+        const winner = await this.prisma.notification.findFirst({
+          where: { businessId, idempotencyKey: dto.idempotencyKey },
+          select: { id: true },
+        });
+        if (winner) return this.getNotificationById(businessId, winner.id);
+      }
       this.mapUniqueError(error, 'Notification idempotency key was already used');
       throw error;
     }
@@ -344,8 +354,14 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     if (row.eventType === 'SMS_TEST') {
       throw new ConflictException('SMS provider test messages cannot be retried');
     }
-    if (row.attemptCount >= MAX_ATTEMPTS && row.status === 'FAILED') {
-      throw new ConflictException('Notification exhausted its retry limit');
+    if (row.status === 'SENT')
+      throw new ConflictException('Notification has already been delivered');
+    if (row.status === 'SENDING') throw new ConflictException('Notification is already being sent');
+    // FAILED and PARTIALLY_SENT both stop after MAX_ATTEMPTS; say so instead of a vague conflict.
+    if (row.attemptCount >= MAX_ATTEMPTS) {
+      throw new ConflictException(
+        `Notification exhausted its retry limit (${MAX_ATTEMPTS} attempts); undelivered recipients were not sent`,
+      );
     }
     if (!(await this.hasProviderConfig(businessId, row.type)))
       throw new ConflictException(
@@ -502,7 +518,11 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
 
   async getInAppPreferences(businessId: string, userId: string) {
     await this.assertBusinessUsers(businessId, [userId]);
-    const values = Object.values(NotificationEventType);
+    // Only events that reach staff have per-user preferences; customer-facing events such as
+    // COLLECTION_REMINDER have no internal audience to opt in or out.
+    const values = Object.values(NotificationEventType).filter(
+      (eventType) => INTERNAL_PERMISSION[eventType],
+    );
     const saved = await this.prisma.notificationPreference.findMany({
       where: { userId, eventType: { in: values } },
       select: { eventType: true, inAppEnabled: true, emailEnabled: true, smsEnabled: true },
@@ -989,52 +1009,85 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     threshold: number;
     productName: string;
     locationName: string;
+    /** When this low-stock episode started (the claim time); one alert per episode. */
+    alertedAt: Date;
   }) {
-    const day = new Date().toISOString().slice(0, 10);
+    const { alertedAt, ...variables } = input;
     await this.publishEvent({
       businessId: input.businessId,
       eventType: NotificationEventType.LOW_STOCK,
       referenceId: input.productId,
       referenceType: 'Product',
       locationId: input.locationId,
-      idempotencyKey: `LOW_STOCK:${input.productId}:${input.locationId}:${day}`,
-      variables: input,
-      // One alert per product per location per day: name the location so they are distinguishable.
+      idempotencyKey: `LOW_STOCK:${input.productId}:${input.locationId}:${alertedAt.toISOString()}`,
+      variables,
       subject: `Low stock: ${input.productName} at ${input.locationName}`,
       body: `${input.productName} has ${input.quantity} units at ${input.locationName}; reorder threshold is ${input.threshold}.`,
     });
   }
 
+  /**
+   * Low-stock alerts fire once per episode: the first time stock at a location falls to or
+   * below the threshold. `StockBalance.lowStockAlertedAt` holds the episode; it is cleared when
+   * stock rises above the threshold so the next drop alerts again. Returns the claim time when
+   * this caller won the episode (concurrent movements and scans cannot alert twice).
+   */
+  private async claimLowStockEpisode(balanceId: string): Promise<Date | null> {
+    const alertedAt = new Date();
+    const claimed = await this.prisma.$executeRaw`
+      UPDATE "StockBalance" SET "lowStockAlertedAt" = ${alertedAt}
+      WHERE "id" = ${balanceId} AND "lowStockAlertedAt" IS NULL`;
+    return claimed ? alertedAt : null;
+  }
+
   async checkStockLevel(businessId: string, productId: string, locationId: string) {
     try {
-      const [product, balance, location] = await Promise.all([
+      const [product, balance, location, settings] = await Promise.all([
         this.prisma.product.findFirst({
           where: { id: productId, businessId, status: 'ACTIVE' },
           select: { name: true, minimumStock: true, reorderLevel: true },
         }),
         this.prisma.stockBalance.findFirst({
           where: { productId, locationId, location: { businessId, isActive: true } },
-          select: { quantity: true },
+          select: { id: true, quantity: true, lowStockAlertedAt: true },
         }),
         this.prisma.location.findFirst({
           where: { id: locationId, businessId, isActive: true },
           select: { name: true },
         }),
+        this.prisma.businessSettings.findUnique({
+          where: { businessId },
+          select: { lowStockThreshold: true },
+        }),
       ]);
-      if (!product || !location) return;
-      const quantity = balance?.quantity ?? 0;
-      const threshold = Math.max(product.minimumStock, product.reorderLevel);
-      if (quantity <= threshold) {
-        await this.enqueueLowStock({
-          businessId,
-          productId,
-          locationId,
-          quantity,
-          threshold,
-          productName: product.name,
-          locationName: location.name,
-        });
+      // No stock row means the product is not carried at this location: nothing to alert.
+      if (!product || !location || !balance) return;
+      // Same threshold as the Inventory low-stock report: the business-wide minimum
+      // (Settings › low stock threshold) applies when a product's own levels are lower.
+      const threshold = Math.max(
+        product.minimumStock,
+        product.reorderLevel,
+        settings?.lowStockThreshold ?? 0,
+      );
+      if (balance.quantity > threshold) {
+        // Back above the threshold: re-arm so the next drop alerts again.
+        if (balance.lowStockAlertedAt)
+          await this.prisma.$executeRaw`
+            UPDATE "StockBalance" SET "lowStockAlertedAt" = NULL WHERE "id" = ${balance.id}`;
+        return;
       }
+      const alertedAt = await this.claimLowStockEpisode(balance.id);
+      if (!alertedAt) return;
+      await this.enqueueLowStock({
+        businessId,
+        productId,
+        locationId,
+        quantity: balance.quantity,
+        threshold,
+        productName: product.name,
+        locationName: location.name,
+        alertedAt,
+      });
     } catch (error) {
       this.logError(error);
     }
@@ -1154,10 +1207,16 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       orderBy: { updatedAt: 'desc' },
     });
     if (!template) return { subject: fallbackSubject, body: fallbackBody };
-    for (const key of template.variables) {
-      if (variables[key] === undefined || variables[key] === null) {
-        throw new BadRequestException(`Missing event template variable: ${key}`);
-      }
+    // A business event must never be lost because a template is misconfigured: fall back to
+    // the built-in message and log the template problem instead of dropping the event.
+    const missing = template.variables.filter(
+      (key) => variables[key] === undefined || variables[key] === null,
+    );
+    if (missing.length) {
+      this.logger.warn(
+        `Template "${template.name}" (${eventType}/${type}) needs ${missing.join(', ')}; using the default message`,
+      );
+      return { subject: fallbackSubject, body: fallbackBody };
     }
     const render = (value: string) =>
       value.replace(/{{\s*([a-zA-Z0-9_.-]+)\s*}}/g, (_match, key: string) => {
@@ -1174,7 +1233,14 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           throw new BadRequestException(`Missing event template variable: ${key}`);
         return this.escapeHtml(String(resolved));
       });
-    return { subject: render(template.subject), body: render(template.body) };
+    try {
+      return { subject: render(template.subject), body: render(template.body) };
+    } catch (error) {
+      this.logger.warn(
+        `Template "${template.name}" (${eventType}/${type}) could not be rendered (${this.safeError(error)}); using the default message`,
+      );
+      return { subject: fallbackSubject, body: fallbackBody };
+    }
   }
 
   private validateRecipients(type: NotificationType, recipients: NotificationRecipientDto[]) {
@@ -1255,6 +1321,9 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
 
   private async findEventUsers(businessId: string, eventType: NotificationEventType) {
     const permission = INTERNAL_PERMISSION[eventType];
+    // Customer-facing events (e.g. COLLECTION_REMINDER) have no internal audience. Without this
+    // guard `key: undefined` matches every permission and the event would reach every user.
+    if (!permission) return [];
     return this.prisma.user.findMany({
       where: {
         businessId,
@@ -1396,11 +1465,20 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async scanLowStock() {
+    // Re-arm every pair whose stock is back above its threshold.
+    await this.prisma.$executeRaw`
+      UPDATE "StockBalance" s SET "lowStockAlertedAt" = NULL
+      FROM "Product" p
+      LEFT JOIN "BusinessSettings" bs ON bs."businessId" = p."businessId"
+      WHERE p."id" = s."productId" AND s."lowStockAlertedAt" IS NOT NULL
+        AND s."quantity" > GREATEST(p."reorderLevel", p."minimumStock", COALESCE(bs."lowStockThreshold", 0))`;
     const pageSize = 500;
-    let skip = 0;
-    while (true) {
+    // Claimed rows drop out of the query, so each pass reads the first page again; the cap
+    // stops a runaway loop if claims keep failing.
+    for (let pass = 0; pass < 1000; pass++) {
       const lowStocks = await this.prisma.$queryRaw<
         Array<{
+          balanceId: string;
           businessId: string;
           productId: string;
           productName: string;
@@ -1410,31 +1488,49 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           threshold: number;
         }>
       >`
-        SELECT p."businessId", p."id" AS "productId", p."name" AS "productName",
+        SELECT s."id" AS "balanceId", p."businessId", p."id" AS "productId", p."name" AS "productName",
                l."id" AS "locationId", l."name" AS "locationName",
-               COALESCE(s."quantity", 0)::double precision AS "quantity",
-               GREATEST(p."reorderLevel", p."minimumStock")::double precision AS "threshold"
-        FROM "Product" p
+               s."quantity"::double precision AS "quantity",
+               GREATEST(p."reorderLevel", p."minimumStock", COALESCE(bs."lowStockThreshold", 0))::double precision AS "threshold"
+        FROM "StockBalance" s
+        JOIN "Product" p ON p."id" = s."productId" AND p."status" = 'ACTIVE'
         JOIN "Business" b ON b."id" = p."businessId" AND b."isActive" = true
-        JOIN "Location" l ON l."businessId" = p."businessId" AND l."isActive" = true
-        LEFT JOIN "StockBalance" s ON s."productId" = p."id" AND s."locationId" = l."id"
-        WHERE p."status" = 'ACTIVE'
-          AND COALESCE(s."quantity", 0) <= GREATEST(p."reorderLevel", p."minimumStock")
+        LEFT JOIN "BusinessSettings" bs ON bs."businessId" = p."businessId"
+        JOIN "Location" l ON l."id" = s."locationId" AND l."businessId" = p."businessId" AND l."isActive" = true
+        WHERE s."lowStockAlertedAt" IS NULL
+          AND s."quantity" <= GREATEST(p."reorderLevel", p."minimumStock", COALESCE(bs."lowStockThreshold", 0))
         ORDER BY p."businessId", p."id", l."id"
-        LIMIT ${pageSize} OFFSET ${skip}
+        LIMIT ${pageSize}
       `;
-      for (const row of lowStocks) {
-        await this.enqueueLowStock(row);
+      for (const { balanceId, ...row } of lowStocks) {
+        try {
+          const alertedAt = await this.claimLowStockEpisode(balanceId);
+          if (alertedAt) await this.enqueueLowStock({ ...row, alertedAt });
+        } catch (error) {
+          this.logError(error);
+        }
       }
       if (lowStocks.length < pageSize) break;
-      skip += lowStocks.length;
     }
   }
 
   private async scanPaymentDue() {
-    const today = new Date();
-    today.setUTCHours(23, 59, 59, 999);
+    // Due dates are business calendar days: compare against the end of today in each
+    // business's time zone (EAT), and count overdue days between business days.
     const now = new Date();
+    const zones = await this.prisma.business.findMany({
+      where: { isActive: true },
+      select: { timezone: true },
+      distinct: ['timezone'],
+    });
+    const today = new Date(
+      Math.max(
+        ...zones
+          .map((zone) => zone.timezone || 'Africa/Dar_es_Salaam')
+          .concat('Africa/Dar_es_Salaam')
+          .map((zone) => businessDayBounds(businessLocalDay(now, zone), zone).end.getTime()),
+      ),
+    );
     const pageSize = 500;
     let skip = 0;
     while (true) {
@@ -1446,8 +1542,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           business: { isActive: true },
         },
         include: {
-          customer: { select: { email: true, name: true } },
-          business: { select: { currency: true } },
+          customer: { select: { name: true } },
+          business: { select: { currency: true, timezone: true } },
         },
         orderBy: { id: 'asc' },
         skip,
@@ -1456,7 +1552,18 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       for (const invoice of invoices) {
         const dueDate = invoice.dueDate || invoice.issuedDate;
         if (!dueDate) continue;
-        const days = Math.max(0, Math.floor((now.getTime() - dueDate.getTime()) / 86400000));
+        const zone = invoice.business.timezone || 'Africa/Dar_es_Salaam';
+        const todayLocal = businessLocalDay(now, zone);
+        // Not yet due in this business's own calendar (the page cutoff is the latest zone).
+        if (businessDayBounds(todayLocal, zone).end < dueDate) continue;
+        const days = Math.max(
+          0,
+          Math.round(
+            (Date.parse(`${todayLocal}T00:00:00Z`) -
+              Date.parse(`${businessLocalDay(dueDate, zone)}T00:00:00Z`)) /
+              86400000,
+          ),
+        );
         const reminderWeek = Math.floor(days / 7);
         const variables = {
           invoiceNumber: invoice.invoiceNumber,
@@ -1474,9 +1581,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           variables,
           subject: `Payment overdue: ${invoice.invoiceNumber}`,
           body: `Invoice ${invoice.invoiceNumber} is ${days} days overdue. Balance due: ${invoice.balance} ${invoice.business.currency}.`,
-          externalRecipients: invoice.customer.email
-            ? [{ email: invoice.customer.email, name: invoice.customer.name }]
-            : [],
+          // Staff only (owner decision, 04/12/2026): customers are contacted through Collections
+          // reminders, which the business controls, not by this automatic weekly scan.
         });
       }
       if (invoices.length < pageSize) break;
@@ -1799,7 +1905,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           service_unavailable: 'SasiSMS is temporarily unavailable. Try again later.',
         };
         throw new BadGatewayException(
-          `SasiSMS rejected the test (${response.status}, ${code}): ${reason[code] || 'Check the API key, recipient format and account status in SasiSMS.'}`,
+          `SasiSMS rejected the message (${response.status}, ${code}): ${reason[code] || 'Check the API key, recipient format and account status in SasiSMS.'}`,
         );
       }
       return data.data?.id;

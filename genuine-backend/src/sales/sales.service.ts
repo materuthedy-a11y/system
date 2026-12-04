@@ -11,6 +11,7 @@ import { v4 as uuid } from 'uuid';
 import { LoggerService } from '../common/logger/logger.service';
 import { PrismaService } from '../database/prisma.service';
 import { assertAccountingPeriodOpen } from '../common/utils/accounting-period.util';
+import { nextPaymentNumber } from '../common/utils/payment-number.util';
 import { normalizeDocumentPrefix } from '../common/utils/document-number.util';
 import { accessibleLocationIds, assertLocationAccess } from '../common/utils/location-access.util';
 import { InventoryService } from '../inventory/inventory.service';
@@ -866,12 +867,15 @@ export class SalesService {
         await assertAccountingPeriodOpen(tx, businessId, paymentDate);
         if (['DRAFT', 'CANCELLED'].includes(invoice.status))
           throw new BadRequestException('Payments require an issued invoice');
-        if (
-          !(await tx.paymentMethod.findFirst({
-            where: { id: dto.paymentMethodId, businessId, isActive: true },
-          }))
-        )
-          throw new BadRequestException('Active payment method not found');
+        const method = await tx.paymentMethod.findFirst({
+          where: { id: dto.paymentMethodId, businessId, isActive: true },
+        });
+        if (!method) throw new BadRequestException('Active payment method not found');
+        // Same rule as /payments/create and refunds: e.g. mobile money needs its transaction ID.
+        if (method.requiresReference && !dto.reference?.trim())
+          throw new BadRequestException(
+            'This payment method requires a transaction or reference number',
+          );
         const idempotencyHash = idempotencyKey
           ? createHash('sha256').update(idempotencyKey).digest('hex')
           : undefined;
@@ -945,6 +949,8 @@ export class SalesService {
           amount,
           balance: after.balance,
         });
+        // The payment itself is audited like payments from every other screen.
+        await this.audit(tx, businessId, userId, 'Payment', payment.id, 'CREATE', null, payment);
         return payment.id;
       });
     } catch (error) {
@@ -1897,29 +1903,13 @@ export class SalesService {
     );
   }
 
-  private async nextSalesPaymentNumber(
+  private nextSalesPaymentNumber(
     tx: Prisma.TransactionClient,
     businessId: string,
     date: Date,
   ): Promise<string> {
-    await this.lockSequence(tx, 'Payment', businessId);
-    const settings = await tx.businessSettings.findUnique({
-      where: { businessId },
-      select: { receiptPrefix: true },
-    });
-    const prefix = `${normalizeDocumentPrefix(settings?.receiptPrefix, 'PAY')}-${date
-      .toISOString()
-      .slice(0, 7)
-      .replace('-', '')}-`;
-    const rows = await tx.payment.findMany({
-      where: { businessId, paymentNumber: { startsWith: prefix } },
-      select: { paymentNumber: true },
-    });
-    const highest = rows.reduce(
-      (max, row) => Math.max(max, Number(row.paymentNumber.slice(prefix.length)) || 0),
-      0,
-    );
-    return `${prefix}${String(highest + 1).padStart(5, '0')}`;
+    // Shared with /payments/create and PO payments: business-time-zone month, one lock.
+    return nextPaymentNumber(tx, businessId, date);
   }
 
   private async nextReturnNumber(

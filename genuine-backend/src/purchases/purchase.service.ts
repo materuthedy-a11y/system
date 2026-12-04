@@ -10,6 +10,7 @@ import { createHash } from 'crypto';
 import { v4 as uuid } from 'uuid';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../common/logger/logger.service';
+import { nextPaymentNumber } from '../common/utils/payment-number.util';
 import { assertAccountingPeriodOpen } from '../common/utils/accounting-period.util';
 import { normalizeDocumentPrefix } from '../common/utils/document-number.util';
 import { accessibleLocationIds, assertLocationAccess } from '../common/utils/location-access.util';
@@ -518,17 +519,18 @@ export class PurchaseService {
         return toResponse(existing);
       }
     }
-    const paymentNumber =
-      dto.paymentNumber ||
-      `PAY-${new Date().toISOString().slice(0, 7).replace('-', '')}-${uuid().slice(0, 8).toUpperCase()}`;
-    const duplicate = await this.prisma.payment.findFirst({
-      where: { businessId, paymentNumber },
-      select: { id: true },
-    });
-    if (duplicate) throw new ConflictException(`Payment number ${paymentNumber} already exists`);
+    // A custom number is checked up front; otherwise the shared sequence is taken inside the
+    // transaction (receipt prefix + business-time-zone month, same lock as other payment screens).
+    let paymentNumber = dto.paymentNumber?.trim() || '';
+    if (paymentNumber) {
+      const duplicate = await this.prisma.payment.findFirst({
+        where: { businessId, paymentNumber },
+        select: { id: true },
+      });
+      if (duplicate) throw new ConflictException(`Payment number ${paymentNumber} already exists`);
+    }
 
     let payment;
-    let created = false;
     try {
       payment = await this.prisma.$transaction(
         async (tx) => {
@@ -548,17 +550,28 @@ export class PurchaseService {
           }
           const po = await tx.purchaseOrder.findFirst({ where: { id: poId, businessId } });
           if (!po) throw new NotFoundException('Purchase order not found');
+          await assertLocationAccess(this.prisma, businessId, userId, po.locationId);
           await assertAccountingPeriodOpen(tx, businessId, dto.paymentDate || new Date());
           if (po.status === 'CANCELLED') {
             throw new BadRequestException(
               'Payments cannot be recorded for a cancelled purchase order',
             );
           }
+          // A draft is not yet an order to the supplier, so nothing is owed on it (same rule
+          // as /payments/create).
+          if (po.status === 'DRAFT') {
+            throw new BadRequestException('Payment requires an approved purchase order');
+          }
           const paymentMethod = await tx.paymentMethod.findFirst({
             where: { id: dto.paymentMethodId, businessId, isActive: true },
-            select: { id: true },
+            select: { id: true, requiresReference: true },
           });
           if (!paymentMethod) throw new BadRequestException('Active payment method not found');
+          if (paymentMethod.requiresReference && !dto.reference?.trim()) {
+            throw new BadRequestException(
+              'This payment method requires a transaction or reference number',
+            );
+          }
 
           const prior = await tx.payment.aggregate({
             where: {
@@ -589,6 +602,8 @@ export class PurchaseService {
             );
           }
 
+          if (!dto.paymentNumber?.trim())
+            paymentNumber = await nextPaymentNumber(tx, businessId, dto.paymentDate || new Date());
           const createdPayment = await tx.payment.create({
             data: {
               id: uuid(),
@@ -611,7 +626,25 @@ export class PurchaseService {
               createdBy: userId,
             },
           });
-          created = true;
+          // Audit in the same transaction so a recorded payment always has its audit entry.
+          await tx.auditLog.create({
+            data: {
+              id: uuid(),
+              businessId,
+              userId,
+              entityType: 'Payment',
+              entityId: createdPayment.id,
+              action: 'CREATE',
+              beforeData: JSON.stringify({}),
+              afterData: JSON.stringify({
+                action: 'Purchase order payment recorded',
+                paymentNumber: createdPayment.paymentNumber,
+                poId,
+                amount: createdPayment.amount,
+              }),
+              ipAddress: 'unknown',
+            },
+          });
           return createdPayment;
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -646,14 +679,6 @@ export class PurchaseService {
       throw error;
     }
 
-    if (!created) return toResponse(payment);
-
-    await this._createAuditLog(businessId, userId, 'Payment', payment.id, 'CREATE', {
-      action: 'Purchase order payment recorded',
-      paymentNumber,
-      poId,
-      amount: payment.amount,
-    });
     return toResponse(payment);
   }
 

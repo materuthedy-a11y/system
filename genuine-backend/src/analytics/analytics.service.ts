@@ -18,6 +18,11 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import { PaymentsService } from '../payments/payments.service';
 import { InventoryService } from '../inventory/inventory.service';
+import {
+  businessDayBounds,
+  businessLocalDay,
+  isRealCalendarDay,
+} from '../common/utils/accounting-period.util';
 
 const MONEY_EPSILON = 1e-8;
 const RECOGNIZED_INVOICE_STATUSES = ['ISSUED', 'PARTIALLY_PAID', 'PAID', 'OVERDUE'];
@@ -25,7 +30,14 @@ const RECOGNIZED_RETURN_STATUSES = ['RECEIVED', 'COMPLETED'];
 const RECOGNIZED_EXPENSE_STATUSES = ['APPROVED', 'PAID'];
 const ACTIVE_PAYMENT_STATUSES = ['RECORDED', 'VERIFIED', 'RECONCILED', 'COMPLETED'];
 
-type DateRange = { startDate: Date; endDate: Date; periodName: string; weekStartsOn?: string };
+/** Report window. Calendar math (days, weeks, months, buckets) uses the business time zone. */
+type DateRange = {
+  startDate: Date;
+  endDate: Date;
+  periodName: string;
+  weekStartsOn?: string;
+  timeZone?: string;
+};
 type ReportContext = { range: DateRange; currency: string };
 
 const round = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
@@ -34,6 +46,18 @@ const percentChange = (current: number, previous: number): number | null => {
   if (Math.abs(previous) < MONEY_EPSILON) return Math.abs(current) < MONEY_EPSILON ? 0 : null;
   return round(((current - previous) / Math.abs(previous)) * 100);
 };
+
+/**
+ * Revenue excludes sales tax everywhere (owner decision, Phase 11), matching the income
+ * statement's `netSalesAndTax`: an invoice counts its total less tax, and a return (priced
+ * from the invoice total) removes the invoice's tax share from the returned amount.
+ */
+type TaxedInvoice = { totalAmount: number; taxAmount?: number | null };
+const taxShare = (invoice?: TaxedInvoice | null) =>
+  invoice && invoice.totalAmount > 0 ? (invoice.taxAmount || 0) / invoice.totalAmount : 0;
+const invoiceNet = (invoice: TaxedInvoice) => invoice.totalAmount - (invoice.taxAmount || 0);
+const returnNet = (amount: number, invoice?: TaxedInvoice | null) =>
+  amount * (1 - taxShare(invoice));
 
 const trend = (current: number, previous: number): 'UP' | 'DOWN' | 'FLAT' =>
   current > previous + MONEY_EPSILON ? 'UP' : current < previous - MONEY_EPSILON ? 'DOWN' : 'FLAT';
@@ -224,7 +248,8 @@ export class AnalyticsService {
         },
       },
       definitions: {
-        revenue: 'Issued invoice totals less accepted customer returns in the selected period.',
+        revenue:
+          'Issued invoice totals excluding sales tax, less accepted customer returns (also net of tax) in the selected period; the same figure as the income statement.',
         profit:
           'Net income from the existing income statement (revenue less inventory-movement COGS and approved/paid expenses).',
         purchases:
@@ -309,13 +334,17 @@ export class AnalyticsService {
       (row) => row.invoiceId!,
       (row) => row.amount,
     );
-    const periodReturnAmount = periodReturns.reduce((sum, row) => sum + row.totalAmount, 0);
+    const periodReturnAmount = periodReturns.reduce(
+      (sum, row) => sum + returnNet(row.totalAmount, row.invoice),
+      0,
+    );
     const periodReturnQuantity = periodReturns.reduce(
       (sum, row) => sum + row.items.reduce((itemSum, item) => itemSum + item.quantity, 0),
       0,
     );
+    // Revenue excludes tax; outstanding/paid/credit below use the full invoice total owed.
     const revenue = round(
-      invoices.reduce((sum, row) => sum + row.totalAmount, 0) - periodReturnAmount,
+      invoices.reduce((sum, row) => sum + invoiceNet(row), 0) - periodReturnAmount,
     );
     const outstanding = round(
       invoices.reduce(
@@ -356,7 +385,7 @@ export class AnalyticsService {
       };
       // Period returns are deducted once below, grouped by customer. Do not also
       // deduct invoice-linked returns here or the customer breakdown double-counts them.
-      existing.revenue += invoice.totalAmount;
+      existing.revenue += invoiceNet(invoice);
       existing.invoiceCount += 1;
       customerRows.set(invoice.customerId, existing);
     }
@@ -369,7 +398,7 @@ export class AnalyticsService {
         revenue: 0,
         invoiceCount: 0,
       };
-      existing.revenue -= returned.totalAmount;
+      existing.revenue -= returnNet(returned.totalAmount, returned.invoice);
       customerRows.set(customerId, existing);
     }
     const topCustomers = [...customerRows.values()]
@@ -480,6 +509,8 @@ export class AnalyticsService {
       invoiceCount: rows.length,
       customerCount: customers.length,
       customers,
+      definition:
+        'Unpaid balances (tax included) of issued invoices only. Total receivables on the financial summary, executive dashboard and KPIs also include customer opening balances and net off customer credits.',
     };
   }
 
@@ -604,7 +635,7 @@ export class AnalyticsService {
       'Revenue Growth',
     ]);
     if (!allowed.has(name)) throw new NotFoundException('KPI not found');
-    const history: Array<{ period: string; date: Date; value: number }> = [];
+    const history: Array<{ period: string; date: Date; value: number | null }> = [];
     for (const historyRange of historyRanges) {
       const metrics = await this.calculateKpis(businessId, historyRange, business.currency, 'ALL');
       const point = metrics.find((metric) => metric.name === name);
@@ -619,11 +650,13 @@ export class AnalyticsService {
       (item) => item.name === name,
     )!;
     history.push({ period: range.periodName, date: range.endDate, value: metric.value });
-    const previous = history[history.length - 2]?.value || 0;
+    const previous = history[history.length - 2]?.value ?? 0;
     return {
       ...metric,
       currentValue: metric.value,
-      changePercent: percentChange(metric.value, previous),
+      // Revenue Growth has no value without a baseline; never compute a change from null.
+      changePercent:
+        metric.value === null || previous === null ? null : percentChange(metric.value, previous),
       history,
       description: metric.formula,
     };
@@ -640,14 +673,20 @@ export class AnalyticsService {
     const regression = this.regression(values);
     const projection = Array.from({ length: 3 }, (_, index) => {
       const date = this.addBucket(
-        this.floorBucket(range.endDate, groupBy, range.weekStartsOn),
+        this.floorBucket(range.endDate, groupBy, range.weekStartsOn, range.timeZone),
         groupBy,
         index + 1,
+        range.timeZone,
       );
       return {
-        period: this.bucketLabel(date, groupBy),
+        period: this.bucketLabel(date, groupBy, range.timeZone),
         date,
-        value: round(regression.slope * (values.length + index) + regression.intercept),
+        // Like the forecast: only profit may be projected below zero.
+        value: round(
+          filter.metric === 'PROFIT'
+            ? regression.slope * (values.length + index) + regression.intercept
+            : Math.max(0, regression.slope * (values.length + index) + regression.intercept),
+        ),
       };
     });
     const mean = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
@@ -736,10 +775,10 @@ export class AnalyticsService {
     const forecast = predicted.map((raw, index) => {
       const value = allowNegative ? raw : Math.max(0, raw);
       const margin = 1.96 * intervalError * Math.sqrt(index + 1);
-      const start = this.floorBucket(range.endDate, 'MONTHLY');
-      const date = this.addBucket(start, 'MONTHLY', index + 1);
+      const start = this.floorBucket(range.endDate, 'MONTHLY', range.weekStartsOn, range.timeZone);
+      const date = this.addBucket(start, 'MONTHLY', index + 1, range.timeZone);
       return {
-        period: this.bucketLabel(date, 'MONTHLY'),
+        period: this.bucketLabel(date, 'MONTHLY', range.timeZone),
         date,
         predicted: round(value),
         lowConfidence: round(allowNegative ? value - margin : Math.max(0, value - margin)),
@@ -804,7 +843,7 @@ export class AnalyticsService {
             status: { in: RECOGNIZED_RETURN_STATUSES },
             returnDate: { gte: range.startDate, lte: range.endDate },
           },
-          include: { items: true },
+          include: { items: true, invoice: { select: { totalAmount: true, taxAmount: true } } },
         }),
         this.prisma.inventoryMovement.findMany({
           where: {
@@ -913,7 +952,8 @@ export class AnalyticsService {
       for (const item of customerReturn.items) {
         const current = returnedByProduct.get(item.productId) || { quantity: 0, amount: 0 };
         current.quantity += item.quantity;
-        current.amount += item.total;
+        // Return lines are priced from the taxed invoice total; product revenue is pre-tax.
+        current.amount += returnNet(item.total, customerReturn.invoice);
         returnedByProduct.set(item.productId, current);
       }
     }
@@ -995,7 +1035,7 @@ export class AnalyticsService {
       inventoryAsOf: inventoryAsOf.toISOString(),
       definitions: {
         revenue:
-          'Recognized invoice item sales, less allocated invoice discounts and accepted return line totals; excludes invoice tax.',
+          'Recognized invoice item sales, less allocated invoice discounts and accepted return lines (net of their tax share); excludes tax, so product totals add up to net revenue.',
         quantity:
           'Issued invoice quantities less accepted return quantities in the selected period.',
         cogs: 'Net product cost from inventory sale, reversal and customer-return movements in the selected period.',
@@ -1029,7 +1069,7 @@ export class AnalyticsService {
           status: { in: RECOGNIZED_INVOICE_STATUSES },
           issuedDate: { gte: range.startDate, lte: range.endDate },
         },
-        select: { customerId: true, totalAmount: true, issuedDate: true },
+        select: { customerId: true, totalAmount: true, taxAmount: true, issuedDate: true },
       }),
       this.prisma.salesInvoice.findMany({
         where: {
@@ -1048,7 +1088,7 @@ export class AnalyticsService {
           returnDate: { gte: range.startDate, lte: range.endDate },
           invoice: { customerId: { in: customers.map((customer) => customer.id) } },
         },
-        include: { invoice: { select: { customerId: true } } },
+        include: { invoice: { select: { customerId: true, totalAmount: true, taxAmount: true } } },
       }),
     ]);
     const byCustomer = new Map<string, { revenue: number; count: number; latest: Date | null }>();
@@ -1064,14 +1104,14 @@ export class AnalyticsService {
     }
     for (const invoice of invoices) {
       const state = byCustomer.get(invoice.customerId) || { revenue: 0, count: 0, latest: null };
-      state.revenue += invoice.totalAmount;
+      state.revenue += invoiceNet(invoice);
       state.count += 1;
       byCustomer.set(invoice.customerId, state);
     }
     for (const returned of periodReturns) {
       const customerId = returned.customerId || returned.invoice.customerId;
       const state = byCustomer.get(customerId) || { revenue: 0, count: 0, latest: null };
-      state.revenue -= returned.totalAmount;
+      state.revenue -= returnNet(returned.totalAmount, returned.invoice);
       byCustomer.set(customerId, state);
     }
     // Rank against every active account, including customers with no history;
@@ -1138,7 +1178,7 @@ export class AnalyticsService {
       segmentBy: filter.segmentBy || 'REVENUE',
       definitions: {
         totalRevenue:
-          'Selected-period issued invoice totals including tax, less accepted customer returns dated in the selected period; a return can make period revenue negative even when there are no invoices in the period.',
+          'Selected-period issued invoice totals excluding sales tax, less accepted customer returns (net of tax) dated in the selected period; customer totals add up to net revenue. A return can make period revenue negative even when there are no invoices in the period.',
         invoiceCount:
           'Count of recognized invoices issued during the selected period; returns do not reduce invoice count.',
         averageOrderValue:
@@ -1615,7 +1655,7 @@ export class AnalyticsService {
     const baseName =
       (
         filter.fileName ||
-        `${filter.reportType.toLowerCase()}-${new Date().toISOString().slice(0, 10)}`
+        `${filter.reportType.toLowerCase()}-${businessLocalDay(new Date(), await this.exportTimeZone(businessId))}`
       )
         .replace(/[^a-zA-Z0-9._-]+/g, '-')
         .replace(/^[.-]+|[.-]+$/g, '')
@@ -1639,6 +1679,20 @@ export class AnalyticsService {
       format: filter.format,
       reportType: filter.reportType,
     };
+  }
+
+  /** Time zone for the export file date; a lookup failure must not block the export. */
+  private async exportTimeZone(businessId: string) {
+    const settings = await this.getReportSettings(businessId).catch(() => null);
+    return settings?.timezone || 'Africa/Dar_es_Salaam';
+  }
+
+  /**
+   * Analytics aggregates every location (revenue, profit, cash, customers, stock), so the
+   * Phase 11 owner decision applies: only owners/admins or staff with every location.
+   */
+  assertReportAccess(businessId: string, userId: string) {
+    return this.payments.assertReportAccess(businessId, userId);
   }
 
   async recordReportAccess(
@@ -1681,6 +1735,7 @@ export class AnalyticsService {
 
   private async getDateRange(businessId: string, filter: PeriodFilterDto): Promise<DateRange> {
     const reportSettings = await this.getReportSettings(businessId);
+    const timeZone = reportSettings.timezone || 'Africa/Dar_es_Salaam';
     if (filter.periodId && (filter.dateFrom || filter.dateTo)) {
       throw new BadRequestException('Use periodId or dateFrom/dateTo, not both');
     }
@@ -1694,25 +1749,23 @@ export class AnalyticsService {
         endDate: period.endDate,
         periodName: period.period,
         weekStartsOn: reportSettings.weekStartsOn,
+        timeZone,
       };
     }
+    // Calendar days are business days (EAT), exactly like the Payments reports and
+    // accounting periods, so the same dates give the same numbers everywhere.
     const now = new Date();
     const startDate = filter.dateFrom
-      ? this.parseStart(filter.dateFrom)
-      : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const endDate = filter.dateTo ? this.parseEnd(filter.dateTo) : now;
-    if (
-      !Number.isFinite(startDate.getTime()) ||
-      !Number.isFinite(endDate.getTime()) ||
-      startDate > endDate
-    ) {
-      throw new BadRequestException('dateFrom must be on or before dateTo');
-    }
+      ? this.parseBoundary(filter.dateFrom, timeZone, 'start')
+      : businessDayBounds(`${businessLocalDay(now, timeZone).slice(0, 8)}01`, timeZone).start;
+    const endDate = filter.dateTo ? this.parseBoundary(filter.dateTo, timeZone, 'end') : now;
+    if (startDate > endDate) throw new BadRequestException('dateFrom must be on or before dateTo');
     return {
       startDate,
       endDate,
       weekStartsOn: reportSettings.weekStartsOn,
-      periodName: `${startDate.toISOString().slice(0, 10)} to ${endDate.toISOString().slice(0, 10)}`,
+      timeZone,
+      periodName: `${businessLocalDay(startDate, timeZone)} to ${businessLocalDay(endDate, timeZone)}`,
     };
   }
 
@@ -1725,50 +1778,80 @@ export class AnalyticsService {
     if (filter.periodId || filter.dateFrom || filter.dateTo)
       return this.getDateRange(businessId, filter);
     const end = new Date();
-    const { weekStartsOn } = await this.getReportSettings(businessId);
-    const currentBucket = this.floorBucket(end, groupBy, weekStartsOn);
-    const start = this.addBucket(currentBucket, groupBy, -(defaultPeriods - 1));
+    const { weekStartsOn, timezone } = await this.getReportSettings(businessId);
+    const timeZone = timezone || 'Africa/Dar_es_Salaam';
+    const currentBucket = this.floorBucket(end, groupBy, weekStartsOn, timeZone);
+    const start = this.addBucket(currentBucket, groupBy, -(defaultPeriods - 1), timeZone);
     return {
       startDate: start,
       endDate: end,
       weekStartsOn,
-      periodName: `${this.bucketLabel(start, groupBy)} to ${this.bucketLabel(currentBucket, groupBy)}`,
+      timeZone,
+      periodName: `${this.bucketLabel(start, groupBy, timeZone)} to ${this.bucketLabel(currentBucket, groupBy, timeZone)}`,
     };
   }
 
-  private parseStart(input: string) {
-    const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(input);
-    const parsed = dateOnly ? new Date(`${input}T00:00:00.000Z`) : new Date(input);
-    if (
-      !Number.isFinite(parsed.getTime()) ||
-      (dateOnly && parsed.toISOString().slice(0, 10) !== input)
-    ) {
-      throw new BadRequestException('dateFrom must be a valid date');
+  /** YYYY-MM-DD is a whole business day (must be a real date); a full timestamp is used as-is. */
+  private parseBoundary(input: string, timeZone: string, edge: 'start' | 'end') {
+    const field = edge === 'start' ? 'dateFrom' : 'dateTo';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(input)) {
+      if (!isRealCalendarDay(input))
+        throw new BadRequestException(`${field} must be a real calendar date (YYYY-MM-DD)`);
+      return businessDayBounds(input, timeZone)[edge];
     }
-    return parsed;
-  }
-
-  private parseEnd(input: string) {
-    const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(input);
-    const parsed = dateOnly ? new Date(`${input}T23:59:59.999Z`) : new Date(input);
-    if (
-      !Number.isFinite(parsed.getTime()) ||
-      (dateOnly && parsed.toISOString().slice(0, 10) !== input)
-    ) {
-      throw new BadRequestException('dateTo must be a valid date');
-    }
+    const parsed = new Date(input);
+    if (!Number.isFinite(parsed.getTime()))
+      throw new BadRequestException(`${field} must be a valid date`);
     return parsed;
   }
 
   private previousRange(range: DateRange): DateRange {
-    const duration = range.endDate.getTime() - range.startDate.getTime() + 1;
-    const endDate = new Date(range.startDate.getTime() - 1);
-    const startDate = new Date(endDate.getTime() - duration + 1);
+    return this.shiftRange(range, -1);
+  }
+
+  /**
+   * The range `steps` periods earlier. Whole business months (e.g. 1–31 Dec) step by calendar
+   * months, so "the previous period" of December is November; any other range steps back by
+   * its exact length. Labels are business (EAT) days.
+   */
+  private shiftRange(range: DateRange, steps: number): DateRange {
+    const timeZone = range.timeZone || 'UTC';
+    const months = this.wholeMonthCount(range, timeZone);
+    let startDate: Date;
+    let endDate: Date;
+    if (months) {
+      startDate = this.addBucket(range.startDate, 'MONTHLY', months * steps, timeZone);
+      endDate = new Date(this.addBucket(startDate, 'MONTHLY', months, timeZone).getTime() - 1);
+    } else {
+      const duration = range.endDate.getTime() - range.startDate.getTime() + 1;
+      startDate = new Date(range.startDate.getTime() + duration * steps);
+      endDate = new Date(startDate.getTime() + duration - 1);
+    }
     return {
       startDate,
       endDate,
-      periodName: `${startDate.toISOString().slice(0, 10)} to ${endDate.toISOString().slice(0, 10)}`,
+      weekStartsOn: range.weekStartsOn,
+      timeZone: range.timeZone,
+      periodName: `${businessLocalDay(startDate, timeZone)} to ${businessLocalDay(endDate, timeZone)}`,
     };
+  }
+
+  /** Number of whole business months the range covers exactly, or 0 if it is not month-aligned. */
+  private wholeMonthCount(range: DateRange, timeZone: string) {
+    const firstDay = businessLocalDay(range.startDate, timeZone);
+    if (!firstDay.endsWith('-01')) return 0;
+    if (businessDayBounds(firstDay, timeZone).start.getTime() !== range.startDate.getTime())
+      return 0;
+    let months = 0;
+    let cursor = range.startDate;
+    while (months < 120) {
+      const next = this.addBucket(cursor, 'MONTHLY', 1, timeZone);
+      months += 1;
+      if (next.getTime() - 1 === range.endDate.getTime()) return months;
+      if (next.getTime() - 1 > range.endDate.getTime()) return 0;
+      cursor = next;
+    }
+    return 0;
   }
 
   private asFinancialFilter(range: DateRange) {
@@ -1868,7 +1951,7 @@ export class AnalyticsService {
         statement.revenue,
         currency,
         previousStatement.revenue,
-        'Issued invoice totals less received/completed customer returns in the date range.',
+        'Issued invoice totals excluding sales tax, less received/completed customer returns (net of tax) in the date range.',
       ),
       this.metric(
         'Invoice Count',
@@ -1954,13 +2037,7 @@ export class AnalyticsService {
         previousBalance.cashOnHand,
         'Cumulative active payment-ledger inflows less outflows as of period end.',
       ),
-      this.metric(
-        'Revenue Growth',
-        percentChange(statement.revenue, previousStatement.revenue) || 0,
-        '%',
-        0,
-        'Percent change against the immediately preceding range of equal duration.',
-      ),
+      this.growthMetric(statement.revenue, previousStatement.revenue),
     ];
     if (!category || category === 'ALL') return all;
     const groups: Record<string, string[]> = {
@@ -1979,18 +2056,30 @@ export class AnalyticsService {
     return all.filter((item) => groups[category]?.includes(item.name));
   }
 
-  private kpiHistoryRanges(current: DateRange): DateRange[] {
-    const duration = current.endDate.getTime() - current.startDate.getTime() + 1;
-    return Array.from({ length: 11 }, (_, index) => {
-      const periodsBack = 11 - index;
-      const startDate = new Date(current.startDate.getTime() - duration * periodsBack);
-      const endDate = new Date(current.startDate.getTime() - duration * (periodsBack - 1) - 1);
+  /**
+   * Revenue growth is not measurable when the previous range had no revenue: return
+   * `value: null` (shown as "—") instead of a misleading 0% or Infinity.
+   */
+  private growthMetric(current: number, previous: number) {
+    const growth = percentChange(current, previous);
+    const formula = 'Percent change against the immediately preceding range of equal duration.';
+    if (growth === null)
       return {
-        startDate,
-        endDate,
-        periodName: `${startDate.toISOString()} to ${endDate.toISOString()}`,
+        name: 'Revenue Growth',
+        label: 'Revenue Growth',
+        value: null,
+        unit: '%',
+        previousValue: 0,
+        changePercent: null,
+        trend: trend(current, previous),
+        status: 'WARNING' as const,
+        formula: `${formula} Not measurable: the previous range had no revenue.`,
       };
-    });
+    return this.metric('Revenue Growth', growth, '%', 0, formula);
+  }
+
+  private kpiHistoryRanges(current: DateRange): DateRange[] {
+    return Array.from({ length: 11 }, (_, index) => this.shiftRange(current, index - 11));
   }
 
   private async series(
@@ -2016,7 +2105,10 @@ export class AnalyticsService {
           status: { in: RECOGNIZED_RETURN_STATUSES },
           returnDate: { gte: range.startDate, lte: range.endDate },
         },
-        include: { items: metric === 'SALES_QUANTITY' ? true : false },
+        include: {
+          items: metric === 'SALES_QUANTITY' ? true : false,
+          invoice: { select: { totalAmount: true, taxAmount: true } },
+        },
       }),
       this.prisma.expense.findMany({
         where: {
@@ -2035,19 +2127,21 @@ export class AnalyticsService {
         ? this.prisma.stockBalance.findMany({ where: { location: { businessId } } })
         : Promise.resolve([]),
     ]);
-    const values = new Map(buckets.map((bucket) => [this.bucketLabel(bucket.start, groupBy), 0]));
+    const timeZone = range.timeZone || 'UTC';
+    const label = (date: Date) => this.bucketLabel(date, groupBy, timeZone);
+    const values = new Map(buckets.map((bucket) => [label(bucket.start), 0]));
     const bucketFor = (date: Date) =>
-      this.bucketLabel(this.floorBucket(date, groupBy, range.weekStartsOn), groupBy);
+      label(this.floorBucket(date, groupBy, range.weekStartsOn, timeZone));
     if (metric === 'REVENUE' || metric === 'PROFIT' || metric === 'CUSTOMER_COUNT') {
       for (const invoice of invoices) {
         if (!invoice.issuedDate) continue;
         const key = bucketFor(invoice.issuedDate);
         if (!values.has(key)) continue;
-        if (metric !== 'CUSTOMER_COUNT') values.set(key, values.get(key)! + invoice.totalAmount);
+        if (metric !== 'CUSTOMER_COUNT') values.set(key, values.get(key)! + invoiceNet(invoice));
       }
       if (metric === 'CUSTOMER_COUNT') {
         for (const bucket of buckets) {
-          const key = this.bucketLabel(bucket.start, groupBy);
+          const key = label(bucket.start);
           const customers = new Set(
             invoices
               .filter((row) => row.issuedDate && bucketFor(row.issuedDate) === key)
@@ -2058,7 +2152,8 @@ export class AnalyticsService {
       } else {
         for (const item of returns) {
           const key = bucketFor(item.returnDate);
-          if (values.has(key)) values.set(key, values.get(key)! - item.totalAmount);
+          if (values.has(key))
+            values.set(key, values.get(key)! - returnNet(item.totalAmount, item.invoice));
         }
       }
     }
@@ -2107,15 +2202,15 @@ export class AnalyticsService {
         const laterDelta = movements
           .filter((movement) => movement.createdAt > bucket.end)
           .reduce((sum, movement) => sum + movement.quantity, 0);
-        values.set(this.bucketLabel(bucket.start, groupBy), round(currentQty - laterDelta));
+        values.set(label(bucket.start), round(currentQty - laterDelta));
       }
     }
     let prior: number | null = null;
     const ordered = buckets.map((bucket) => {
-      const label = this.bucketLabel(bucket.start, groupBy);
-      const value = round(values.get(label) || 0);
+      const period = label(bucket.start);
+      const value = round(values.get(period) || 0);
       const point: TrendPoint = {
-        period: label,
+        period,
         date: bucket.end,
         value,
         percentChange: prior === null ? null : percentChange(value, prior),
@@ -2136,47 +2231,65 @@ export class AnalyticsService {
 
   private buckets(range: DateRange, groupBy: AnalyticsGroup) {
     const buckets: Array<{ start: Date; end: Date }> = [];
-    let current = this.floorBucket(range.startDate, groupBy, range.weekStartsOn);
-    const final = this.floorBucket(range.endDate, groupBy, range.weekStartsOn);
+    const timeZone = range.timeZone || 'UTC';
+    let current = this.floorBucket(range.startDate, groupBy, range.weekStartsOn, timeZone);
+    const final = this.floorBucket(range.endDate, groupBy, range.weekStartsOn, timeZone);
     while (current <= final && buckets.length < 120) {
-      const next = this.addBucket(current, groupBy, 1);
+      const next = this.addBucket(current, groupBy, 1, timeZone);
       buckets.push({ start: current, end: new Date(next.getTime() - 1) });
       current = next;
     }
     return buckets;
   }
 
-  private floorBucket(date: Date, groupBy: AnalyticsGroup, weekStartsOn = 'MONDAY') {
-    const bucket = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-    if (groupBy === 'DAILY') return bucket;
-    if (groupBy === 'WEEKLY') {
-      const startDay = weekStartsOn === 'SUNDAY' ? 0 : 1;
-      bucket.setUTCDate(bucket.getUTCDate() - ((bucket.getUTCDay() - startDay + 7) % 7));
-      return bucket;
-    }
-    if (groupBy === 'MONTHLY')
-      return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
-    if (groupBy === 'QUARTERLY')
-      return new Date(Date.UTC(date.getUTCFullYear(), Math.floor(date.getUTCMonth() / 3) * 3, 1));
-    return new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+  /** Midnight (as a UTC date) of the business-local calendar day containing `date`. */
+  private localDay(date: Date, timeZone: string) {
+    return new Date(`${businessLocalDay(date, timeZone)}T00:00:00.000Z`);
   }
 
-  private addBucket(date: Date, groupBy: AnalyticsGroup, amount: number) {
-    const next = new Date(date);
+  /** Real instant at which a business-local calendar day (given as a UTC-midnight date) starts. */
+  private dayStart(localDay: Date, timeZone: string) {
+    return businessDayBounds(localDay.toISOString().slice(0, 10), timeZone).start;
+  }
+
+  private floorBucket(
+    date: Date,
+    groupBy: AnalyticsGroup,
+    weekStartsOn = 'MONDAY',
+    timeZone = 'UTC',
+  ) {
+    const day = this.localDay(date, timeZone);
+    let bucket: Date;
+    if (groupBy === 'DAILY') bucket = day;
+    else if (groupBy === 'WEEKLY') {
+      const startDay = weekStartsOn === 'SUNDAY' ? 0 : 1;
+      bucket = new Date(day);
+      bucket.setUTCDate(bucket.getUTCDate() - ((bucket.getUTCDay() - startDay + 7) % 7));
+    } else if (groupBy === 'MONTHLY')
+      bucket = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 1));
+    else if (groupBy === 'QUARTERLY')
+      bucket = new Date(Date.UTC(day.getUTCFullYear(), Math.floor(day.getUTCMonth() / 3) * 3, 1));
+    else bucket = new Date(Date.UTC(day.getUTCFullYear(), 0, 1));
+    return this.dayStart(bucket, timeZone);
+  }
+
+  private addBucket(date: Date, groupBy: AnalyticsGroup, amount: number, timeZone = 'UTC') {
+    const next = this.localDay(date, timeZone);
     if (groupBy === 'DAILY') next.setUTCDate(next.getUTCDate() + amount);
     else if (groupBy === 'WEEKLY') next.setUTCDate(next.getUTCDate() + amount * 7);
     else if (groupBy === 'MONTHLY') next.setUTCMonth(next.getUTCMonth() + amount);
     else if (groupBy === 'QUARTERLY') next.setUTCMonth(next.getUTCMonth() + amount * 3);
     else next.setUTCFullYear(next.getUTCFullYear() + amount);
-    return next;
+    return this.dayStart(next, timeZone);
   }
 
-  private bucketLabel(date: Date, groupBy: AnalyticsGroup) {
-    if (groupBy === 'DAILY' || groupBy === 'WEEKLY') return date.toISOString().slice(0, 10);
-    if (groupBy === 'MONTHLY') return date.toISOString().slice(0, 7);
+  private bucketLabel(date: Date, groupBy: AnalyticsGroup, timeZone = 'UTC') {
+    const day = businessLocalDay(date, timeZone);
+    if (groupBy === 'DAILY' || groupBy === 'WEEKLY') return day;
+    if (groupBy === 'MONTHLY') return day.slice(0, 7);
     if (groupBy === 'QUARTERLY')
-      return `${date.getUTCFullYear()}-Q${Math.floor(date.getUTCMonth() / 3) + 1}`;
-    return String(date.getUTCFullYear());
+      return `${day.slice(0, 4)}-Q${Math.floor((Number(day.slice(5, 7)) - 1) / 3) + 1}`;
+    return day.slice(0, 4);
   }
 
   private regression(values: number[]) {
@@ -2352,7 +2465,7 @@ export class AnalyticsService {
     for (const invoice of invoices) {
       const channel = invoiceToChannel.get(invoice.id)!;
       const row = getChannelRow(channel);
-      row.revenue += invoice.totalAmount;
+      row.revenue += invoiceNet(invoice);
       row.quantity += invoice.items.reduce((sum, item) => sum + item.quantity, 0);
       row.transactionCount += 1;
     }
@@ -2360,7 +2473,7 @@ export class AnalyticsService {
       const channel = invoiceToChannel.get(returned.invoiceId);
       if (!channel) continue;
       const row = getChannelRow(channel);
-      row.revenue -= returned.totalAmount;
+      row.revenue -= returnNet(returned.totalAmount, returned.invoice);
       row.quantity -= returned.items.reduce((sum, item) => sum + item.quantity, 0);
     }
     for (const movement of movements) {
@@ -3473,6 +3586,13 @@ export class AnalyticsService {
 
   async getMyActivity(userId: string, days = 30) {
     const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    // Activity days are the user's business calendar days (EAT), not UTC days.
+    const owner = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { business: { select: { timezone: true } } },
+    });
+    const timeZone = owner?.business?.timezone || 'Africa/Dar_es_Salaam';
+    const dayOf = (date: Date) => businessLocalDay(date, timeZone);
     const [sessions, actions, copilotMessages] = await Promise.all([
       this.prisma.userSession.findMany({
         where: { userId, createdAt: { gte: since } },
@@ -3521,21 +3641,21 @@ export class AnalyticsService {
     const byModule = new Map<string, number>();
     const activeDates = new Set<string>();
     for (let i = days - 1; i >= 0; i -= 1) {
-      byDay.set(new Date(Date.now() - i * 24 * 60 * 60 * 1000).toISOString().slice(0, 10), 0);
+      byDay.set(dayOf(new Date(Date.now() - i * 24 * 60 * 60 * 1000)), 0);
     }
     for (const row of meaningful) {
-      const day = row.createdAt.toISOString().slice(0, 10);
+      const day = dayOf(row.createdAt);
       byDay.set(day, (byDay.get(day) ?? 0) + 1);
       activeDates.add(day);
       byModule.set(row.entityType, (byModule.get(row.entityType) ?? 0) + 1);
     }
     for (const msg of copilotMessages) {
-      const day = msg.createdAt.toISOString().slice(0, 10);
+      const day = dayOf(msg.createdAt);
       byDay.set(day, (byDay.get(day) ?? 0) + 1);
       activeDates.add(day);
       byModule.set('Ask AI', (byModule.get('Ask AI') ?? 0) + 1);
     }
-    for (const session of sessions) activeDates.add(session.createdAt.toISOString().slice(0, 10));
+    for (const session of sessions) activeDates.add(dayOf(session.createdAt));
 
     const recentActions = [
       ...meaningful.slice(0, 15).map((row) => ({
@@ -3631,7 +3751,12 @@ export class AnalyticsService {
       else receivables.later += amt;
     }
     const r2 = (n: number) => Math.round(n * 100) / 100;
-    const totalReceivables = r2(Object.values(receivables).reduce((a, b) => a + b, 0));
+    // Receivables come from the same source as payables (the financial summary), so customer
+    // opening balances count too; balances without a due date (opening balances, less customer
+    // credits) are shown as undated instead of being left out of the forecast.
+    const invoiceReceivables = r2(Object.values(receivables).reduce((a, b) => a + b, 0));
+    const totalReceivables = r2(position.totalReceivables ?? invoiceReceivables);
+    receivables.undated += totalReceivables - invoiceReceivables;
     const next30In = r2(
       receivables.next7 + receivables.next14 + receivables.next30 + receivables.overdue,
     );
@@ -3652,7 +3777,10 @@ export class AnalyticsService {
         later: r2(receivables.later),
         undated: r2(receivables.undated),
         total: totalReceivables,
+        invoiceBalances: invoiceReceivables,
         count: receivableCount,
+        definition:
+          'Total matches the financial summary (open invoices plus customer opening balances, less customer credits); amounts without a due date are listed as undated and are not counted as expected within 60 days.',
       },
       expectedInflow: {
         next7: r2(receivables.next7 + receivables.overdue),

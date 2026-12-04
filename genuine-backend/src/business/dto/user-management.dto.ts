@@ -1,3 +1,4 @@
+import { IsStrongPassword } from '../../common/validators/password-policy';
 import { Transform } from 'class-transformer';
 import {
   ArrayUnique,
@@ -6,7 +7,6 @@ import {
   IsEmail,
   IsOptional,
   IsString,
-  Matches,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -27,9 +27,7 @@ export class CreateManagedUserDto {
   lastName: string;
   @IsOptional() @IsString() @MaxLength(30) phone?: string;
   @IsString()
-  @MinLength(8)
-  @MaxLength(128)
-  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])/)
+  @IsStrongPassword()
   password: string;
   @IsString() roleId: string;
   @IsOptional()
@@ -68,9 +66,7 @@ export class UpdateManagedUserDto {
 
 export class ResetManagedUserPasswordDto {
   @IsString()
-  @MinLength(8)
-  @MaxLength(128)
-  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])/)
+  @IsStrongPassword()
   newPassword: string;
 }
 

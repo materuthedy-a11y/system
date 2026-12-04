@@ -1,98 +1,139 @@
-# Phase 13 — Notifications: Checklist ya majaribio
+# Phase 13 — Notifications: Checklist ya majaribio (toleo jipya, 04/12/2026)
 
-Tutapima hatua moja baada ya nyingine. Kila kipimo kikifaulu, andika `GREEN` pamoja na ID/namba, business, status, response na mabadiliko ya database yaliyoonekana. Kikishindwa, simama, rekebisha, kisha rudia kipimo hicho kabla ya kusonga mbele. Tumia email/phone za sandbox au test provider; usitume ujumbe wa majaribio kwa wateja halisi.
+> **Tunaanza upya.** Toleo la awali (2 ticks) limeondolewa na kuandikwa upya kutoka kwenye code ya sasa: `notifications.service.ts` (outbox, worker, events, scans, providers, encryption), `notifications.controller.ts` (endpoints 22), wazalishaji wa events (sales, payments, purchases, expenses, inventory, analytics, collections) na UI (`/dashboard/notifications`: Inbox, Preferences, Delivery log, Providers; badge ya header).
 
-## Maandalizi
+## Kanuni za majaribio
 
-- [ ] Thibitisha `GET /api/v1/health` inajibu.
-- [ ] Thibitisha migration `20260929140000_phase13_notifications` imetumika na jedwali la notifications yapo.
-- [ ] Weka `NOTIFICATION_CONFIG_ENCRYPTION_KEY` yenye angalau herufi 32 kwenye environment ya kila deployment. Usitumie key ya local kwenye production, na usiweke key kwenye Git.
-- [ ] Andaa Business A na Business B, users wa kila business, na token za roles tofauti. Tumia `settings.view`/`settings.edit` kwa templates, config na notification outbox; inbox hutumia user aliyeingia.
-- [ ] Andaa customer mwenye email na simu za sandbox, pamoja na sample invoice, payment, PO, expense, product na locations mbili.
-- [ ] Rekodi hali ya mwanzo ya notification rows, recipients, logs, inbox na stock/payment records. Tumia majina na idempotency keys za kipekee.
+1. Kipengele kimoja kwa wakati. Kikipita → `[x]` + **GREEN tarehe** + ushahidi (request, status, DB, UI).
+2. Kosa/mismatch → tunasimama, tunarekebisha, tunarudia kipimo hicho.
+3. **Hakuna ujumbe halisi:** configs halisi za Genuine (SMTP ya gmail, SasiSMS) hazibadilishwi wala hazitumiwi kutuma. Delivery ya email inapimwa kwenye tenant B kupitia SMTP sink ya ndani (`127.0.0.1:1025`, haipeleki popote). SMS inapimwa kwa njia ya kushindwa/validation tu.
+4. Data ya majaribio ina alama `PH13` na inasafishwa mwisho. Usiandike token/password/secret popote.
+5. Kila kosa jipya → **Rekodi ya matokeo**.
 
-## 1. Authentication, permissions na business isolation
+---
 
-- [ ] Bila token, jaribu template, config, send, outbox, inbox na mark-read endpoints; zote zilindwe kwa `401`.
-- [ ] Bila `settings.view`, jaribu `GET /api/v1/notifications`, `/:id`, `/templates`, `/templates/:id`, `/config/email` na `/config/sms`; thibitisha `403`.
-- [ ] Bila `settings.edit`, jaribu create/update/delete template, `/send`, `/:id/send-now`, `/process-pending` na kuhifadhi config; thibitisha `403`.
-- [ ] User wa Business A akitumia `notificationId`, `templateId` au recipient `userId` ya Business B, data isifichuliwe wala kutumiwa; mutation ikataliwe kwa `404` au validation response iliyowekwa.
-- [ ] Hakikisha inbox ya user inaonyesha entries za user huyo tu, hata kama user mwingine wa Business A amepokea notification ileile.
-- [ ] Business A isione au kubadilisha email/SMS config, templates, outbox, notification logs au inbox ya Business B.
+## A. Ramani ya Phase 13
 
-## 2. Notification templates
+**Endpoints (`/api/v1/notifications`, JWT + PermissionGuard):**
 
-- [ ] Tengeneza template ya kila channel inayotumika (`EMAIL`, `SMS`, `IN_APP`) na event halali; thibitisha business, event, variables, subject/body na `isActive`.
-- [ ] Jaribu jina tupu/ref duplicate ndani ya business, type/event isiyojulikana, body/subject kubwa kupita limit na variables zisizo array; validation/unique error irudi bila row nusu.
-- [ ] Soma template kwa ID halali, orodhesha templates bila filter na kwa type/event; hakikisha business scope na filters.
-- [ ] Update fields chache; fields ambazo hazikutumwa zibaki. Zima template kisha thibitisha haitumiki kwenye event.
-- [ ] Jaribu ID isiyopo na ID ya Business B kwenye get/update/delete; thibitisha `404` bila mabadiliko.
-- [ ] Delete template iliyotumika tayari; notification za zamani zibaki na body iliyokwisha-renderiwa.
-- [ ] Render `{{variable}}` kwa data halali; thibitisha placeholder zote zinazotakiwa zinabadilishwa na HTML maalum kama `<script>` inakuwa escaped.
-- [ ] Template ikitaka variable isiyopo, request/event ishindwe kwa njia salama na isiandike delivery/log inayosema imetumwa.
+| Endpoint | Ruhusa | Kazi |
+| --- | --- | --- |
+| `POST /templates` · `PATCH /templates/:id` · `DELETE /templates/:id` | `settings.edit` | Templates (EMAIL/SMS/IN_APP × event) |
+| `GET /templates` · `GET /templates/:id` | `settings.view` au `settings.edit` | Orodha (filter type/event) / moja |
+| `POST /send` | `settings.edit` | Notification ya mkono (template au subject+body), idempotencyKey |
+| `POST /:id/send-now` · `POST /process-pending` | `settings.edit` | Kutuma sasa / kuendesha outbox |
+| `GET /` · `GET /:id` | `settings.view` | Delivery log ya workspace (status, counts, attempts, recipients, logs) |
+| `GET /inbox/in-app` | user yeyote | Inbox yake (unread/archived/search/pagination, unreadCount) |
+| `PATCH /inbox/in-app/:id/read` · `/read-all` · `/:id/archive` · `/:id/restore` · `DELETE /inbox/in-app/:id` | user yeyote | Hali ya inbox yake tu |
+| `GET /preferences/in-app` · `PATCH /preferences/in-app` | user yeyote | In-app/email/SMS kwa kila event |
+| `GET /config/email` · `GET /config/sms` | `settings.view` au `settings.edit` | Provider + sender (bila siri) |
+| `POST /config/email` · `POST /config/sms` | `settings.edit` | Kuhifadhi (encrypted AES-256-GCM) + audit isiyo na siri |
+| `POST /config/sms/test` | `settings.edit` | SMS ya majaribio (hupelekwa kwa provider halisi — **haitapimwa kwa kutuma**) |
 
-## 3. In-app inbox na manual notification
+**Events (wazalishaji → ruhusa ya wapokeaji wa ndani):** INVOICE_CREATED (sales.create invoice → `sales.view`), SALES_INVOICE_ISSUED (+ email ya mteja), PAYMENT_RECEIVED (payments/create na malipo ya invoice → `payments.view`, + email ya mteja), PURCHASE_ORDER_APPROVED (+ email ya supplier → `purchases.view`), EXPENSE_APPROVED (`expenses.view`), REPORT_GENERATED (export → `reports.view`), LOW_STOCK (issue/adjust/transfer/count + scan ya kila dk 15 → `inventory.view`), PAYMENT_DUE (scan → `sales.view` + email ya mteja, kila wiki), COLLECTION_REMINDER (collections → `createNotification`).
 
-- [ ] Tuma `IN_APP` kwa user wa Business A; thibitisha Notification, recipient, log na inbox row zinatengenezwa pamoja, status ni `SENT`, na hakuna provider inayohitajika.
-- [ ] Tumia `GET /api/v1/notifications/inbox/in-app`; hakikisha pagination/limit, `unreadOnly=true/false`, unread count, sort ya newest-first na business/user scope.
-- [ ] Mark notification kuwa read kupitia `PATCH /api/v1/notifications/inbox/in-app/:id/read`; thibitisha `isRead/readAt` na unread count. Kurudia mark-read kusibadilishe entry nyingine.
-- [ ] Jaribu kusoma/mark-read ID ya inbox ya user mwingine au Business B; ikataliwe bila kufichua kama entry ipo.
-- [ ] Tuma email/SMS manual kupitia `POST /api/v1/notifications/send`; bila provider config rekodi ibaki `PENDING`, isijidai `SENT`.
-- [ ] Recipient wa email asiye na email, SMS asiye na phone, IN_APP asiye na userId, recipients tupu/duplicate na zaidi ya 100; zikatalie kabla ya kuandika notification.
-- [ ] Jaribu recipients mchanganyiko wa userId wa business tofauti; request nzima ikataliwe atomically.
-- [ ] Tuma request yenye `idempotencyKey` ileile mara mbili; irejeshe notification ileile na isizalishe duplicate notification/recipient/log.
+**Sheria muhimu:** wapokeaji wa ndani ni users hai wenye ruhusa; staff wa location wanapata za locations zao tu (Owner/Admin zote); preferences za user zinazima in-app/email/SMS; IN_APP ni `SENT` papo hapo; EMAIL/SMS zinakaa `PENDING` hadi provider ipo; worker kila sek 5 (claim ya atomic, attempts ≤ 5, backoff 2^n dk ≤ 60, SENDING iliyokwama > dk 10 → FAILED); idempotency keys za events.
 
-## 4. Email/SMS provider configuration na delivery
+**Mashaka ya awali (yapimwe):**
 
-- [ ] Hifadhi SMTP config halali na SendGrid config halali kwa Business A; response isirudishe password/API key wala ciphertext.
-- [ ] Hifadhi Twilio na Africa's Talking config halali; response isifiche siri kwenye response, log au outbox list.
-- [ ] Jaribu provider isiyotambulika, port/phone/email batili na credentials zinazokosekana; validation error irudi bila kubadilisha config iliyokuwa hai.
-- [ ] Hakikisha config huhifadhiwa kwa encryption; badilisha encryption key kwa rotation iliyopangwa na `NOTIFICATION_CONFIG_ENCRYPTION_KEY_PREVIOUS`, hakikisha config ya zamani inasomeka kisha ihifadhiwe upya chini ya key mpya.
-- [ ] `GET /api/v1/notifications/config/email` na `/config/sms` zirudishe provider/from-address pekee, si siri.
-- [ ] Kwa test provider, tuma email na SMS; baada ya provider kukubali, notification na recipient ziwe `SENT`, `sentAt`, provider id na delivery log viandikwe.
-- [ ] Provider ikirudisha error/timeout, recipient iwe `FAILED`, log ihifadhi error iliyofupishwa, notification iwe `FAILED` au `PARTIALLY_SENT`; hakuna fake success.
-- [ ] Notification yenye recipients wengi: mmoja akifaulu na mwingine akishindwa, retry itume kwa aliyeshindwa tu, status iwe `PARTIALLY_SENT`, na aliyefanikiwa asipokee duplicate.
-- [ ] Thibitisha retries zina `nextRetryAt`, backoff, kikomo cha majaribio 5, manual `POST /:id/send-now`, na `POST /process-pending` hazi-claim row moja mara mbili kwa concurrent requests.
-- [ ] `GET /api/v1/notifications` na `GET /:id` zionyeshe status, counts, attempts, retry schedule, recipients na logs kwa pagination/filter; fields za provider credentials zisionekane.
+| # | Shaka |
+| --- | --- |
+| S1 | Template ya event yenye variable isiyopo inatupa kosa → event nzima (in-app + email) inapotea kimya |
+| S2 | LOW_STOCK: bidhaa isiyo na stock row kwenye location inahesabiwa 0 → alert kila siku kwa kila location (DB: 3,232 in-app; inbox ya Owner 1,679 unread) |
+| S3 | Siku za UTC: key ya LOW_STOCK (siku moja) na hesabu za PAYMENT_DUE (`today`, siku za kuchelewa) |
+| S4 | `POST /send` mbili kwa idempotencyKey moja kwa wakati mmoja → 409 badala ya notification ileile |
+| S5 | COLLECTION_REMINDER haina ruhusa ya ndani → `publishEvent` ingewapelekea users wote |
+| S6 | Delivery log ya workspace inaonyesha in-app za locations zote kwa mwenye `settings.view` |
+| S7 | Emails za PAYMENT_DUE kwa wateja kila wiki kwa biashara yoyote yenye email config — sera |
 
-## 5. Business event triggers
+---
 
-- [ ] Kutengeneza invoice kunatengeneza `INVOICE_CREATED` mara moja baada ya transaction kufanikiwa.
-- [ ] Ku-issue invoice kunatengeneza `SALES_INVOICE_ISSUED` pamoja na customer email inapokuwepo; invoice, stock na notification zisijidai kufanikiwa kwa transaction iliyofeli.
-- [ ] Malipo ya invoice kupitia payments flow yanatengeneza `PAYMENT_RECEIVED` pamoja na taarifa ya customer inapowezekana; njia tofauti za malipo zisitoe duplicate kwa payment ileile.
-- [ ] Approval ya PO tu ndiyo itoe `PURCHASE_ORDER_APPROVED`; ku-update PO ya draft bila ku-approve kusitoe approval notification. Supplier email itumiwe inapokuwepo.
-- [ ] Approval ya expense inatengeneza `EXPENSE_APPROVED` baada ya approval kufanikiwa.
-- [ ] Export/report iliyofanikiwa inatengeneza `REPORT_GENERATED`; export iliyofeli haitoi notification ya mafanikio.
-- [ ] Event notification ya ndani ifike kwa users wa Business A wenye permission ya event husika pekee (`sales.view`, `payments.view`, `purchases.view`, `expenses.view`, `inventory.view`, `reports.view`).
-- [ ] Simulate notification DB/provider error baada ya biashara kufanikiwa: invoice/payment/approval/report ibaki sahihi, error iandikwe kwenye logger, request ya biashara isijirudie wala kurudisha 500 kwa sababu ya notification.
+## 0. Maandalizi
 
-## 6. Low stock na payment-due scans
+- [x] **0.1 GREEN 04/12/2026** — `/health` 200; frontend 3001; SMTP sink ya ndani inajibu "220 qa-sink ESMTP ready" kwenye 127.0.0.1:1025 (haipeleki popote); `.env` ina `NOTIFICATION_CONFIG_ENCRYPTION_KEY`. Kipimo: Health 200; frontend 3001; SMTP sink 1025 inaendeshwa; `NOTIFICATION_CONFIG_ENCRYPTION_KEY` ipo (≥ 32).
+- [x] **0.2 GREEN 04/12/2026** — `phase13-notification-fixtures.ts`: users 8 `ph13.*` (none, settings.view, settings.edit, sales, sales.restricted = Main Warehouse tu, payments, inventory, expenses). Tenant B: `ph19.tenantb` (Owner) na SMTP ya sink (localhost:1025). Kipimo: Fixtures `phase13-notification-fixtures.ts`: users `ph13.*` (none, settings.view, settings.edit, sales, payments, inventory restricted MW, expenses) Genuine; tenant B (ph19.tenantb Owner, SMTP sink).
+- [x] **0.3 GREEN 04/12/2026** — Baseline Genuine: Notification 3,516, Recipient 22,884, Log 23,004, Inbox 10,372, Template 0, foleni 2 (zote zimekwisha: SMS_TEST + COLLECTION_REMINDER attempts 5 — hazitarudiwa). Tenant B: 12/12/22/6/0/0. Preferences 10. Configs za Genuine: SMTP (gmail) updatedAt 06/11/2026, SASISMS updatedAt 07/11/2026 — hazitaguswa. Kipimo: Baseline: Notification/Recipient/Log/Inbox/Template/Preference counts kwa A na B; configs za A hazitaguswa.
 
-- [ ] Weka product na balances zinazojulikana kwenye locations mbili; scan itumie threshold ya juu kati ya `minimumStock` na `reorderLevel` kwa kila location kivyake.
-- [ ] Punguza stock kupitia invoice issue, adjustment, transfer-send na physical-count post; ikishuka chini/kuwa sawa na threshold, `LOW_STOCK` izalishwe baada ya transaction.
-- [ ] Ongeza stock/receive transfer au GRN; location nyingine isiathirike na alert itumie balance ya location husika.
-- [ ] Product/location isiyo active au ya business nyingine isitoe alert. Product bila stock row ihesabiwe kama zero wakati wa scheduled scan.
-- [ ] Rerun scan na kurudia tukio siku hiyo hiyo; low-stock alert isirudiwe. Siku inayofuata alert iruhusiwe tena ikiwa stock bado chini.
-- [ ] Invoice yenye balance iliyobaki na due date iliyopita itoe `PAYMENT_DUE` kwa ratiba; paid/cancelled invoice isitoe.
-- [ ] Due date ikikosekana, thibitisha fallback ya `issuedDate`; hakikisha overdue notification ina dedup key ya invoice/kipindi ili worker scan isi-spam.
-- [ ] Thibitisha scheduled scan hushughulikia zaidi ya page moja ya records na notification failure ya item moja haisimamishi batch nzima.
+## 1. Ruhusa na isolation
 
-## 7. Atomicity, retries, concurrency na API errors
+- [x] **1.1 GREEN 04/12/2026** — Endpoints 23 (templates ×5, send, send-now, process-pending, list, get, config ×5, inbox ×6, preferences ×2) bila token → 401 zote. Kipimo: Bila token → 401 endpoints zote 22.
+- [x] **1.2 GREEN 04/12/2026** — Matrix ya ph13.none / settings.view / settings.edit / sales × endpoints 23 = 92: 53 zinaruhusiwa (si 403; ids/body batili → 400/404, hakuna kilichoandikwa wala kutumwa), 39 → 403; hakuna 500. Inbox/preferences zinaruhusiwa kwa user yeyote aliyeingia; config GET kwa settings.view au edit; config POST/test/send/templates write kwa settings.edit tu. Kipimo: Matrix: settings.view/edit/none kwa templates, send, send-now, process-pending, list/get, config get/set → 403/si-403 sahihi; inbox/preferences kwa user yeyote.
+- [x] **1.3 GREEN 04/12/2026** — Genuine → B: GET/send-now ya notification ya B → 404; entry ya inbox ya B → 404; `/send` kwa user wa B → 404 "…not found in this business"; template ya B get/patch/delete → 404. B → Genuine: notification na inbox entry → 404. Orodha za notifications/templates hazina rekodi za tenant mwingine; `config/email` ya kila mmoja ni yake (fromEmail tofauti) na funguo ni provider, fromEmail, fromName, configured tu. Kipimo: Tenant isolation: ids za B (template, notification, inbox, recipient user) chini ya A → 404 bila kufichua; configs/outbox/inbox za B hazionekani kwa A na kinyume.
+- [x] **1.4 GREEN 04/12/2026** — IN_APP moja kwa ph13.sales + ph13.payments → kila mmoja ana entry yake (1 kila mmoja, ids tofauti); payments akijaribu read/archive/delete ya entry ya sales → 404, entry ya sales haikubadilika (isRead=false, isArchived=false). Kipimo: Inbox ya user mmoja haionyeshi entries za user mwingine wa biashara ileile; read/archive/delete ya entry ya mwingine → 404.
 
-- [ ] Database failure wakati wa create notification/recipient/log/inbox row isiache records za sehemu.
-- [ ] Tuma create mbili zenye idempotency key moja kwa wakati mmoja; notification moja tu ihifadhiwe.
-- [ ] Tuma delivery/scan mbili kwa wakati mmoja; recipient asitumwe zaidi ya mara moja kwa sababu ya claim race.
-- [ ] Process iliyokwama katika `SENDING` irejeshwe kwenye retry baada ya stale timeout bila kuathiri `SENT` recipients.
-- [ ] Thibitisha status codes/error shape kwa validation, authentication, permission, not-found, duplicate/idempotency na provider failure.
-- [ ] Response na logs zisitoe access token, password, API key, decrypted config, au taarifa za business nyingine.
-- [ ] Thibitisha app shutdown husafisha worker timers; kuanzisha instance zaidi ya moja hakusababishi duplicate delivery kutokana na atomic DB claim/idempotency.
+## 2. Templates
 
-## Upeo wa channels
+- [x] **2.1 GREEN 04/12/2026** — Tenant B: templates EMAIL/SMS/IN_APP za PAYMENT_RECEIVED → 201, jina limekatwa nafasi ("PH13 EMAIL tpl"), subject imekatwa, variables [paymentNumber, amount, customer], `isActive=true`, businessId = B. Kipimo: Create EMAIL/SMS/IN_APP → business, type, event, subject/body, variables, isActive.
+- [x] **2.2 GREEN 04/12/2026** — Jina tupu → 400; jina lililopo → 409; type PUSH → 400; event batili → 400; subject 301 → 400; body 10,001 → 400; variables si array → 400; bila subject → 400. Templates 4 → 4 (hakuna row iliyoandikwa). Kipimo: Validation: jina tupu, jina duplicate (409), type/event batili, subject > 300, body > 10,000, variables si array → 4xx bila row.
+- [x] **2.3 GREEN 04/12/2026** — Orodha 4 kwa event+jina; `type=SMS` → SMS tu; `eventType=LOW_STOCK` → LOW_STOCK tu; get → 200; PATCH description tu → jina/subject/body/active hazikubadilika; jina lililopo → 409; jina tupu → 400; `isActive:false` → `/send` kwa template hiyo → 404 "Active notification template not found". Kipimo: Get/list (filter type/event, mpangilio), update sehemu (nyingine hazibadiliki), zima → haitumiki.
+- [x] **2.4 GREEN 04/12/2026** — Template ya tenant A haipatikani kwa B na kinyume (1.3); DELETE → 204, GET → 404, DELETE tena → 404; notification iliyotumia template (iliyorenderiwa) bado ipo na body ileile. Kipimo: Id isiyokuwepo/ya B → 404; delete inafanya kazi, notifications za zamani zinabaki na body iliyorenderiwa.
+- [x] **2.5 GREEN 04/12/2026** — Render: subject "Malipo PAY-1" (`{{ paymentNumber }}` yenye nafasi); body "Tumepokea 500 kutoka &lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;Juma&quot;" (`{{customer.name}}` ya ndani + HTML imeescapiwa). Variable `customer` haipo → 400; `customer.name` haipo → 400; template ya EMAIL kwa notification ya IN_APP → 400 "channel and event type must match". Kipimo: Render: `{{var}}` na `{{a.b}}` zinabadilishwa, HTML inaescape (`<script>` → `&lt;script&gt;`), variable isiyopo → 400 bila kuandika.
+- [x] **2.6 GREEN 04/12/2026** — **Bug S1 imerekebishwa:** template ya IN_APP ya EXPENSE_APPROVED yenye variable isiyopo ilifanya event nzima ipotee (approve 200 lakini notification haikuundwa kwa mtu yeyote). Sasa template ikiwa na variable iliyotangazwa isiyopo au placeholder isiyojulikana → ujumbe wa default ("Expense approved: EXP-202612-00073/00074", SENT) + onyo kwenye log; template sahihi bado inatumika ("PH13 Imeidhinishwa EXP-202612-00075"). Kipimo: (S1) Template ya event yenye variable isiyopo haipotezi event.
 
-Phase hii inatekeleza `EMAIL`, `SMS` na `IN_APP`. `PUSH` haijawekwa kwenye API kwa sababu bado hakuna kifaa/token registry wala provider ya push iliyosanidiwa; kuikubali sasa kungeweza kuonyesha mafanikio ya uongo.
+## 3. Notification ya mkono na inbox
 
-## Collections addendum (customer-facing reminders)
+- [x] **3.1 GREEN 04/12/2026** — `POST /send` IN_APP kwa ph13.sales → 201, status SENT; recipient SENT (jina " Sales " → "Sales", sentAt); log "Delivered to in-app inbox"; entry ya inbox imeundwa (inaonekana kwenye inbox ya sales). Kipimo: `POST /send` IN_APP → Notification + recipients + logs + inbox pamoja, status SENT.
+- [x] **3.2 GREEN 04/12/2026** — EMAIL bila email, SMS bila phone, IN_APP bila userId → 400; recipients [] na bila recipients → 400; userId mara mbili na email mbili zinazotofautiana kwa herufi kubwa → 400 "Duplicate…"; > 100 → 400; user wa tenant B au asiye hai (hata akichanganywa na halali) → 404 kwa ombi lote; email batili → 400; bila template wala subject/body → 400; bila jina → 400. Jumla ya notifications 3,521 → 3,521. Kipimo: Validation ya recipients: email bila email, SMS bila phone, IN_APP bila userId, tupu, duplicate, > 100, user wa B/asiyekuwa hai → 4xx bila row.
+- [x] **3.3 GREEN 04/12/2026** — IdempotencyKey mara mbili mfululizo → 201 + notification ileile (subject ya kwanza inabaki). **Bug S4 imerekebishwa:** maombi 3 kwa wakati mmoja yalitoa [201, 201, 409] — sasa mgongano wa key unarudisha notification iliyoshinda: raundi 3 × maombi 4 → 201 zote, id moja kila raundi. Kipimo: IdempotencyKey mara mbili → notification ileile; (S4) mbili kwa wakati mmoja → moja tu, hakuna 409/500.
+- [x] **3.4 GREEN 04/12/2026** — Inbox ya ph13.sales (notifications 5 mpya): limit=2 → total 5, kurasa 3, mpya kwanza (5,4 | 3,2 | 1); search "kipekee" (bila kujali herufi) → 1; search ya eventType → 2; unreadOnly → zote unread, unreadCount 5; limit 0/101, page 0, unreadOnly=maybe → 400. Kipimo: Inbox: pagination/limit, unreadOnly, archivedOnly, search, unreadCount, newest-first.
+- [x] **3.5 GREEN 04/12/2026** — Read → 200, kurudia → 200 (isRead=true, bila kubadilisha nyingine), unread 5→4; archive → inaonekana kwenye archivedOnly tu, orodha kuu 4 (unread 3); restore → isArchived=false; delete → 204, tena → 404; read-all → updated 3, unread 0; notification yenyewe inabaki baada ya kufuta entry ya inbox. (Badge ya header inapimwa kwenye UI 7.1.) Kipimo: Read (mara mbili ni salama), read-all, archive/restore, delete — unreadCount inafuata; badge ya header.
+- [x] **3.6 GREEN 04/12/2026** — Tenant B bila email/SMS config (configs zimehifadhiwa kwanza, zitarudishwa): EMAIL na SMS → 201 PENDING (recipients PENDING); baada ya worker (sek 7) bado PENDING, attempts 0 — hakuna SENT ya uongo; send-now → 409 "No email/SMS provider is configured for this business"; process-pending → processed 0, selected 2; GET config → 404. Kipimo: EMAIL/SMS bila provider → PENDING (haijidai SENT); send-now → 409 inayoeleweka.
 
-- [x] New event type `COLLECTION_REMINDER` added to `NotificationEventType`; customer debt reminders (EMAIL + SMS) are created through `NotificationsService.createNotification` → durable outbox → worker → provider adapters with retries and `NotificationLog` delivery records.
-- [x] Reminder content is rendered by collections templates (5 stages × sw/en) before enqueue; `ReminderLog` stores the sent body + variables snapshot + notificationId linkage.
-- [ ] Verify end-to-end delivery only with authorized provider credentials; do not send real SMS/email in local acceptance.
+## 4. Providers, encryption na delivery
+
+- [x] **4.1 GREEN 04/12/2026** — Tenant B: SMTP (sink localhost:1025) na Africa's Talking (thamani za uongo) → 201 "…configuration saved"; response na GET zina provider/fromEmail/fromName(imekatwa)/configured tu — password/API key hazipo; DB `config` ni `v1.…` (AES-256-GCM) na siri hazipo kwenye DB wala audit; audits CREATE zina provider + sender tu. Kipimo: Config email/SMS (tenant B): response na GET hazirudishi siri; DB `config` ni ciphertext `v1.…`; audit ina provider/sender tu.
+- [x] **4.2 GREEN 04/12/2026** — SMTP bila host/password, port 70,000, fromEmail batili, SendGrid bila key, provider MAILGUN → 400; Twilio bila E.164/SID, AT bila username, eHUB UUID batili, SasiSMS bila key, NEXMO → 400. GET baada ya hapo → configs zilezile (hazikubadilishwa). Kipimo: Validation ya config (SMTP bila host/password, SendGrid bila key, Twilio E.164, AT bila username, eHUB UUID, provider batili) → 400 bila kubadilisha config iliyopo.
+- [x] **4.3 GREEN 04/12/2026** — Unit test mpya `config-key-rotation.spec.ts` (2 passed): config iliyosimbwa kwa key ya zamani inasomeka chini ya key mpya kupitia `NOTIFICATION_CONFIG_ENCRYPTION_KEY_PREVIOUS` na kuhifadhiwa upya chini ya key mpya (inasomeka bila PREVIOUS); key mbaya/format batili → 409 ConflictException; key < 32 → 409. Kipimo: Rotation ya key: config iliyosimbwa kwa key ya zamani inasomeka kupitia `…_PREVIOUS` (unit) — key mbaya → 409 inayoeleweka.
+- [x] **4.4 GREEN 04/12/2026** — Email ya 3.6 (PENDING bila provider) → baada ya kuweka SMTP ya sink worker aliituma: SENT, attempt 1, sentAt, recipient SENT + providerId, log "Provider accepted the message. Provider ID: <383a…>"; sink ilipokea `To: A <ph13.sink.a@example.test>`, `Subject: PH13-3.6 email`. Kipimo: Email kupitia sink (tenant B): PENDING → SENT, recipient SENT + providerId, log ya \"Provider accepted\"; ujumbe umefika kwenye sink.
+- [x] **4.5 GREEN 04/12/2026** — SMTP kwenye port iliyofungwa (1026) → notification FAILED, attempt 1, `nextRetryAt` +2 dk, recipient FAILED na sababu "connect ECONNREFUSED ::1:1026; …127.0.0.1…", log FAILED — hakuna SENT ya uongo. Kipimo: Kushindwa: provider haifikiki → recipient FAILED + sababu, notification FAILED, `nextRetryAt` (backoff), attemptCount; hakuna SENT ya uongo.
+- [x] **4.6 GREEN 04/12/2026** — Sink ya 1027 inakataa "reject": wapokeaji 2 → PARTIALLY_SENT (ok SENT, reject FAILED "…recipients were rejected"), retry ya send-now ilimtuma aliyeshindwa tu — sink ya kukataa ina ujumbe 1 tu wa `ph13.ok@` (hakuna duplicate); backoff 2 → 4 dk. Kipimo: Recipients wengi, mmoja anafaulu mmoja anashindwa → PARTIALLY_SENT; retry inamtumia aliyeshindwa tu.
+- [x] **4.7 GREEN 04/12/2026** — Send-now hadi attempt 5 → PARTIALLY_SENT, `nextRetryAt` null; ya 6 ilisema "already being sent or has already been delivered" (si kweli) → **imerekebishwa:** "Notification exhausted its retry limit (5 attempts); undelivered recipients were not sent"; SENT → "has already been delivered"; SENDING → "is already being sent". send-now ×2 + process-pending kwa wakati mmoja → attempt 1 tu, log moja ya FAILED (claim ya atomic). SENDING ya dakika 11 → worker aliigeuza FAILED na kuijaribu tena (attempt 2). Kipimo: Kikomo cha attempts 5, send-now ya iliyochoka → 409; process-pending na send-now kwa wakati mmoja → claim moja; SENDING iliyokwama → retry.
+- [x] **4.8 GREEN 04/12/2026** — `GET /?type=EMAIL` → total/page/limit/totalPages, zote EMAIL, row ina status, recipientCount 2, sentCount 1, failedCount 1, attemptCount 5 (bila body wala siri); `status=PARTIALLY_SENT` → hizo tu; eventType + page 2 sahihi; status/type batili, limit 101, page 0 → 400; detail ina recipients 2 + logs 8, bila password; PASSWORD_RESET body → "[redacted]". Kipimo: Delivery log (`GET /`, `GET /:id`): filters, pagination, counts, recipients, logs; PASSWORD_RESET body imefichwa; hakuna siri.
+
+## 5. Events za biashara
+
+- [x] **5.1 GREEN 04/12/2026** — Invoice ya Main Warehouse (PH25-INV-202612-00008, mteja bila email): INVOICE_CREATED + SALES_INVOICE_ISSUED (IN_APP, SENT, wapokeaji 8) — ph13.sales na ph13.sales.restricted wamo; ph13.payments/none/inventory hawamo. Hakuna EMAIL (mteja hana email). Kipimo: INVOICE_CREATED na SALES_INVOICE_ISSUED (+ email ya mteja) baada ya transaction; wapokeaji wenye `sales.view` tu.
+- [x] **5.2 GREEN 04/12/2026** — Malipo kupitia `POST /sales/invoices/:id/payments` na kupitia `/payments/create` → PAYMENT_RECEIVED **moja** kwa kila payment (referenceId = payment), kwa wenye `payments.view` (ph13.payments) tu; ph13.sales hayumo. Kipimo: PAYMENT_RECEIVED (njia zote mbili za malipo) mara moja kwa payment.
+- [x] **5.3 GREEN 04/12/2026** — PO PH25-PO-202612-00025 (supplier wa PH13 bila email): create + PATCH ya draft → hakuna notification; approve → PURCHASE_ORDER_APPROVED moja (IN_APP); hakuna EMAIL kwa supplier. (Suppliers wote wa Genuine wana email — moja ni gmail halisi — kwa hiyo hawakutumika.) Kipimo: PURCHASE_ORDER_APPROVED kwa approval tu (+ email ya supplier).
+- [x] **5.4 GREEN 04/12/2026** — EXPENSE_APPROVED (2.6: EXP-202612-00073/74/75). `GET /analytics/export?format=CSV&reportType=KPI` (ph13.reports) → 200 + REPORT_GENERATED ("Report generated: KPI") kwa wenye reports.view; export ya reportType batili → 400 na hakuna notification. Kipimo: EXPENSE_APPROVED; REPORT_GENERATED kwa export iliyofanikiwa tu.
+- [x] **5.5 GREEN 04/12/2026** — Invoice ya PH21 Test Branch (PH25-INV-202612-00009): ph13.sales.restricted (MW tu) hakupata CREATED wala ISSUED; Owner/staff wa locations zote walipata. ph13.sales alizima in-app ya INVOICE_CREATED → hakupata CREATED ya Branch, alipata ISSUED; baada ya kuiwasha tena inafanya kazi. (Email/SMS za wateja zinazolingana na user zinachujwa na preferences — `filterExternalRecipientsByPreference`.) Kipimo: Location scope: staff wa location nyingine hapati; Owner anapata; preferences zinazima in-app/email/SMS.
+- [x] **5.6 GREEN 04/12/2026** — `publishEvent` inakamata kila kosa: unit test mpya — `user.findMany` ikishindwa ("database unavailable") → publishEvent inamalizika bila kosa na kosa linaandikwa kwenye app logger. Kwa API: template iliyoharibika (2.6) haikuzuia approve (200). Kipimo: Kosa la notification halivunji operesheni ya biashara (biashara inafaulu, kosa linaandikwa kwenye log).
+- [x] **5.7 GREEN 04/12/2026** — **Bug S5 imerekebishwa:** COLLECTION_REMINDER haina ruhusa ya ndani, na `key: undefined` kwenye Prisma ingelingana na kila ruhusa → event ingewafikia users wote. Sasa `findEventUsers` inarudisha [] kwa event bila ruhusa ya ndani; unit test mpya (hakuna inbox inayoundwa). Kipimo: (S5) Event bila ruhusa ya ndani haiwapelekei users wote.
+
+## 6. Scans
+
+- [x] **6.1 GREEN 04/12/2026** — **S2 — sera ya mmiliki (04/12/2026): alert mara moja inaposhuka.** Kabla: kila jozi ya bidhaa × location iliyo chini ilitoa notification kila siku (~202/siku; Owner alikuwa na 3,101 za LOW_STOCK unread). Sasa: column mpya `StockBalance.lowStockAlertedAt` (migration `20261204120000_low_stock_alert_once`, imejaza alama kwa jozi 168 zilizokwisha pata alert na bado ziko chini — hakuna wimbi jipya); claim ya atomic (`UPDATE … WHERE lowStockAlertedAt IS NULL`) → alert moja kwa tukio; stock ikipanda juu ya threshold alama inafutwa (kwenye movement na kwenye scan) → kushuka tena = alert mpya; bidhaa isiyo na stock row kwenye location haitoi alert. Threshold = max(minimumStock, reorderLevel). API halisi (bidhaa ya PH21, Main Warehouse, invoices PH25-INV-202612-00010…13): kufika kwenye threshold → alert 1; kushuka zaidi → bado 1; juu ya threshold → alama imefutwa; kushuka tena → alert 2. Unit tests 5 mpya (tukio, kimya wakati bado chini, re-arm, bila stock row, scan ya kurasa + kosa la claim moja). Location ya alert inaheshimiwa (5.5, test ya recipients). Kipimo: LOW_STOCK threshold = max(minimumStock, reorderLevel) kwa kila location; (S2) sera ya locations zisizo na stock row.
+- [x] **6.2 GREEN 04/12/2026** — DB ya Genuine: LOW_STOCK 202 leo (kutoka scans ~kila dk 15) — keys 202 tofauti, na hakuna key ya LOW_STOCK iliyowahi kurudiwa (groupBy > 1 = 0): dedup ya siku inafanya kazi. **Bug S3 imerekebishwa:** key ilitumia siku ya UTC (`toISOString`) → sasa siku ya biashara (EAT); unit test: saa 22:30Z tarehe 4 = 01:30 EAT tarehe 5 → `LOW_STOCK:p:l:2026-12-05`. Lookup ya timezone haiwezi kuvunja batch (fallback EAT). Kipimo: Dedup ya siku moja; (S3) siku ya biashara (EAT).
+- [x] **6.3 GREEN 04/12/2026** — PAYMENT_DUE (DB): reminders za IN_APP 20 kwa invoices 7 zenye balance > 0 zilipokuwa overdue — key moja kwa kila wiki ya kuchelewa (mf. INV-202611-00022 W1…W6, INV-202611-00030 W0…W4); invoices zilizolipwa/kufutwa baadaye (PH25-INV-202611-00003/00004) hazikupata reminder zaidi ya ile ya kabla. **S3 imerekebishwa:** cutoff ya "leo" na siku za kuchelewa sasa ni za siku ya biashara — unit test: due 01/12, saa 01:30 EAT 05/12 → siku 4 (UTC ingesema 3), cutoff = mwisho wa 05/12 EAT. Fallback ya `issuedDate` iko kwenye query (`dueDate: null, issuedDate ≤ leo`). **S7 — sera ya mmiliki (04/12/2026):** scan inatuma in-app kwa staff wenye `sales.view` tu; email kwa wateja imeondolewa (wateja wanafikiwa kupitia Collections reminders) — unit test: event ya PAYMENT_DUE haina `externalRecipients`. Kipimo: PAYMENT_DUE: overdue tu (si PAID/CANCELLED), fallback `issuedDate`, key ya wiki, (S3) siku za EAT.
+- [x] **6.4 GREEN 04/12/2026** — Unit test mpya: scan ya low-stock yenye rows 501 → kurasa 2 (`$queryRaw` mara 2) na events 501, hata lookup ya kwanza ikishindwa (kosa la item moja halisimamishi batch); `publishEvent` inakamata makosa ya kila item (5.6). Kipimo: Pagination ya scans na kosa la item moja halisimamishi batch.
+
+## 7. UI (browser)
+
+- [x] **7.1 GREEN 04/12/2026** — Browser (Owner, tab yangu ya pembeni ili nisiguse tab yako): search "PH21 Stock and Returns" → alerts za bidhaa hiyo tu; Mark as read → unread 1,686 → 1,685 kwenye ukurasa NA badge ya header; Archive → toast "Notification archived.", inaonekana kwenye kichujio cha Archived (Restore + Remove); Remove → confirm (Cancel inaheshimiwa) → toast "Notification removed from your inbox.", orodha ya archived tupu; "Open related record" ina njia sahihi kwa ruhusa (invoice, product, expense). **Imerekebishwa:** "1 notifications" → "1 notification". Kipimo: Inbox: orodha, unread/archived/search, read, read-all, archive/restore/remove, kiungo cha rekodi kwa ruhusa; badge inasasishwa.
+- [x] **7.2 GREEN 04/12/2026** — Preferences: in-app ya "Report generated" imezimwa → toast "Notification preference saved.", baada ya reload bado imezimwa; imewashwa tena. **Bug imerekebishwa:** mstari wa mwisho ulionyesha "In-app undefined" (COLLECTION_REMINDER haina jina na haina wapokeaji wa ndani) → backend sasa inarudisha preferences za events zenye wapokeaji wa ndani tu (8), na frontend ina majina ya COLLECTION_REMINDER/PASSWORD_RESET. Kipimo: Preferences: kubadilisha in-app/email/SMS inahifadhiwa.
+- [x] **7.3 GREEN 04/12/2026** — Delivery log: jedwali la channel/status/wapokeaji/sent/failed; kichujio FAILED → 2; Details ya reminder iliyoshindwa → attempts 5 na sababu za kila jaribio (SasiSMS "402, insufficient_credits" — credits zimekwisha, kama ulivyohisi), bila siri. Providers: password/API key ni tupu, maelezo "secrets…never returned" — sikuhifadhi wala kutuma SMS ya majaribio kwenye configs halisi. **Imerekebishwa:** (a) maandishi ya code yalionekana ("2 {logTotal === 1 ? …}") kwa sababu ya kosa langu ndani ya template string → sasa "2 messages"/"3480 notifications", na kurasa nilizozigusa (expenses, finance, notifications, settings) zimekaguliwa — hakuna `===`/`${` kwenye maandishi; (b) makosa 18 ya ukurasa wa notifications na ya kuhifadhi providers hayakuwa na toast → sasa kila kosa ni toast (+ toast kwa field batili kwenye fomu za providers); (c) kichwa cha Details kilionyesha "COLLECTION_REMINDER" → "Collection reminder"; (d) ujumbe wa SasiSMS ulisema "rejected the test" hata kwa ujumbe halisi → "rejected the message". Kipimo: Delivery log + details (settings.view); Providers (settings.edit) — siri hazionyeshwi; makosa kwenye toast.
+- [x] **7.4 GREEN 04/12/2026** — Viewport 375×812: tabs Inbox, Preferences, Delivery log, Providers → `scrollWidth` 375, elementi 0 zinazovuka kulia (jedwali la log liko ndani ya scroll yake). Kipimo: Mobile 375px.
+
+## 8. Usafi na mwisho
+
+- [x] **8.1 GREEN 04/12/2026** — Kupitia API: malipo 2 yamevoidiwa, invoices 6 za PH13 zimefutwa (cancel) — stock ya bidhaa ya PH21 imerudi MW 48 / Branch 44 (kama mwanzo), PO PH25-PO-202612-00025 imefutwa. Kupitia DB (backup `ph13-cleanup-backup.json` kwenye scratchpad, transaction moja): notifications 38 (+ inbox 212, wapokeaji 219, logs 233), expenses 4 za S1, templates 3, alama ya low-stock ya jozi ya majaribio; supplier wa PH13 amezimwa (PO iliyofutwa inamrejelea). Tenant B: configs za awali (SMTP sink + AT za uongo) zimerudishwa kutoka backup. Hesabu = baseline: Genuine notifications 3,516, B 12, templates 0, foleni 0, PH13 0. Configs za Genuine hazijaguswa (updatedAt 06/11 na 07/11 hazijabadilika). SMTP sinks zimesimamishwa. Users `ph13.*` (fixtures) wamebaki. Kipimo: Data `PH13` imesafishwa; configs za A hazijaguswa; configs za B zimerudishwa.
+- [x] **8.2 GREEN 04/12/2026** — Backend jest: suites 31 passed (2 skipped), tests 278 passed (16 skipped) — mpya: `config-key-rotation.spec.ts` (2), `business-day-scans.spec.ts` (6), event-recipients (+2); backend tsc + eslint safi; frontend tsc + eslint (app, components, lib, store) safi. Kipimo: Backend jest/tsc/eslint, frontend tsc/eslint safi.
+- [x] **8.3 GREEN 04/12/2026** — S1 bug → imerekebishwa (2.6). S2 → sera ya mmiliki: alert mara moja kwa kila tukio la kushuka (6.1, migration). S3 bug → siku za EAT (6.2, 6.3). S4 bug → imerekebishwa (3.3). S5 bug → imerekebishwa (5.7). S6 → delivery log ni ya `settings.view` (wasimamizi wa workspace) — sera: inaonyesha workspace nzima kwa makusudi; inbox ndiyo iliyochujwa kwa location (5.5). S7 → sera ya mmiliki: PAYMENT_DUE ni ya ndani tu (6.3). Kipimo: Kila S1–S7 imeamuliwa.
+
+---
+
+## Rekodi ya matokeo
+
+| Kipimo | Matokeo / ushahidi | Tarehe | Fixture / user |
+| --- | --- | --- | --- |
+| — | Toleo jipya; majaribio yameanza. | 04/12/2026 | — |
+| S1 | Template ya event iliyoharibika ilipoteza event nzima → fallback ya ujumbe wa default + onyo kwenye log. | 04/12/2026 | ph12.approver |
+| S2 | LOW_STOCK kila siku kwa kila jozi (Owner 3,101 unread) → alert mara moja kwa tukio (`StockBalance.lowStockAlertedAt`, migration `20261204120000_low_stock_alert_once`). | 04/12/2026 | ph11.finance |
+| S3 | Siku za UTC kwenye LOW_STOCK na PAYMENT_DUE → siku za EAT. | 04/12/2026 | unit |
+| S4 | IdempotencyKey sawa kwa wakati mmoja → 409 → sasa notification ileile. | 04/12/2026 | ph13.settings.edit |
+| S5 | Event bila ruhusa ya ndani ingewafikia users wote → hakuna wapokeaji wa ndani. | 04/12/2026 | unit |
+| S7 | PAYMENT_DUE ilituma email kwa wateja kila wiki → ndani tu (wateja kupitia Collections). | 04/12/2026 | unit |
+| 4.7 | send-now baada ya attempts 5 ilisema "already delivered" → ujumbe sahihi wa kikomo / SENT / SENDING. | 04/12/2026 | ph19.tenantb |
+| UI | Toast kwa kila kosa (notifications + providers) na kwa field batili; preferences bila "undefined"; majina ya COLLECTION_REMINDER/PASSWORD_RESET; "1 notification"/"2 messages" (kosa langu la maandishi ya code limeondolewa na kurasa zimekaguliwa); ujumbe wa SasiSMS "rejected the message". | 04/12/2026 | Owner (browser) |
+| 6.1 (nyongeza, Reporting) | Threshold ya alerts za LOW_STOCK sasa ni max(minimumStock, reorderLevel, **kiwango cha jumla cha biashara** `BusinessSettings.lowStockThreshold`) — ileile ya ripoti ya Inventory (205 dhidi ya 202 kabla); unit test mpya. | 04/12/2026 | unit |
+| Ushahidi | SasiSMS ya Genuine: "402, insufficient_credits" — credits zimekwisha. | 04/12/2026 | delivery log |

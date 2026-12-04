@@ -8,7 +8,8 @@ export interface BusinessProfile {
   currency: string; taxPercentage: number; allowNegativeStock: boolean; costingMethod: string;
   financialYear: string; isSetupComplete: boolean; isActive: boolean;
 }
-export interface BusinessBrand { name: string; logoUrl?: string | null; }
+/** Workspace identity plus display settings every member needs (dates in the business's timezone). */
+export interface BusinessBrand { name: string; logoUrl?: string | null; timezone?: string; language?: string; financialYear?: string; dateFormat?: string; timeFormat?: string; weekStartsOn?: string; }
 export interface BusinessSettings {
   businessId: string; defaultLocationId: string | null; defaultPaymentMethodId: string | null;
   invoicePrefix: string; poPrefix: string; grnPrefix: string; receiptPrefix: string;

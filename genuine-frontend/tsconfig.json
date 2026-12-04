@@ -41,7 +41,8 @@
     ".next-phase10-check/types/**/*.ts",
     ".next-phase24-verify2/types/**/*.ts",
     ".next-qa-build/types/**/*.ts",
-    ".next-ph17-build/types/**/*.ts"
+    ".next-ph17-build/types/**/*.ts",
+    ".next-ph18-build/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

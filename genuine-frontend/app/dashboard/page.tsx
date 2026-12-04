@@ -116,7 +116,10 @@ export default function DashboardPage() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const activeLocation = useWorkspaceStore((state) => state.activeLocation);
-  const permissions = user?.permissions ?? EMPTY_PERMISSIONS;
+  // Profile refreshes replace the user object; key on the permission set so the dashboard
+  // does not reload every panel when nothing actually changed.
+  const permissionsKey = (user?.permissions ?? EMPTY_PERMISSIONS).join('|');
+  const permissions = useMemo(() => (permissionsKey ? permissionsKey.split('|') : EMPTY_PERMISSIONS), [permissionsKey]);
   const canViewReports = permissions.includes('reports.view');
   const canViewInventory = permissions.includes('inventory.view');
   const canViewProducts = permissions.includes('products.view');
@@ -154,6 +157,7 @@ export default function DashboardPage() {
   const [expenseRows, setExpenseRows] = useState<ExpenseBreakdownRow[]>([]);
   const [lowStockRows, setLowStockRows] = useState<LowStockRow[]>([]);
   const [lowStockTotal, setLowStockTotal] = useState(0);
+  const [lowStockScope, setLowStockScope] = useState<{ products: number; locations: number }>({ products: 0, locations: 0 });
   const [activeInsights, setActiveInsights] = useState<number | null>(null);
   const brand = useBusinessProfileStore((st) => st.brand);
   const [askLogoFailed, setAskLogoFailed] = useState(false);
@@ -186,10 +190,9 @@ export default function DashboardPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const hasData = useRef(false);
   const manualRefreshPending = useRef(false);
-  const filter = useMemo(
-    () => periodFilter(period, asOfTime, businessDateSettings),
-    [period, asOfTime, businessDateSettings],
-  );
+  // Same dates → same filter object, so re-reading identical settings does not refetch.
+  const filterKey = JSON.stringify(periodFilter(period, asOfTime, businessDateSettings));
+  const filter = useMemo<DashboardFilter>(() => JSON.parse(filterKey), [filterKey]);
   const greeting = greetingTime ? greetingFor(greetingTime, definitionsLanguage, businessDateSettings.timezone) : null;
   const firstName = user?.firstName?.trim() || user?.name?.trim().split(/\s+/)[0] || '';
 
@@ -238,7 +241,7 @@ export default function DashboardPage() {
         const [executiveResult, expenseResult, stockResult, activityResult] = await Promise.allSettled([
           dashboardAPI.getExecutive(filter),
           dashboardAPI.getExpenseBreakdown(filter),
-          canViewInventory ? dashboardAPI.getLowStock(8) : Promise.resolve({ data: [] as LowStockRow[], total: 0 }),
+          canViewInventory ? dashboardAPI.getLowStock(8) : Promise.resolve({ data: [] as LowStockRow[], total: 0, productCount: 0, locationCount: 0 }),
           dashboardAPI.getRecentTransactions(permissions),
         ]);
 
@@ -255,9 +258,11 @@ export default function DashboardPage() {
         if (stockResult.status === 'fulfilled') {
           setLowStockRows(stockResult.value.data || []);
           setLowStockTotal(stockResult.value.total || 0);
+          setLowStockScope({ products: stockResult.value.productCount ?? stockResult.value.total ?? 0, locations: stockResult.value.locationCount ?? 0 });
         } else {
           setLowStockRows([]);
           setLowStockTotal(0);
+          setLowStockScope({ products: 0, locations: 0 });
         }
         const activityFailed = activityResult.status === 'rejected';
         setTransactions(activityResult.status === 'fulfilled' ? activityResult.value.transactions : []);
@@ -275,6 +280,8 @@ export default function DashboardPage() {
         if (active) {
           const message = getApiError(cause, 'We could not load the dashboard. Try again.');
           setError(message);
+          // The summary itself failed: the optional-panel note no longer describes what is shown.
+          setOptionalDataWarning(false);
           if (manualRefreshPending.current) {
             manualRefreshPending.current = false;
             notify.error(message);
@@ -307,11 +314,11 @@ export default function DashboardPage() {
         : `Stock valuation method: ${costingMethod || 'provided by the inventory service.'}`;
   const metricCards: Array<{ metric: DashboardMetric; href: string; invertTrend?: boolean }> = availableMetrics ? [
     { metric: availableMetrics.totalRevenue, href: permissions.includes('sales.view') ? '/dashboard/sales/invoices' : '/dashboard/reports?tab=sales' },
-    { metric: availableMetrics.totalExpenses, href: '/dashboard/reports?tab=finance', invertTrend: true },
+    { metric: availableMetrics.totalExpenses, href: permissions.includes('expenses.view') ? '/dashboard/expenses' : '/dashboard/reports?tab=finance', invertTrend: true },
     { metric: availableMetrics.totalProfit, href: '/dashboard/reports?tab=finance' },
-    { metric: availableMetrics.cashOnHand, href: '/dashboard/reports?tab=finance' },
-    { metric: availableMetrics.outstandingReceivables, href: '/dashboard/reports?tab=finance', invertTrend: true },
-    { metric: availableMetrics.outstandingPayables, href: '/dashboard/reports?tab=finance', invertTrend: true },
+    { metric: availableMetrics.cashOnHand, href: permissions.includes('payments.view') ? '/dashboard/finance' : '/dashboard/reports?tab=finance' },
+    { metric: availableMetrics.outstandingReceivables, href: permissions.includes('collections.view') ? '/dashboard/collections' : '/dashboard/reports?tab=finance', invertTrend: true },
+    { metric: availableMetrics.outstandingPayables, href: permissions.includes('payments.view') ? '/dashboard/finance' : '/dashboard/reports?tab=finance', invertTrend: true },
     { metric: { ...availableMetrics.inventoryValue, changePercent: null }, href: canViewInventory ? '/dashboard/inventory' : '/dashboard/reports?tab=inventory' },
   ] : [];
 
@@ -337,7 +344,7 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      {error ? <div role="alert" className="flex items-start gap-3 rounded-xl border border-[#efcfcb] bg-[#fff5f3] p-4 text-sm text-[#9d443e]"><AlertCircle size={18} className="mt-0.5 shrink-0" /><div className="flex-1"><p className="font-semibold">Dashboard unavailable</p><p className="mt-1">{error}</p><button type="button" onClick={() => setAsOfTime(Date.now())} className="mt-2 font-semibold underline underline-offset-2">Try again</button></div></div> : null}
+      {error ? <div role="alert" className="flex items-start gap-3 rounded-xl border border-[#efcfcb] bg-[#fff5f3] p-4 text-sm text-[#9d443e]"><AlertCircle size={18} className="mt-0.5 shrink-0" /><div className="flex-1"><p className="font-semibold">{executive ? 'Dashboard could not refresh' : 'Dashboard unavailable'}</p><p className="mt-1">{error}</p>{executive ? <p className="mt-1 text-xs">The figures below are from the last successful load ({formatBusinessDateTime(executive.asOf)}).</p> : null}<button type="button" onClick={() => { manualRefreshPending.current = true; setIsRefreshing(true); setAsOfTime(Date.now()); setRefreshVersion((version) => version + 1); }} className="mt-2 font-semibold underline underline-offset-2">Try again</button></div></div> : null}
       {optionalDataWarning && executive ? <p role="status" className="rounded-xl border border-[#eadfbf] bg-[#fffaf0] px-4 py-3 text-xs leading-5 text-[#806522]">Some optional panels could not be loaded. The summary remains based on the analytics service; refresh to retry the missing panels.</p> : null}
 
       {(attention && (attention.overdueDebt > 0 || attention.debtorCount > 0)) || hasStockAttention ? (
@@ -360,7 +367,7 @@ export default function DashboardPage() {
               <Link href="/dashboard/inventory" className="group flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white/80 px-4 py-3 transition hover:border-amber-300 hover:shadow-sm dark:border-amber-900/60 dark:bg-black/20">
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-[var(--text-1)] dark:text-white">Low stock alerts</p>
-                  <p className="mt-0.5 text-xs text-[var(--text-3)]">{lowStockTotal} products</p>
+                  <p className="mt-0.5 text-xs text-[var(--text-3)]">{lowStockScope.products} product{lowStockScope.products === 1 ? '' : 's'}{lowStockScope.locations ? ` at ${lowStockScope.locations} location${lowStockScope.locations === 1 ? '' : 's'}` : ''} at or below the reorder level</p>
                 </div>
                 <ArrowRight size={16} className="shrink-0 text-amber-700 transition group-hover:translate-x-0.5 dark:text-amber-300" />
               </Link>
@@ -376,9 +383,9 @@ export default function DashboardPage() {
             <Link href="/dashboard/collections" className="text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-300">Open collections →</Link>
           </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div><p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)]">Expected in 7 days</p><p className="mt-1 text-lg font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{cashFlow.currency} {cashFlow.expectedInflow.next7.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p></div>
-            <div><p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)]">Expected in 30 days</p><p className="mt-1 text-lg font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{cashFlow.currency} {cashFlow.expectedInflow.next30.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p></div>
-            <div><p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)]">Committed payables</p><p className="mt-1 text-lg font-bold tabular-nums text-rose-700 dark:text-rose-300">{cashFlow.currency} {cashFlow.payables.committedUnpaid.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p></div>
+            <div><p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)]">Expected in 7 days <span className="normal-case tracking-normal">(incl. overdue)</span></p><p className="mt-1 text-lg font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{cashFlow.currency} {cashFlow.expectedInflow.next7.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p></div>
+            <div><p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)]">Expected in 30 days <span className="normal-case tracking-normal">(incl. overdue)</span></p><p className="mt-1 text-lg font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{cashFlow.currency} {cashFlow.expectedInflow.next30.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p></div>
+            <div><p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)]">To pay <span className="normal-case tracking-normal">(suppliers + expenses)</span></p><p className="mt-1 text-lg font-bold tabular-nums text-rose-700 dark:text-rose-300">{cashFlow.currency} {cashFlow.payables.committedUnpaid.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p></div>
             <div><p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)]">Net next 30 days</p><p className={`mt-1 text-lg font-bold tabular-nums ${cashFlow.netNext30 >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>{cashFlow.currency} {cashFlow.netNext30.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p></div>
           </div>
           <p className="mt-3 text-[11px] text-[var(--text-3)]">Receivables: {cashFlow.currency} {cashFlow.receivables.total.toLocaleString(undefined, { maximumFractionDigits: 0 })} in total ({cashFlow.receivables.count} open invoice{cashFlow.receivables.count === 1 ? '' : 's'} {cashFlow.currency} {(cashFlow.receivables.invoiceBalances ?? cashFlow.receivables.total).toLocaleString(undefined, { maximumFractionDigits: 0 })}; opening balances and credits without a due date are not counted as expected within 30 days). Payables: {cashFlow.currency} {(cashFlow.payables.supplierPayables ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} owed to suppliers + {cashFlow.currency} {(cashFlow.payables.unpaidExpenses ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} unpaid on {cashFlow.payables.count} approved expense{cashFlow.payables.count === 1 ? '' : 's'}.</p>
@@ -436,7 +443,7 @@ export default function DashboardPage() {
               </div>
             </div>
             <dl className="mt-5 grid gap-3 sm:grid-cols-2">
-              <div className="rounded-xl border border-[var(--border-1)] bg-white/80 p-3.5 dark:border-white/[0.07] dark:bg-white/[0.03]"><dt className="text-xs font-bold text-emerald-800 dark:text-emerald-300">{definitionsLanguage === 'sw' ? 'Mapato' : 'Revenue'}</dt><dd className="mt-1.5 text-xs leading-5 text-[var(--text-2)] dark:text-[var(--text-3)]">{definitionsLanguage === 'sw' ? 'Jumla ya ankara zilizotolewa ndani ya kipindi, ukitoa marejesho ya bidhaa yaliyokubaliwa.' : 'Issued invoice totals for the selected period, minus accepted customer returns.'}</dd></div>
+              <div className="rounded-xl border border-[var(--border-1)] bg-white/80 p-3.5 dark:border-white/[0.07] dark:bg-white/[0.03]"><dt className="text-xs font-bold text-emerald-800 dark:text-emerald-300">{definitionsLanguage === 'sw' ? 'Mapato' : 'Revenue'}</dt><dd className="mt-1.5 text-xs leading-5 text-[var(--text-2)] dark:text-[var(--text-3)]">{definitionsLanguage === 'sw' ? 'Jumla ya ankara zilizotolewa ndani ya kipindi bila kodi (VAT), ukitoa marejesho ya bidhaa yaliyokubaliwa. Ni sawa na taarifa ya mapato kwenye Reports.' : 'Issued invoice totals for the selected period excluding sales tax (VAT), minus accepted customer returns. Same figure as the Reports income statement.'}</dd></div>
               <div className="rounded-xl border border-[var(--border-1)] bg-white/80 p-3.5 dark:border-white/[0.07] dark:bg-white/[0.03]"><dt className="text-xs font-bold text-emerald-800 dark:text-emerald-300">{definitionsLanguage === 'sw' ? 'Faida halisi' : 'Net profit'}</dt><dd className="mt-1.5 text-xs leading-5 text-[var(--text-2)] dark:text-[var(--text-3)]">{definitionsLanguage === 'sw' ? 'Mapato yakitoa gharama ya bidhaa zilizouzwa na matumizi yanayotambuliwa kwenye taarifa ya mapato.' : 'Revenue minus the cost of goods sold and expenses recognized in the income statement.'}</dd></div>
               <div className="rounded-xl border border-[var(--border-1)] bg-white/80 p-3.5 dark:border-white/[0.07] dark:bg-white/[0.03]"><dt className="text-xs font-bold text-emerald-800 dark:text-emerald-300">{definitionsLanguage === 'sw' ? 'Hali ya fedha' : 'Cash position'}</dt><dd className="mt-1.5 text-xs leading-5 text-[var(--text-2)] dark:text-[var(--text-3)]">{definitionsLanguage === 'sw' ? 'Fedha zilizoingia kwenye kumbukumbu za biashara ukitoa zilizotoka, hadi tarehe ya mwisho. Hii ni hesabu ya mfumo, si lazima iwe salio la benki.' : 'Money recorded in the business ledger in minus money out, through the period end. It may differ from the bank balance.'}</dd></div>
               <div className="rounded-xl border border-[var(--border-1)] bg-white/80 p-3.5 dark:border-white/[0.07] dark:bg-white/[0.03]"><dt className="text-xs font-bold text-emerald-800 dark:text-emerald-300">{definitionsLanguage === 'sw' ? 'Thamani ya stock' : 'Stock value'}</dt><dd className="mt-1.5 text-xs leading-5 text-[var(--text-2)] dark:text-[var(--text-3)]">{definitionsLanguage === 'sw' ? 'Thamani ya bidhaa zilizopo sasa. Kipindi ulichochagua hakionyeshi stock ya tarehe za zamani.' : 'The value of stock currently on hand. The selected date range does not show historical stock value.'}</dd></div>

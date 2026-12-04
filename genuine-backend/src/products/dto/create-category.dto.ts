@@ -1,8 +1,10 @@
+import { Transform } from 'class-transformer';
 import { IsString, IsOptional, MaxLength, MinLength } from 'class-validator';
 
 export class CreateCategoryDto {
   @IsString()
-  @MinLength(1)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @MinLength(1, { message: 'Category name is required' })
   @MaxLength(80)
   name: string;
 

@@ -19,6 +19,9 @@ export class PermissionGuard implements CanActivate {
     }
 
     const request = context.switchToHttp().getRequest();
+    // Registered globally and also on some controllers: decide once per request so a denial
+    // is audited a single time.
+    if (request.permissionGuardPassed === true) return true;
     const user = request.user;
 
     if (!user) {
@@ -79,6 +82,7 @@ export class PermissionGuard implements CanActivate {
       );
     }
 
+    request.permissionGuardPassed = true;
     return true;
   }
 }

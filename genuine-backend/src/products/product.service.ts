@@ -25,6 +25,13 @@ import {
   ProductFilterDto,
 } from './dto';
 
+/** Optional text fields: an empty or blank value clears the field instead of storing ''. */
+function blankToNull(value: string | null | undefined): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  return value.trim() === '' ? null : value;
+}
+
 @Injectable()
 export class ProductService {
   constructor(
@@ -112,6 +119,9 @@ export class ProductService {
     if (dto.sellingPrice < dto.buyingPrice) {
       throw new BadRequestException('Selling price cannot be less than buying price');
     }
+    if (dto.wholesalePrice != null && dto.wholesalePrice < dto.buyingPrice) {
+      throw new BadRequestException('Wholesale price cannot be less than buying price');
+    }
 
     const minimumStock = dto.minimumStock ?? 10;
     const reorderLevel = dto.reorderLevel ?? 15;
@@ -127,7 +137,7 @@ export class ProductService {
             businessId,
             sku: dto.sku,
             name: dto.name,
-            description: dto.description,
+            description: blankToNull(dto.description),
             categoryId: dto.categoryId,
             brandId: dto.brandId,
             supplierId: dto.supplierId,
@@ -138,11 +148,11 @@ export class ProductService {
             minimumStock,
             reorderLevel,
             status: dto.status || 'ACTIVE',
-            barcode: dto.barcode,
-            manufacturer: dto.manufacturer,
+            barcode: blankToNull(dto.barcode),
+            manufacturer: blankToNull(dto.manufacturer),
             weight: dto.weight,
-            color: dto.color,
-            size: dto.size,
+            color: blankToNull(dto.color),
+            size: blankToNull(dto.size),
             expiryDays: dto.expiryDays,
             requiresExpiry: dto.requiresExpiry || false,
           },
@@ -231,7 +241,12 @@ export class ProductService {
       );
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        throw new ConflictException('SKU or barcode already exists');
+        const target = String((error.meta as { target?: unknown } | undefined)?.target ?? '');
+        throw new ConflictException(
+          target.includes('barcode')
+            ? 'This barcode is already used by another product in this business'
+            : `SKU ${dto.sku} already exists`,
+        );
       }
       throw error;
     }
@@ -290,7 +305,7 @@ export class ProductService {
     });
   }
 
-  async createUnit(businessId: string, dto: CreateUnitDto) {
+  async createUnit(businessId: string, dto: CreateUnitDto, userId: string) {
     const name = dto.name.trim();
     const symbol = dto.symbol.trim();
     if (!name || !symbol) throw new BadRequestException('Unit name and symbol are required');
@@ -311,18 +326,25 @@ export class ProductService {
     if (duplicate)
       throw new ConflictException('A standard or business unit already uses this name or symbol');
     try {
-      return await this.prisma.unit.create({
-        data: {
-          id: uuid(),
-          businessId,
-          name,
-          symbol,
-          description: dto.description?.trim() || undefined,
-          baseUnit: dto.baseUnit?.trim() || undefined,
-          conversionFactor: dto.conversionFactor ?? 1,
-          isActive: true,
-          isSystem: false,
-        },
+      return await this.prisma.$transaction(async (tx) => {
+        const created = await tx.unit.create({
+          data: {
+            id: uuid(),
+            businessId,
+            name,
+            symbol,
+            description: dto.description?.trim() || undefined,
+            baseUnit: dto.baseUnit?.trim() || undefined,
+            conversionFactor: dto.conversionFactor ?? 1,
+            isActive: true,
+            isSystem: false,
+          },
+        });
+        await this.audit(tx, businessId, userId, 'CREATE', 'UNIT', created.id, null, {
+          name: created.name,
+          symbol: created.symbol,
+        });
+        return created;
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
@@ -331,7 +353,7 @@ export class ProductService {
     }
   }
 
-  async updateUnit(businessId: string, unitId: string, dto: UpdateUnitDto) {
+  async updateUnit(businessId: string, unitId: string, dto: UpdateUnitDto, userId: string) {
     const current = await this.prisma.unit.findFirst({
       where: { id: unitId, businessId, isSystem: false },
     });
@@ -360,16 +382,29 @@ export class ProductService {
         throw new ConflictException('A standard or business unit already uses this name or symbol');
     }
     try {
-      return await this.prisma.unit.update({
-        where: { id: unitId },
-        data: {
-          ...(name !== undefined && { name }),
-          ...(symbol !== undefined && { symbol }),
-          ...(dto.description !== undefined && { description: dto.description.trim() || null }),
-          ...(dto.baseUnit !== undefined && { baseUnit: dto.baseUnit.trim() || null }),
-          ...(dto.conversionFactor !== undefined && { conversionFactor: dto.conversionFactor }),
-          ...(dto.isActive !== undefined && { isActive: dto.isActive }),
-        },
+      return await this.prisma.$transaction(async (tx) => {
+        const result = await tx.unit.update({
+          where: { id: unitId },
+          data: {
+            ...(name !== undefined && { name }),
+            ...(symbol !== undefined && { symbol }),
+            ...(dto.description !== undefined && { description: dto.description.trim() || null }),
+            ...(dto.baseUnit !== undefined && { baseUnit: dto.baseUnit.trim() || null }),
+            ...(dto.conversionFactor !== undefined && { conversionFactor: dto.conversionFactor }),
+            ...(dto.isActive !== undefined && { isActive: dto.isActive }),
+          },
+        });
+        await this.audit(
+          tx,
+          businessId,
+          userId,
+          'UPDATE',
+          'UNIT',
+          unitId,
+          { name: current.name, symbol: current.symbol, isActive: current.isActive },
+          { name: result.name, symbol: result.symbol, isActive: result.isActive },
+        );
+        return result;
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
@@ -378,7 +413,7 @@ export class ProductService {
     }
   }
 
-  async deleteUnit(businessId: string, unitId: string) {
+  async deleteUnit(businessId: string, unitId: string, userId: string) {
     const unit = await this.prisma.unit.findFirst({
       where: { id: unitId, businessId, isSystem: false },
     });
@@ -388,7 +423,22 @@ export class ProductService {
       throw new BadRequestException(
         `This unit is used by ${productCount} product(s); remove it from products before deleting`,
       );
-    await this.prisma.unit.delete({ where: { id: unitId } });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.unit.delete({ where: { id: unitId } });
+      await this.audit(
+        tx,
+        businessId,
+        userId,
+        'DELETE',
+        'UNIT',
+        unitId,
+        {
+          name: unit.name,
+          symbol: unit.symbol,
+        },
+        null,
+      );
+    });
     return { message: 'Unit deleted successfully' };
   }
 
@@ -539,17 +589,26 @@ export class ProductService {
           balance.productId,
           (stockById.get(balance.productId) ?? 0) + balance.quantity,
         );
+      // Same thresholds as the low-stock report and alerts: the business-wide low-stock
+      // threshold raises both levels, minimum is strict and the reorder level is inclusive.
+      const settings = await this.prisma.businessSettings.findUnique({
+        where: { businessId },
+        select: { lowStockThreshold: true },
+      });
+      const globalThreshold = settings?.lowStockThreshold ?? 0;
       const matching = candidates.filter((product) => {
         const stock = stockById.get(product.id) ?? 0;
+        const minimum = Math.max(product.minimumStock, globalThreshold);
+        const reorder = Math.max(product.reorderLevel, globalThreshold, minimum);
         switch (filter.stockStatus) {
           case 'BELOW_MINIMUM':
-            return stock < product.minimumStock;
+            return stock < minimum;
           case 'LOW_STOCK':
-            return stock >= product.minimumStock && stock < product.reorderLevel;
+            return stock >= minimum && stock <= reorder;
           case 'NORMAL':
-            return stock >= product.reorderLevel && stock <= product.reorderLevel * 2;
+            return stock > reorder && stock <= reorder * 2;
           case 'OVERSTOCKED':
-            return stock > product.reorderLevel * 2;
+            return stock > reorder * 2;
           default:
             return true;
         }
@@ -624,6 +683,10 @@ export class ProductService {
     const sellingPrice = dto.sellingPrice ?? product.sellingPrice;
     if (sellingPrice < buyingPrice)
       throw new BadRequestException('Selling price cannot be less than buying price');
+    const wholesalePrice =
+      dto.wholesalePrice !== undefined ? dto.wholesalePrice : product.wholesalePrice;
+    if (wholesalePrice != null && wholesalePrice < buyingPrice)
+      throw new BadRequestException('Wholesale price cannot be less than buying price');
 
     if (dto.categoryId) {
       const category = await this.prisma.category.findFirst({
@@ -651,11 +714,25 @@ export class ProductService {
 
     const unitListChanged = dto.productUnits !== undefined || dto.defaultUnitId !== undefined;
     const newDefaultUnitId = dto.defaultUnitId ?? product.defaultUnitId;
-    const units =
-      dto.productUnits ??
-      (dto.defaultUnitId
-        ? [{ unitId: newDefaultUnitId, conversionFactor: 1, isDefault: true }]
-        : undefined);
+    const baseUnitChanges = newDefaultUnitId !== product.defaultUnitId;
+    if (baseUnitChanges && dto.productUnits === undefined) {
+      // Replacing only the default used to drop every alternate unit silently.
+      throw new BadRequestException(
+        'Send the full unit list (productUnits) when changing the base unit',
+      );
+    }
+    if (baseUnitChanges) {
+      // Stock is stored in the base unit: changing it after stock was recorded would silently
+      // change what every existing quantity means.
+      const history = await this.prisma.inventoryMovement.count({
+        where: { productId, businessId },
+      });
+      if (history)
+        throw new BadRequestException(
+          'The base unit cannot change after stock has been recorded for this product',
+        );
+    }
+    const units = dto.productUnits;
     if (units) {
       const uniqueUnitIds = new Set(units.map((unit) => unit.unitId));
       if (uniqueUnitIds.size !== units.length)
@@ -688,7 +765,7 @@ export class ProductService {
           where: { id: productId },
           data: {
             ...(dto.name !== undefined && { name: dto.name }),
-            ...(dto.description !== undefined && { description: dto.description }),
+            ...(dto.description !== undefined && { description: blankToNull(dto.description) }),
             ...(dto.categoryId !== undefined && { categoryId: dto.categoryId }),
             ...(dto.brandId !== undefined && { brandId: dto.brandId || null }),
             ...(dto.supplierId !== undefined && { supplierId: dto.supplierId || null }),
@@ -700,10 +777,12 @@ export class ProductService {
             ...(dto.reorderLevel !== undefined && { reorderLevel }),
             ...(dto.status !== undefined && { status: dto.status }),
             ...(dto.barcode !== undefined && { barcode: dto.barcode || null }),
-            ...(dto.manufacturer !== undefined && { manufacturer: dto.manufacturer }),
+            ...(dto.manufacturer !== undefined && {
+              manufacturer: blankToNull(dto.manufacturer),
+            }),
             ...(dto.weight !== undefined && { weight: dto.weight }),
-            ...(dto.color !== undefined && { color: dto.color }),
-            ...(dto.size !== undefined && { size: dto.size }),
+            ...(dto.color !== undefined && { color: blankToNull(dto.color) }),
+            ...(dto.size !== undefined && { size: blankToNull(dto.size) }),
             ...(dto.expiryDays !== undefined && { expiryDays: dto.expiryDays }),
             ...(dto.requiresExpiry !== undefined && { requiresExpiry: dto.requiresExpiry }),
           },
@@ -791,7 +870,9 @@ export class ProductService {
       );
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        throw new ConflictException('Barcode already exists');
+        throw new ConflictException(
+          'This barcode is already used by another product in this business',
+        );
       }
       throw error;
     }
@@ -895,6 +976,15 @@ export class ProductService {
             productId: item.productId,
             success: false,
             error: 'Selling price cannot be less than buying price',
+          });
+          continue;
+        }
+        const wholesalePrice = item.wholesalePrice ?? product.wholesalePrice;
+        if (wholesalePrice != null && wholesalePrice < buyingPrice) {
+          results.push({
+            productId: item.productId,
+            success: false,
+            error: 'Wholesale price cannot be less than buying price',
           });
           continue;
         }
@@ -1017,7 +1107,9 @@ export class ProductService {
     userId: string,
     dto: CreateCategoryDto,
   ): Promise<CategoryResponseDto> {
-    this.logger.log(`[PRODUCTS] Creating category: ${dto.name}`);
+    const categoryName = dto.name.trim();
+    if (!categoryName) throw new BadRequestException('Category name is required');
+    this.logger.log(`[PRODUCTS] Creating category: ${categoryName}`);
 
     if (dto.parentCategoryId) {
       const parentCategory = await this.prisma.category.findFirst({
@@ -1030,22 +1122,29 @@ export class ProductService {
     }
 
     const existing = await this.prisma.category.findFirst({
-      where: { businessId, name: dto.name },
+      where: { businessId, name: { equals: categoryName, mode: 'insensitive' } },
     });
 
     if (existing) {
-      throw new ConflictException(`Category ${dto.name} already exists`);
+      throw new ConflictException(`Category ${existing.name} already exists`);
     }
 
-    const category = await this.prisma.category.create({
-      data: {
-        id: uuid(),
-        businessId,
-        name: dto.name,
-        description: dto.description,
-        parentCategoryId: dto.parentCategoryId,
-        isActive: true,
-      },
+    const category = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.category.create({
+        data: {
+          id: uuid(),
+          businessId,
+          name: categoryName,
+          description: blankToNull(dto.description),
+          parentCategoryId: dto.parentCategoryId || null,
+          isActive: true,
+        },
+      });
+      await this.audit(tx, businessId, userId, 'CREATE', 'CATEGORY', created.id, null, {
+        name: created.name,
+        parentCategoryId: created.parentCategoryId,
+      });
+      return created;
     });
 
     return {
@@ -1126,13 +1225,20 @@ export class ProductService {
       throw new NotFoundException('Category not found');
     }
 
-    if (dto.name && dto.name !== category.name) {
+    const newName = dto.name?.trim();
+    if (dto.name !== undefined && !newName)
+      throw new BadRequestException('Category name cannot be blank');
+    if (newName && newName !== category.name) {
       const existing = await this.prisma.category.findFirst({
-        where: { businessId, name: dto.name },
+        where: {
+          businessId,
+          id: { not: categoryId },
+          name: { equals: newName, mode: 'insensitive' },
+        },
       });
 
       if (existing) {
-        throw new ConflictException(`Category ${dto.name} already exists`);
+        throw new ConflictException(`Category ${existing.name} already exists`);
       }
     }
 
@@ -1158,16 +1264,37 @@ export class ProductService {
       }
     }
 
-    const updated = await this.prisma.category.update({
-      where: { id: categoryId },
-      data: {
-        ...(dto.name && { name: dto.name }),
-        ...(dto.description !== undefined && { description: dto.description }),
-        ...(dto.parentCategoryId !== undefined && {
-          parentCategoryId: dto.parentCategoryId || null,
-        }),
-        ...(dto.isActive !== undefined && { isActive: dto.isActive }),
-      },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.category.update({
+        where: { id: categoryId },
+        data: {
+          ...(newName && { name: newName }),
+          ...(dto.description !== undefined && { description: blankToNull(dto.description) }),
+          ...(dto.parentCategoryId !== undefined && {
+            parentCategoryId: dto.parentCategoryId || null,
+          }),
+          ...(dto.isActive !== undefined && { isActive: dto.isActive }),
+        },
+      });
+      await this.audit(
+        tx,
+        businessId,
+        userId,
+        'UPDATE',
+        'CATEGORY',
+        categoryId,
+        {
+          name: category.name,
+          parentCategoryId: category.parentCategoryId,
+          isActive: category.isActive,
+        },
+        {
+          name: result.name,
+          parentCategoryId: result.parentCategoryId,
+          isActive: result.isActive,
+        },
+      );
+      return result;
     });
 
     const productCount = await this.prisma.product.count({
@@ -1187,7 +1314,11 @@ export class ProductService {
     };
   }
 
-  async deleteCategory(businessId: string, categoryId: string): Promise<{ message: string }> {
+  async deleteCategory(
+    businessId: string,
+    categoryId: string,
+    userId: string,
+  ): Promise<{ message: string }> {
     this.logger.log(`[PRODUCTS] Deleting category: ${categoryId}`);
 
     const category = await this.prisma.category.findFirst({
@@ -1216,8 +1347,20 @@ export class ProductService {
       );
     }
 
-    await this.prisma.category.delete({
-      where: { id: categoryId },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.category.delete({ where: { id: categoryId } });
+      await this.audit(
+        tx,
+        businessId,
+        userId,
+        'DELETE',
+        'CATEGORY',
+        categoryId,
+        {
+          name: category.name,
+        },
+        null,
+      );
     });
 
     this.logger.log(`[PRODUCTS] Category deleted: ${categoryId}`);
@@ -1234,7 +1377,6 @@ export class ProductService {
     userId: string,
     dto: CreateBrandDto,
   ): Promise<BrandResponseDto> {
-    void userId;
     const name = dto.name.trim();
     if (!name) throw new BadRequestException('Brand name is required');
     const existing = await this.prisma.brand.findFirst({
@@ -1247,14 +1389,20 @@ export class ProductService {
     if (existing)
       throw new ConflictException(`Brand ${name} already exists in the available catalog`);
     try {
-      const brand = await this.prisma.brand.create({
-        data: {
-          id: uuid(),
-          businessId,
-          name,
-          description: dto.description?.trim() || undefined,
-          isActive: true,
-        },
+      const brand = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.brand.create({
+          data: {
+            id: uuid(),
+            businessId,
+            name,
+            description: dto.description?.trim() || undefined,
+            isActive: true,
+          },
+        });
+        await this.audit(tx, businessId, userId, 'CREATE', 'BRAND', created.id, null, {
+          name: created.name,
+        });
+        return created;
       });
       return {
         id: brand.id,
@@ -1299,7 +1447,6 @@ export class ProductService {
     userId: string,
     dto: UpdateBrandDto,
   ): Promise<BrandResponseDto> {
-    void userId;
     const brand = await this.prisma.brand.findFirst({ where: { id: brandId, businessId } });
     if (!brand) throw new NotFoundException('Brand not found');
     const name = dto.name?.trim();
@@ -1317,12 +1464,27 @@ export class ProductService {
         throw new ConflictException(`Brand ${name} already exists in the available catalog`);
     }
     try {
-      const updated = await this.prisma.brand.update({
-        where: { id: brandId },
-        data: {
-          ...(name !== undefined && { name }),
-          ...(dto.description !== undefined && { description: dto.description.trim() || null }),
-        },
+      const updated = await this.prisma.$transaction(async (tx) => {
+        const result = await tx.brand.update({
+          where: { id: brandId },
+          data: {
+            ...(name !== undefined && { name }),
+            ...(dto.description !== undefined && { description: dto.description.trim() || null }),
+          },
+        });
+        await this.audit(
+          tx,
+          businessId,
+          userId,
+          'UPDATE',
+          'BRAND',
+          brandId,
+          { name: brand.name },
+          {
+            name: result.name,
+          },
+        );
+        return result;
       });
       const productCount = await this.prisma.product.count({ where: { brandId, businessId } });
       return {
@@ -1341,7 +1503,11 @@ export class ProductService {
     }
   }
 
-  async deleteBrand(businessId: string, brandId: string): Promise<{ message: string }> {
+  async deleteBrand(
+    businessId: string,
+    brandId: string,
+    userId: string,
+  ): Promise<{ message: string }> {
     const brand = await this.prisma.brand.findFirst({ where: { id: brandId, businessId } });
     if (!brand) throw new NotFoundException('Brand not found');
     const productCount = await this.prisma.product.count({ where: { brandId, businessId } });
@@ -1349,7 +1515,19 @@ export class ProductService {
       throw new BadRequestException(
         `Cannot delete this brand while ${productCount} product(s) use it`,
       );
-    await this.prisma.brand.delete({ where: { id: brandId } });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.brand.delete({ where: { id: brandId } });
+      await this.audit(
+        tx,
+        businessId,
+        userId,
+        'DELETE',
+        'BRAND',
+        brandId,
+        { name: brand.name },
+        null,
+      );
+    });
     return { message: 'Brand deleted successfully' };
   }
 

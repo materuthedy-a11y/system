@@ -1,107 +1,189 @@
-# Phase 18 — Dashboard: Checklist ya majaribio
+# Phase 18 — Dashboard (Overview, KPIs, panels, navigation, profile, toasts)
 
-Tutathibitisha hatua moja baada ya nyingine. Kila kipimo kikifaulu, weka `GREEN` pamoja na data/response iliyoonekana. Kikishindwa, simama, rekebisha chanzo na urudie kipimo hicho. Tumia business na akaunti za development pekee.
+Checklist hii imeandikwa upya 2026-12-05 baada ya kusoma code yote ya dashboard:
+- `app/dashboard/page.tsx`
+- `components/dashboard/DashboardWidgets.tsx`
+- `lib/api/dashboard.ts`
+- `app/dashboard/layout.tsx` (sidebar, avatar, logout)
+- backend `analytics` (`dashboard/executive`, `expense-breakdown`, `cash-flow`, `my-activity`), `inventory/reports/low-stock`, `collections/debtors`, `intelligence/summary`, na orodha za sales, purchases, expenses na payments zinazotumiwa na Recent activity.
 
-## Maandalizi
+**Kanuni:**
+- Kila kitu kinapimwa kwa kweli (API + DB + browser), bila mocks.
+- Tiki `[x]` inawekwa tu kukiwa na ushahidi.
+- Kosa likipatikana, linarekebishwa kwanza kabla ya kuendelea.
+- Makosa yote yaonekane kwenye toast.
+- Hesabu za dashboard lazima zilingane na kurasa nyingine (Reports, Expenses, Finance, Collections, Inventory).
+- Tokens, passwords na picha (base64) haziandikwi kwenye checklist wala logs.
 
-- [ ] Backend `GET /api/v1/health` na frontend `http://localhost:3000/login` zinajibu `200`.
-- [ ] Ingia kwa account ya Business A yenye `reports.view` na `inventory.view`; rekodi business na user zinazoonekana.
-- [ ] Rekodi kipindi cha dashboard, currency, mapato, gharama, inventory value, receivables, payables na idadi ya low-stock kabla ya kubadilisha filter.
-- [ ] Tumia account ya Business B kwa vipimo vya tenant isolation; usishiriki token au headers.
-- [ ] Fungua browser console/network kwa errors pekee; ficha token values na taarifa binafsi.
+**Mazingira:** frontend `http://localhost:3001`, backend `3002`. Majaribio ya UI yanafanywa kwenye `http://127.0.0.1:3001` (cookies tofauti na session ya Owner). Akaunti za majaribio ni `ph18.*`. Data ya Genuine inasomwa tu, haibadilishwi.
 
-## 1. Dashboard na data halisi
+## A. Ramani ya flow
 
-- [ ] Dashboard inaonyesha jina, email, role na business kutoka `/auth/me`.
-- [ ] Hakuna metric ya mfano inayowasilishwa kama data halisi; empty state inaeleza hakuna data.
-- [ ] Thibitisha revenue, recognized expenses, profit, margin, cash, receivables, payables, inventory value na low-stock dhidi ya analytics API kwa kipindi hicho.
-- [ ] Thibitisha TZS/currency formatting, decimals, negatives na zero values.
-- [ ] Badili week/month/quarter/year; tarehe za kichwa na panel zinazotegemea kipindi zibadilike sawasawa.
-- [ ] Inventory value ionyeshe wazi kuwa ni snapshot ya sasa ikiwa API haitoi historical valuation.
-- [ ] Refresh irudie data bila kuacha stale/loading state; jaribu refresh mfululizo na wakati request inaendelea.
-- [ ] Hakuna ujumbe wa optional panels unaoonekana wakati endpoints zote zimefanikiwa.
-- [ ] Ikiwa source moja haipatikani, dashboard ibaki na panel zilizofanikiwa na itaje source iliyo kosa; Refresh ijaribu tena bila kuficha chanzo.
-- [ ] Bila `reports.view` au `inventory.view`, panel husika zisionyeshe data na dashboard isiite endpoints zisizoruhusiwa.
-- [ ] Jaribu dashboard yenye data tupu, nyingi, majina marefu na amounts kubwa; hakuna crash au layout overflow.
+- **Nani anaona Overview:** watumiaji wenye `reports.view` tu. Wengine wanaelekezwa ukurasa wa kwanza wanaoruhusiwa, kwa mpangilio sawa na sidebar (Sales → Products → Inventory → … → Security).
+- **Kipindi:** week, month, quarter, year, kwa tarehe za biashara (EAT).
+  - Week inaanza siku iliyowekwa kwenye settings.
+  - Mwaka unafuata financial year (Jan/Apr/Jul).
+  - groupBy: DAILY (week, month), WEEKLY (quarter), MONTHLY (year).
+- **Vyanzo vya data:**
+  - `GET /analytics/dashboard/executive`: summary ya KPI 10 + charts (revenue vs expenses, cash flow, top products) + definitions.
+  - `GET /analytics/expense-breakdown`: Spending.
+  - `GET /inventory/reports/low-stock` (BOTH): Reorder watch + "Needs attention" (ikiwa na `inventory.view`).
+  - Sales, purchases, expenses na payments (kila kimoja kwa ruhusa yake): Recent activity (8 za mwisho).
+  - `GET /collections/debtors`: "Overdue receivables" (ikiwa na `collections.view`).
+  - `GET /analytics/cash-flow`: Cash flow forecast (ikiwa na `reports.view` au `collections.view`).
+  - `GET /intelligence/summary`: idadi ya insights hai kwenye kadi ya Ask (ikiwa na `insights.view`).
+- **Kushindwa kwa chanzo:** executive ikishindwa, dashboard inaonyesha "Dashboard unavailable" + Try again. Panel nyingine zikishindwa, summary inabaki na ujumbe "Some optional panels…".
+- **Refresh:** inapakia kila kitu upya kwa "as of" mpya, na inaonyesha toast ya success au warning.
 
-## 2. Charts na KPI
+## S. Mashaka yaliyoonekana kwenye code (yapimwe; yakithibitika yarekebishwe)
 
-- [ ] Chart ya mapato/gharama inaonyesha mistari/maeneo ya rangi mbili kwa legend sahihi; si bars.
-- [ ] Thibitisha axes, period labels, zero/negative values na hover tooltip ya kiasi na currency.
-- [ ] Sales trend, cash-flow, expense breakdown, top products na low-stock panels zinalingana na API.
-- [ ] Bila data, chart ionyeshe empty state inayoeleweka badala ya kubuni pointi.
-- [ ] Rangi za series, KPI icons, metric labels na alert states zina contrast na zinaonekana light/dark theme inapoungwa mkono.
-- [ ] Chart haitumii rangi pekee kutofautisha data; legend/labels zipo na tooltip inaweza kufikiwa.
+- [x] **S1** Low-stock report ilihesabu kila bidhaa kwenye kila location hata pasipo balance (qty 0). Dashboard ya Genuine ilionyesha "205" kwa bidhaa 17, na kanuni ilitofautiana na notification ya low-stock (Phase 13). *(Imerekebishwa: pairs zenye StockBalance tu, kizingiti `GREATEST(reorder, minimum, setting)`, + `productCount`/`locationCount`.)* Thibitisha namba, UI na notifications zinakubaliana.
+- [x] **S2** "Needs attention → Low stock alerts {total} products" inahesabu pairs za bidhaa × location, si bidhaa.
+- [x] **S3** Maelezo ya "Mapato/Revenue" kwenye UI hayasemi kuwa kodi (VAT) imeondolewa. Definition ya backend inasema hivyo.
+- [x] **S4** Recent activity: expense na payment zinaelekea `/dashboard/reports?tab=finance` ingawa kurasa za `expenses/[id]` na `finance/payments/[id]` zipo.
+- [x] **S5** Recent activity ya expenses na payments haiombi mpangilio wa karibuni zaidi (`sortBy`), kwa hiyo "Latest 8" inaweza kukosa rekodi mpya.
+- [x] **S6** Icon ya "Password & security" ni sawa na ya Settings.
+- [x] **S7** "Try again" ya "Dashboard unavailable" haionyeshi toast, na hairudishi data ikiwa kosa ni la executive tu.
+- [x] **S8** Payables: KPI "Outstanding Payables" (suppliers tu) na Cash flow forecast "Committed payables" (suppliers + expenses ambazo hazijalipwa) ni namba mbili tofauti. Lebo ziseme wazi.
+- [x] **S9** "Expected in 7 days" inajumuisha deni lililopitwa na muda (overdue). Lebo au maelezo yaseme hivyo.
+- [x] **S10** Revenue chart: thamani hasi (marejesho zaidi ya mauzo) zingechorwa nje ya eneo la chart.
 
-## 3. Sidebar na module navigation
+### Mashaka mapya yaliyopatikana wakati wa majaribio (yote yamerekebishwa)
 
-- [ ] Desktop sidebar inafunguka kawaida na collapse toggle inaibadilisha kuwa icon-only; expand inarudisha labels.
-- [ ] Hali ya collapse inabaki baada ya reload, na icons zina accessible labels/tooltips.
-- [ ] Mobile drawer inafunguka kwa hamburger, overlay inafunga drawer, na kuchagua page kunafunga drawer.
-- [ ] Sidebar inaweza kuscroll hadi Settings bila support card kufunika link za chini.
-- [ ] Overview na Settings zinaenda kwenye routes zinazofanya kazi.
-- [ ] Sales, Products, Inventory, Purchases, Customers, Suppliers, Payments & Finance, Expenses na Reports & Analytics zinaonekana kama `Soon`, hazifunguki kama pages zilizopo.
-- [ ] Keyboard focus, Enter/Space, `aria-label` na contrast ya active/disabled links vinafanya kazi.
+- [x] **S11 (usalama, P0)** `CollectionsController` ilikuwa na `@RequirePermission` kwenye routes 16, lakini haikuwa na `PermissionGuard`. Mtumiaji yeyote aliyeingia (hata bila ruhusa yoyote) angeweza kuona wadaiwa na madeni, na kutuma reminders. **Fix:** `PermissionGuard` sasa ni global (`APP_GUARD` baada ya JwtAuthGuard) na inakagua mara moja kwa kila request (audit moja kwa kila kukataliwa).
+- [x] **S12** "View details" za Expenses, Cash, Receivables na Payables zote zilienda Reports. Sasa zinaenda `/dashboard/expenses`, `/dashboard/finance`, `/dashboard/collections` na `/dashboard/finance` (kulingana na ruhusa).
+- [x] **S13** Mipangilio ya tarehe (timezone, week start, financial year, format, lugha) ilipakiwa kwa wenye `settings.view` tu. Wengine walitumia UTC, kwa hiyo baada ya saa sita usiku EAT dashboard iliomba `dateTo=2026-12-04` badala ya 12-05. **Fix:** `/business/brand` inarudisha mipangilio hiyo kwa kila mwanachama, layout inaihifadhi, na akiba (fallback) ni timezone ya kifaa badala ya UTC.
+- [x] **S14** Dashboard ilipakia executive na expense-breakdown mara 4 kwa kila ufunguzi, kwa sababu kila profile refresh ilitoa array mpya ya permissions. **Fix:** effect inategemea seti ya ruhusa na tarehe za filter, si utambulisho wa object.
+- [x] **S15** Recent activity ilipanga payments na expenses kwa tarehe ya hati, kwa hiyo malipo 3 ya majaribio (VOIDED) yenye tarehe za 2027 yalikaa juu. **Fix:** `sortBy=createdAt` kwenye `/payments` na `/payments/expenses` (thamani batili → `400`), na dashboard inapanga kwa muda wa kuingizwa ("by time recorded").
+- [x] **S16** Ujumbe wa validation wa avatar (na logo, tarehe za purchases, feedback) ulionyesha regex (`avatar must match /^$|^data:image…`) kwenye toast. Sasa ni ujumbe unaosomeka. Avatar isiyopo → `404` (ilikuwa `400`).
+- [x] **S17** Quarter (WEEKLY): ndoo ya kwanza iliitwa "28 Sept" ingawa kipindi kinaanza 1 Oct. Sasa ni 2026-10-01. Financial summary "As of" ilitumia tarehe ya UTC; sasa ni ya biashara.
+- [x] **S18** Summary ikishindwa baada ya data kupakia, banner ilisema "Dashboard unavailable" juu ya namba za zamani, na ujumbe wa optional panels ulibaki. Sasa inasema "Dashboard could not refresh … figures below are from the last successful load (muda)". Badge ya Reorder watch inaonyesha "—" ikiwa data haikupakia (ilikuwa "0 alerts").
 
-## 4. Responsive layout
+## 1. Ufikiaji na mwelekeo
 
-- [ ] Jaribu upana 320, 360, 375, 390, 430 px; hakuna horizontal scroll, text clipping au controls zinazogusana.
-- [ ] Jaribu tablet portrait/landscape takriban 768/1024 px; grid, charts, filters na sidebar vinaendana.
-- [ ] Jaribu desktop 1280/1440/1920 px; content ina max-width nzuri na sidebar collapse haibani charts.
-- [ ] KPI cards zinapanga 1 column kwenye simu ndogo, 2 columns kwenye simu pana/tablet, na 4 kwenye desktop kubwa.
-- [ ] Filters, Refresh, tooltips, tables/list rows na chart labels zinatumika kwa touch na keyboard.
-- [ ] Jaribu zoom 200% na font scaling; vitendo muhimu bado vinaonekana.
+- [x] Owner/Admin (`reports.view`) anaona Overview. Salesperson (bila `reports.view`) anaelekezwa `/dashboard/sales/invoices` bila kuita APIs za executive.
+- [x] User bila `inventory.view`: Reorder watch inasema "Your role does not include inventory viewing", na low-stock API haiitwi.
+- [x] User bila `collections.view`: kadi ya overdue haionekani, na debtors API haiitwi.
+- [x] Sidebar inaonyesha modules kulingana na ruhusa tu (hakuna "Soon"). Kila link inafungua route halisi.
+- [x] Backend inalinda: user bila `reports.view` akiita executive, expense-breakdown au cash-flow anapata `403`. User wa location moja (bila business-wide access) anapata `403` kwenye financial reports.
 
-## 5. Profile photo
+## 2. Kipindi na tarehe
 
-- [ ] Account menu inaonyesha initials ikiwa user hana picha.
-- [ ] Chagua JPG/PNG/WebP; UI ina-compress kuwa WebP ndogo kabla ya kutuma.
-- [ ] Upload picha halali; header avatar ibadilike, `/auth/me` irudishe avatar flag/path, na reload ibaki nayo.
-- [ ] Logout kisha login tena; login response irudishe avatar path/flag ili picha ileile ibaki.
-- [ ] Fungua **View profile photo**; picha iliyopo ionekane kwenye preview inayoweza kufungwa kwa kitufe au Escape.
-- [ ] Picha ipatikane kupitia authenticated `GET /auth/profile/avatar`; bila token irudi `401`.
-- [ ] Jaribu file isiyo image, MIME spoof, WebP signature batili, file kaubwa zaidi ya 64 KB baada ya compression na picha isiyosomeka; ikataliwe bila kubadilisha picha iliyopo.
-- [ ] Jaribu request body iliyovurugika, avatar field isiyo string na fields za ziada; validation ikatae.
-- [ ] Replace picha; picha mpya ionekane na ya zamani isitumike tena.
-- [ ] Remove picha; initials zirudi na picha ibaki imeondolewa baada ya reload.
-- [ ] Jaribu picha ya account/business nyingine; hakuna endpoint inayoruhusu kuisoma au kubadilisha.
-- [ ] Audit log irekodi user, business, muda na UPDATE ya profile photo bila kuhifadhi image payload kwenye audit.
-- [ ] DB failure wakati wa update isiache UI ikisema imefanikiwa; toast ya error ionekane na picha ya awali ibaki.
+- [x] Week/month/quarter/year zinatuma `dateFrom`, `dateTo` na `groupBy` sahihi kwa EAT (ikiwemo saa 00:00–03:00 EAT, siku ambayo UTC bado ni jana).
+- [x] Kichwa kinaonyesha jina la biashara na kipindi sahihi. "Based on …" inalingana na `period` ya API.
+- [x] Kubadilisha kipindi kunapakia upya KPI, chart, spending na top products. Inventory value inabaki snapshot (imeandikwa wazi).
+- [x] Greeting inafuata saa ya biashara (EAT) na lugha ya biashara.
 
-## 6. Toast cards na ujumbe
+## 3. KPI cards na hesabu (lazima zilingane na kurasa nyingine)
 
-- [ ] Ujumbe wa mafanikio, kosa, tahadhari na taarifa una card ya rangi inayolingana na palette, icon na dismiss button.
-- [ ] Card inaonekana desktop na mobile, ina `aria-live`/`alert` sahihi, na huondoka baada ya muda au dismiss.
-- [ ] Upload, replace na remove profile photo zionyeshe success/error toast; hakuna `alert()` ya browser.
-- [ ] Ujumbe hauhifadhiwi kwenye `localStorage`; `localStorage` ibaki kwa session/preferences zinazohitajika tu.
-- [ ] Toast zisizozuilika zisifunge buttons au zifunikie menu muhimu; keyboard focus ibaki salama.
+- [x] Revenue = income statement ya Reports kwa kipindi kilekile (bila VAT, ukitoa returns).
+- [x] Recognized expenses = jumla ya expenses zilizoidhinishwa/kulipwa za kipindi = Expenses page = Spending total.
+- [x] Net profit = revenue − COGS − expenses, na margin = profit/revenue, sawa na Reports.
+- [x] Net cash position = ledger ya payments (inflows − outflows) hadi mwisho wa kipindi, sawa na Finance.
+- [x] Outstanding receivables = financial summary = cash-flow receivables total.
+- [x] Outstanding payables = supplier payables za Finance.
+- [x] Inventory value = valuation ya Inventory (WEIGHTED_AVERAGE/FIFO kama ilivyowekwa).
+- [x] % change vs kipindi kilichopita ni sahihi. Ikiwa kipindi kilichopita ni 0, inasema "No previous-period baseline" (si ∞ au NaN).
+- [x] Kila kadi ina "View details" inayofungua ukurasa sahihi kwa ruhusa za user.
+- [x] Formatting: TZS, decimals (max 2), negatives na sifuri zinaonekana sawa. Hakuna `NaN`, `undefined` wala `Infinity`.
 
-## 7. Security, isolation na failure handling
+## 4. Charts na panels
 
-- [ ] Bila token, `/auth/me`, `GET/PATCH /auth/profile/avatar` na protected dashboard APIs zikatae `401`.
-- [ ] Token ya Business A haiwezi kuona au kubadili dashboard/profile data ya Business B kwa IDs au query parameters.
-- [ ] Backend authorization ndiyo inayolinda data; kuficha card/link kwenye UI hakuhesabiwi kama ruhusa.
-- [ ] 401 baada ya session kuisha iongoze kwenye login kwa ujumbe unaoeleweka; 403 ionyeshe permission state sahihi.
-- [ ] API timeout/network error ionyeshe retry state; data iliyopakiwa tayari isipotee bila sababu.
-- [ ] Response/console/toast zisitoe token, password, image base64 au stack trace ya ndani.
-- [ ] Avatar endpoints hazitumii user ID iliyotolewa na client; zinatumia user wa token iliyothibitishwa.
+- [x] Revenue and expenses chart: thamani za kila kipindi = series ya API. Tooltip/hover inaonyesha kiasi sahihi. Legend na rangi mbili zipo. Kipindi kisicho na data kinaonyesha empty state.
+- [x] Spending (expense breakdown): makundi, asilimia (jumla 100%) na total = Recognized expenses.
+- [x] Profit margin sphere = KPI ya margin (hasi inaonyeshwa kama hasi).
+- [x] Cash flow panel: inflows, outflows na net kwa kila kipindi = cash flow report ya Finance.
+- [x] Top products: majina, mapato (bila VAT) na idadi = product performance ya Reports.
+- [x] Reorder watch: bidhaa zilizo chini ya kizingiti tu, zenye balance kwenye location hiyo. "reorder at" ni kizingiti halisi kinachotumika (S1).
+- [x] Recent activity: 8 za karibuni kutoka vyanzo vyote vinavyoruhusiwa, zimepangwa kwa tarehe. Kila moja inafungua ukurasa wake (S4, S5).
+- [x] Cash flow forecast: expected 7/30, committed payables na net 30 = `analytics/cash-flow`. Maelezo yanaeleza receivables na payables (S8, S9).
+- [x] Needs attention: overdue = Collections overdue, na low stock = report (S2).
+- [x] Ask card: idadi ya insights hai = Business Insights.
+- [x] Data definitions: Kiswahili na English, maandishi sahihi (S3), na njia ya kukokotoa stock inalingana na settings.
 
-## 8. Build na mwisho
+## 5. Refresh na kushindwa kwa vyanzo
 
-- [x] Frontend TypeScript check imepita.
-- [x] Backend TypeScript check imepita.
-- [x] Frontend production build imepita.
-- [x] Backend Nest build imepita.
-- [x] Lint ya files zilizobadilishwa imepita bila error/warning.
-- [x] Backend health imerudi `200`; frontend `/login` imerudi `200` baada ya server kuwashwa tena.
-- [ ] Browser/manual checks za dashboard, profile upload, responsive breakpoints na toast zimepita; rekodi ushahidi hapa.
-- [ ] Hakuna console errors, API failures zisizoelezwa, horizontal overflow au placeholder inayojifanya feature iliyokamilika.
+- [x] Refresh: kitufe kinazimwa wakati inapakia, toast ya "Dashboard updated." inaonekana, na "as of" inabadilika.
+- [x] Chanzo cha optional (mf. low-stock) kikishindwa: summary inabaki, panel husika inasema haikupakia, na toast ya warning inaonekana.
+- [x] Executive ikishindwa: "Dashboard unavailable" + toast. "Try again" inarudisha data (S7).
+- [x] Backend ikiwa chini: hakuna crash, na ujumbe unasomeka.
 
-## Alama ya kusimamisha Round 1
+## 6. Sidebar, navigation na layout
 
-- [x] Login tena baada ya logout; avatar imerudi bila hard refresh.
-- [x] Upload isiyo picha, MIME spoof, WebP signature batili, picha kubwa kuliko 64 KB baada ya compression, na picha isiyosomeka zimekataliwa; avatar ya awali imebaki.
-- [x] Replace picha, refresh, remove picha na refresh; picha mpya/initials vimeendelea kama ilivyotarajiwa.
-- [x] Toast za mafanikio na kosa, dismiss, auto-dismiss na mobile view zimethibitishwa na mtumiaji.
-- [ ] Ukaguzi wa `localStorage` kwa kutohifadhi ujumbe wa toast haujakamilishwa; utaendelea kwenye Round 2 ya mfumo mzima.
-- [ ] Security/isolation, audit, failure injection na ukaguzi wa mwisho wa Phase 18 bado zinasubiri Round 2; usihesabu Phase 18 imefungwa.
+- [x] Desktop collapse/expand inafanya kazi, na hali yake inabaki baada ya reload. Icons zina labels na icons ni tofauti (S6).
+- [x] Mobile drawer: hamburger, overlay inafunga, na kuchagua link kunafunga drawer.
+- [x] Active state ya link inalingana na ukurasa (pamoja na Accounting periods dhidi ya Payments & Finance).
+- [x] Responsive: 375px, 768px na 1280px bila horizontal scroll. KPI 1/2/4 columns.
+
+## 7. Profile photo (account menu)
+
+- [x] Bila picha, initials zinaonekana.
+- [x] Upload ya picha halali: avatar inabadilika, `/auth/me` ina avatar, baada ya reload inabaki, na audit `UPDATE UserProfile` haina payload ya picha.
+- [x] Picha batili (si image, MIME spoof, signature mbaya, > 5MB) zinakataliwa kwa toast, na picha ya awali inabaki.
+- [x] Remove: initials zinarudi na zinabaki baada ya reload.
+- [x] `GET /auth/profile/avatar` bila token inarudisha `401`. Inatumia user wa token tu (hakuna ID ya client).
+
+## 8. Toasts na ubora
+
+- [x] Success, error, warning na info zina rangi, icon na dismiss. Errors za dashboard zinaonekana kwenye toast.
+- [x] Hakuna maandishi ya code yanayovuja (`{…}`, `undefined`, `NaN`, `[object Object]`) kwenye dashboard.
+- [x] Console haina errors zisizoelezwa wakati wa kupakia dashboard.
+
+## 9. Isolation na usalama
+
+- [x] Token ya tenant B haipati data ya Genuine kwenye endpoints zote za dashboard (namba ni za B tu).
+- [x] Responses hazina secrets, hashes wala data ya tenant mwingine.
+
+## 10. Build na mwisho
+
+- [x] Backend: jest yote, tsc na eslint zinapita.
+- [x] Frontend: tsc, eslint na `next build` zinapita.
+- [x] Data ya majaribio imesafishwa. Genuine haijabadilishwa.
+
+## Matokeo (2026-12-05)
+
+Majaribio yote yalifanywa kwa kweli: API, DB, na browser.
+- **Owner:** session yako kwenye `127.0.0.1` na `localhost`, kwa kusoma tu. API ilitumia login moja ya Owner, na token iliyohifadhiwa imefutwa baadaye.
+- **Watumiaji wengine:** akaunti za `ph13.*` na tenant B, kwenye `[::1]`.
+
+**Hesabu (dashboard dhidi ya vyanzo), vipindi vyote 4 (week 11-30→12-05, month 12-01→12-05, quarter 10-01→12-05, year 01-01→12-05):**
+
+| Kipimo | Month | Quarter/Year | Chanzo kilicholinganishwa | Hali |
+|---|---|---|---|---|
+| Revenue | 6,000 | 24,000 | Income statement (bila VAT) + jumla ya chart | GREEN |
+| Recognized expenses | 181 | 181 | Income statement = chart = Spending (Rent 100%) | GREEN |
+| Net profit / margin | 1,819 / 30.32% | 7,819 / 32.58% | Income statement | GREEN |
+| Net cash position | 2,374.01 | 2,374.01 | Cash-flow report closing balance; chart = details za report | GREEN |
+| Receivables | 122,051.99 | 122,051.99 | Financial summary = cash-flow forecast total | GREEN |
+| Payables | 8,172 | 8,172 | Financial summary (forecast: 8,172 + 23 expenses = 8,195, imeandikwa wazi) | GREEN |
+| Inventory value | 835,200 | 835,200 | Inventory valuation (WEIGHTED_AVERAGE) | GREEN |
+| Top products | PH21 Stock… 6,000 / 2 units | — | `/analytics/products` | GREEN |
+| Overdue / low stock | 17,697 · 5 customers / 31 products at 6 locations (171 pairs) | — | Collections + low-stock report (kanuni sawa na alerts) | GREEN |
+
+| Sehemu | Ushahidi muhimu | Hali |
+|---|---|---|
+| S1/S2 | Low-stock: 205 rows (bidhaa 17, nyingi bila balance) → 171 pairs zenye balance, 31 products, 6 locations. Spec mpya: location bila balance haionekani; kizingiti = max(minimum, reorder) | GREEN |
+| S3 | Definition (sw/en) inasema bila VAT, sawa na Reports | GREEN |
+| S4/S15 | Links: `expenses/{id}`, `finance/payments/{id}` au invoice yake; mpangilio kwa `createdAt` | GREEN |
+| S6 | Icon `key-round` kwa Password & security | GREEN |
+| S7/S18 | Injection ya kosa: executive → banner + toast → "Try again" inarudisha data + "Dashboard updated."; low-stock → panel "could not be loaded" + toast ya warning, KPI 7 zinabaki | GREEN |
+| S8/S9 | "Expected … (incl. overdue)", "To pay (suppliers + expenses)" + maelezo | GREEN |
+| S10 | Chart inaweka mstari wa sifuri wakati kuna thamani hasi | GREEN (code + tsc) |
+| S11 | none/sales/reports bila `collections.view`: debtors/aging/reminders/templates `403`; send `403 collections.manage`; tenant B Owner `200`; audit 5 kwa maombi 5; executive denied → audit 1 | GREEN |
+| S13 | ph13.reports: kabla `dateTo=12-04`; baada `12-05`, header 01/12–05/12/2026, settings zimehifadhiwa | GREEN |
+| S14 | Baada ya cache: executive 2 (StrictMode ya dev), si 4 | GREEN |
+| S16 | `400 Use a JPG, PNG or WebP profile photo under 5 MB`; avatar haipo → `404` | GREEN |
+| 1 Ufikiaji | Salesperson → `/dashboard/sales/invoices`; ph13.reports: Reorder watch "Your role does not include inventory viewing", hakuna attention, low-stock/collections hazikuitwa; nav ya ruhusa tu; restricted → `403` "cover every location" | GREEN |
+| 2 Kipindi | "Based on …" kwa week/month/quarter/year (6/5/10/12 periods); greeting kwa saa ya biashara | GREEN |
+| 5 Refresh | Toast "Dashboard updated."; button imezimwa wakati inapakia | GREEN |
+| 6 Layout | Collapse 270→84px inabaki baada ya reload (imerudishwa kama ilivyokuwa); drawer ya simu: inafunguka, overlay inafunga na kurudisha focus, link inafunga drawer; 375px KPI 1 safu, 768px 2, 1280px 4, bila overflow | GREEN |
+| 7 Avatar | Upload `200`, `/auth/me` ina path, GET `200`, bila token `401`; audit UPDATE `{hasAvatar}` bila payload; batili (text, MIME spoof, webp mbaya, si string, field ya ziada) → `400`, picha ya awali inabaki; remove → `null` | GREEN |
+| 8 Ubora | Hakuna maandishi ya code yanayovuja; console bila errors mpya | GREEN |
+| 9 Isolation | Tenant B: revenue 0, inventory 25,000, top products tupu (hakuna data ya Genuine) | GREEN |
+| 10 Build | Backend jest 298 passed (16 skipped), tsc + eslint safi. Frontend tsc + eslint safi, `next build` imepita | GREEN |
+
+**Usafi:** hakuna data mpya iliyobaki. Avatar ya ph13.none imeondolewa, sidebar imerudishwa, na faili za tokens zimefutwa. Data ya Genuine haijabadilishwa.
+
+**Ya kuamua baadaye (si kosa la dashboard):**
+- Payments zinaruhusu tarehe za baadaye. Kuna malipo 3 ya majaribio ya PH25 (VOIDED) yaliyowekwa tarehe 2027.
+- Collections total debt (123,821.99) dhidi ya financial summary (122,051.99): credit ya Alpha (1,770) haipunguzwi, kama ilivyoandikwa awali.

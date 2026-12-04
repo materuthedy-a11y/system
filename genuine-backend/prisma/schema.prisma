@@ -280,7 +280,8 @@ model Product {
   businessId         String
   sku                String
   name               String
-  barcode            String?               @unique
+  // Unique per business: a manufacturer barcode (EAN) is the same in every shop that stocks it.
+  barcode            String?
   description        String?
   categoryId         String
   supplierId         String?
@@ -319,6 +320,7 @@ model Product {
   physicalCountItems PhysicalCountItem[]
 
   @@unique([businessId, sku])
+  @@unique([businessId, barcode])
   @@unique([businessId, id])
   @@index([businessId])
   @@index([categoryId])

@@ -13,7 +13,7 @@ import { DatabaseModule } from './database/database.module';
 import { CommonModule } from './common/common.module';
 import { HttpExceptionFilter, AllExceptionsFilter } from './common/filters';
 import { TransformInterceptor } from './common/interceptors';
-import { JwtAuthGuard } from './common/guards';
+import { JwtAuthGuard, PermissionGuard } from './common/guards';
 import { createValidationPipe } from './common/pipes';
 import { LoggerMiddleware, RequestIdMiddleware } from './common/middleware';
 
@@ -93,6 +93,12 @@ import { AppController } from './app.controller';
     {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
+    },
+    // Enforce @RequirePermission on every route, including controllers that forget
+    // @UseGuards(PermissionGuard) (Collections did, so its permissions were never checked).
+    {
+      provide: APP_GUARD,
+      useClass: PermissionGuard,
     },
 
     // Global Pipes

@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bot, Activity, CalendarDays, Check, ChevronDown, CircleDollarSign, Eye, FileBarChart2, ImagePlus, LayoutDashboard, LifeBuoy, LineChart, Loader2, LogOut, MapPin, Menu, Package, Receipt, Settings2, ShieldCheck, ShoppingCart, Store, Trash2, Truck, UserRound, UsersRound, Warehouse, X, type LucideIcon , HandCoins } from 'lucide-react';
+import { Bot, KeyRound, Activity, CalendarDays, Check, ChevronDown, CircleDollarSign, Eye, FileBarChart2, ImagePlus, LayoutDashboard, LifeBuoy, LineChart, Loader2, LogOut, MapPin, Menu, Package, Receipt, Settings2, ShieldCheck, ShoppingCart, Store, Trash2, Truck, UserRound, UsersRound, Warehouse, X, type LucideIcon , HandCoins } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { authAPI, getApiError } from '@/lib/api';
 import { notify } from '@/components/ui/AppToaster';
@@ -114,7 +114,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user?.businessId) return;
     let live = true;
-    settingsAPI.getBrand().then((brand) => { if (live) setBusinessBrand(user.businessId, brand); }).catch(() => undefined);
+    settingsAPI.getBrand().then((brand) => {
+      if (!live) return;
+      setBusinessBrand(user.businessId, brand);
+      // Every member, not only those with settings.view, must see dates in the business's timezone.
+      if (brand.timezone) cacheBusinessDateSettings({ timezone: brand.timezone, language: brand.language, financialYear: brand.financialYear, dateFormat: brand.dateFormat, timeFormat: brand.timeFormat, weekStartsOn: brand.weekStartsOn });
+    }).catch(() => undefined);
     return () => { live = false; };
   }, [user?.businessId, setBusinessBrand]);
 
@@ -502,7 +507,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     ...(has('users.view', 'users.create', 'users.edit', 'users.delete', 'roles.manage') ? [{ label: 'Team access', href: has('users.view', 'users.create', 'users.edit', 'users.delete') ? '/dashboard/settings/users' : '/dashboard/settings/roles', icon: UsersRound, active: pathname.startsWith('/dashboard/settings/users') || pathname.startsWith('/dashboard/settings/roles') }] : []),
     { label: 'Ask', href: '/dashboard/uliza', icon: Bot, active: pathname.startsWith('/dashboard/uliza') },
     { label: 'My activity', href: '/dashboard/activity', icon: Activity, active: pathname.startsWith('/dashboard/activity') },
-    { label: 'Password & security', href: '/dashboard/security', icon: Settings2, active: pathname.startsWith('/dashboard/security') },
+    { label: 'Password & security', href: '/dashboard/security', icon: KeyRound, active: pathname.startsWith('/dashboard/security') },
     { label: 'Help & feedback', href: '/dashboard/help-feedback', icon: LifeBuoy, active: pathname.startsWith('/dashboard/help-feedback') },
   ];
   const navGroups = [

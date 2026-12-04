@@ -1396,13 +1396,42 @@ export class BusinessService {
     };
   }
 
-  async getBusinessBrand(businessId: string): Promise<{ name: string; logoUrl: string | null }> {
-    const business = await this.prisma.business.findUnique({
-      where: { id: businessId },
-      select: { name: true, logoUrl: true },
-    });
+  /**
+   * Workspace identity plus the display settings every member needs to show dates the
+   * business's way (timezone, week start, financial year, formats, language). Without these,
+   * members lacking settings.view fell back to UTC and saw yesterday's date after midnight EAT.
+   */
+  async getBusinessBrand(businessId: string): Promise<{
+    name: string;
+    logoUrl: string | null;
+    timezone: string;
+    language: string;
+    financialYear: string;
+    dateFormat: string;
+    timeFormat: string;
+    weekStartsOn: string;
+  }> {
+    const [business, settings] = await Promise.all([
+      this.prisma.business.findUnique({
+        where: { id: businessId },
+        select: { name: true, logoUrl: true, timezone: true, language: true, financialYear: true },
+      }),
+      this.prisma.businessSettings.findUnique({
+        where: { businessId },
+        select: { dateFormat: true, timeFormat: true, weekStartsOn: true },
+      }),
+    ]);
     if (!business) throw new NotFoundException('Business not found');
-    return business;
+    return {
+      name: business.name,
+      logoUrl: business.logoUrl,
+      timezone: business.timezone || 'Africa/Dar_es_Salaam',
+      language: business.language || 'en',
+      financialYear: business.financialYear || 'CALENDAR',
+      dateFormat: settings?.dateFormat || 'DD/MM/YYYY',
+      timeFormat: settings?.timeFormat || '24',
+      weekStartsOn: settings?.weekStartsOn || 'MONDAY',
+    };
   }
 
   async updateBusinessProfile(

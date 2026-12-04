@@ -1499,6 +1499,12 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         JOIN "Location" l ON l."id" = s."locationId" AND l."businessId" = p."businessId" AND l."isActive" = true
         WHERE s."lowStockAlertedAt" IS NULL
           AND s."quantity" <= GREATEST(p."reorderLevel", p."minimumStock", COALESCE(bs."lowStockThreshold", 0))
+          -- Only locations that carry the product (stock now, or any movement there before):
+          -- new products open a zero balance everywhere.
+          AND (s."quantity" <> 0 OR EXISTS (
+            SELECT 1 FROM "InventoryMovement" m
+            WHERE m."productId" = s."productId" AND m."locationId" = s."locationId"
+          ))
         ORDER BY p."businessId", p."id", l."id"
         LIMIT ${pageSize}
       `;

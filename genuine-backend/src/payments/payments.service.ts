@@ -562,7 +562,10 @@ export class PaymentsService {
           customer: { select: { id: true, name: true, customerCode: true } },
           supplier: { select: { id: true, name: true, supplierCode: true } },
         },
-        orderBy: [{ paymentDate: 'desc' }, { id: 'desc' }],
+        orderBy:
+          query.sortBy === 'createdAt'
+            ? [{ createdAt: 'desc' }, { id: 'desc' }]
+            : [{ paymentDate: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
       }),
@@ -1876,7 +1879,10 @@ export class PaymentsService {
       this.prisma.payment.findMany({
         where: { businessId, status: { in: ACTIVE_PAYMENT_STATUSES }, paymentDate: { lte: asOf } },
       }),
-      this.prisma.business.findUnique({ where: { id: businessId }, select: { currency: true } }),
+      this.prisma.business.findUnique({
+        where: { id: businessId },
+        select: { currency: true, timezone: true },
+      }),
     ]);
     const inventoryValuation = await this.inventory.getStockValuationReport(businessId, '', {});
     const inflows = roundMoney(
@@ -1905,7 +1911,9 @@ export class PaymentsService {
       0,
     );
     return {
-      period: period?.period || 'As of ' + asOf.toISOString().slice(0, 10),
+      // The business's calendar day: just after midnight EAT the UTC date is still yesterday.
+      period:
+        period?.period || 'As of ' + localDay(asOf, business?.timezone || 'Africa/Dar_es_Salaam'),
       asOf,
       currency: business?.currency || 'TZS',
       totalSalesAmount,

@@ -6,6 +6,7 @@ import {
   IsBoolean,
   IsDateString,
   IsEnum,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -252,6 +253,11 @@ export class PayExpenseDto {
 }
 
 export class ExpenseFilterDto {
+  /** `createdAt`: most recently recorded first (dashboard "Recent activity"). Default: expense date. */
+  @IsOptional()
+  @IsIn(['expenseDate', 'createdAt'])
+  sortBy?: 'expenseDate' | 'createdAt';
+
   @IsOptional()
   @IsEnum(ExpenseStatus)
   status?: ExpenseStatus;

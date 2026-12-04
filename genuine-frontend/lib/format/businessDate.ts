@@ -39,13 +39,23 @@ function readSettings(): DateSettings {
   try { return JSON.parse(window.localStorage.getItem(SETTINGS_KEY) || '{}') as DateSettings; } catch { return {}; }
 }
 
+// Until the business settings arrive (first load after sign-in), the device's own timezone is a
+// far better guess for "today" than UTC, which is still yesterday just after midnight in EAT.
+function deviceTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
 function safeTimeZone(value?: string) {
-  if (!value) return 'UTC';
+  if (!value) return deviceTimeZone();
   try {
     new Intl.DateTimeFormat('en-GB', { timeZone: value }).format(new Date(0));
     return value;
   } catch {
-    return 'UTC';
+    return deviceTimeZone();
   }
 }
 

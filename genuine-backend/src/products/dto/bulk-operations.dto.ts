@@ -6,12 +6,16 @@ import {
   ValidateNested,
   Min,
   IsOptional,
+  ArrayMinSize,
+  ArrayMaxSize,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { CreateProductDto } from './create-product.dto';
 
 export class BulkUpdatePriceDto {
   @IsArray()
+  @ArrayMinSize(1, { message: 'Choose at least one product' })
+  @ArrayMaxSize(500, { message: 'Update at most 500 products at a time' })
   @ValidateNested({ each: true })
   @Type(() => PriceUpdateItemDto)
   items: PriceUpdateItemDto[];
@@ -39,6 +43,8 @@ class PriceUpdateItemDto {
 
 export class BulkUpdateStatusDto {
   @IsArray()
+  @ArrayMinSize(1, { message: 'Choose at least one product' })
+  @ArrayMaxSize(500, { message: 'Update at most 500 products at a time' })
   @IsString({ each: true })
   productIds: string[];
 
@@ -48,6 +54,8 @@ export class BulkUpdateStatusDto {
 
 export class BulkImportProductsDto {
   @IsArray()
+  @ArrayMinSize(1, { message: 'The import file has no products' })
+  @ArrayMaxSize(500, { message: 'Import at most 500 products at a time' })
   @ValidateNested({ each: true })
   @Type(() => CreateProductDto)
   products: CreateProductDto[];

@@ -211,6 +211,11 @@ export class AnalyticsService {
       ),
     };
 
+    // Weekly buckets start on the week's first day, which can fall before the selected range
+    // (a quarter starting on a Thursday): label the first bucket with the range's first day.
+    const rangeStartDay = businessLocalDay(range.startDate, range.timeZone);
+    const withinRange = (label: string) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(label) && label < rangeStartDay ? rangeStartDay : label;
     return {
       period: range.periodName,
       // The period end is already represented by the requested date range.
@@ -221,7 +226,7 @@ export class AnalyticsService {
       summary,
       kpis,
       charts: {
-        periods: salesTrend.map((point) => point.period),
+        periods: salesTrend.map((point) => withinRange(point.period)),
         revenueVsExpenses: [
           { label: 'Revenue', data: salesTrend.map((point) => point.value) },
           { label: 'Expenses', data: expenseTrend.map((point) => point.value) },
@@ -232,11 +237,11 @@ export class AnalyticsService {
           quantity: products.data.map((product) => product.quantity),
         },
         salesTrend: {
-          labels: salesTrend.map((point) => point.period),
+          labels: salesTrend.map((point) => withinRange(point.period)),
           values: salesTrend.map((p) => p.value),
         },
         cashFlow: {
-          labels: cashFlow.details.map((point) => point.date),
+          labels: cashFlow.details.map((point) => withinRange(point.date)),
           inflows: cashFlow.details.map((point) => point.inflows),
           outflows: cashFlow.details.map((point) => point.outflows),
           netFlow: cashFlow.details.map((point) => point.netFlow),

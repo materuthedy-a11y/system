@@ -360,7 +360,10 @@ export class ExpensesService {
       this.prisma.expense.findMany({
         where,
         include: this.expenseInclude(),
-        orderBy: [{ expenseDate: 'desc' }, { id: 'desc' }],
+        orderBy:
+          filter.sortBy === 'createdAt'
+            ? [{ createdAt: 'desc' }, { id: 'desc' }]
+            : [{ expenseDate: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
       }),

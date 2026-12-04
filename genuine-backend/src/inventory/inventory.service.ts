@@ -1560,10 +1560,34 @@ export class InventoryService {
     const usageMap = new Map(
       usage.map((u) => [`${u.productId}:${u.locationId}`, Math.max(0, -(u._sum.quantity || 0))]),
     );
+    const locationNames = new Map(locations.map((location) => [location.id, location.name]));
+    // A location "carries" a product once it has stock or any stock movement there. Creating a
+    // product opens a zero balance at every location, so a balance alone does not mean the
+    // location stocks it. Same rule as the low-stock notification scan, so the dashboard count,
+    // this report and the alerts agree.
+    const movedPairs = new Set(
+      (
+        await this.prisma.inventoryMovement.groupBy({
+          by: ['productId', 'locationId'],
+          where: {
+            businessId,
+            ...(filter.productId ? { productId: filter.productId } : {}),
+            ...(accessibleIds ? { locationId: { in: accessibleIds } } : {}),
+            ...(filter.locationId ? { locationId: filter.locationId } : {}),
+          },
+        })
+      ).map(({ productId, locationId }) => `${productId}:${locationId}`),
+    );
     const rows = products.flatMap((p) =>
-      locations
-        .map((location) => {
-          const qty = round(p.stocks.find((s) => s.locationId === location.id)?.quantity || 0);
+      p.stocks
+        .filter(
+          (stock) =>
+            locationNames.has(stock.locationId) &&
+            (stock.quantity !== 0 || movedPairs.has(`${p.id}:${stock.locationId}`)),
+        )
+        .map((stock) => {
+          const location = { id: stock.locationId, name: locationNames.get(stock.locationId)! };
+          const qty = round(stock.quantity || 0);
           const minimumStock = Math.max(p.minimumStock, globalThreshold);
           const reorderLevel = Math.max(p.reorderLevel, globalThreshold);
           const belowMinimum = qty < minimumStock;
@@ -1573,7 +1597,7 @@ export class InventoryService {
               ? belowMinimum
               : filter.type === 'REORDER'
                 ? reorder
-                : belowMinimum || reorder;
+                : qty <= Math.max(minimumStock, reorderLevel);
           const dailyUse = (usageMap.get(`${p.id}:${location.id}`) || 0) / 30;
           return include
             ? {
@@ -1594,7 +1618,16 @@ export class InventoryService {
         .filter(Boolean),
     );
     const total = rows.length;
-    return { data: rows.slice(skip, skip + limit), total, page, limit };
+    const productCount = new Set(rows.map((row) => row!.productId)).size;
+    const locationCount = new Set(rows.map((row) => row!.locationId)).size;
+    return {
+      data: rows.slice(skip, skip + limit),
+      total,
+      productCount,
+      locationCount,
+      page,
+      limit,
+    };
   }
 
   async getStockExpiryReport(businessId: string, userId: string, filter: ExpiryReportDto) {

@@ -389,6 +389,82 @@ describe('InventoryService location scope and thresholds', () => {
     ]);
   });
 
+  it('reports only locations that hold a balance for the product, like the low-stock alerts', async () => {
+    const prisma = createPrismaMock();
+    prisma.user.findFirst.mockResolvedValue({
+      userRoles: [{ role: { name: 'Owner', isSystem: true } }],
+      locationAccesses: [],
+    });
+    prisma.product.findMany.mockResolvedValue([
+      {
+        id: 'product-a',
+        name: 'Product A',
+        sku: 'A',
+        minimumStock: 10,
+        reorderLevel: 4,
+        buyingPrice: 100,
+        stocks: [{ locationId: 'shop', quantity: 10 }],
+      },
+    ]);
+    prisma.location.findMany.mockResolvedValue([
+      { id: 'shop', name: 'Shop' },
+      { id: 'never-stocked', name: 'Warehouse' },
+    ]);
+    prisma.businessSettings.findUnique.mockResolvedValue({ lowStockThreshold: 0 });
+    prisma.inventoryMovement.groupBy.mockResolvedValue([]);
+
+    const service = new InventoryService(prisma as PrismaService, {} as never);
+    const result = await service.getLowStockReport('business-a', 'owner-a', {
+      page: 1,
+      limit: 20,
+    } as never);
+
+    // At the higher of minimum (10) and reorder (4): included, as the notification scan does.
+    expect(result.data).toEqual([expect.objectContaining({ locationName: 'Shop', quantity: 10 })]);
+    expect(result).toEqual(
+      expect.objectContaining({ total: 1, productCount: 1, locationCount: 1 }),
+    );
+  });
+
+  it('skips zero balances at locations that never carried the product', async () => {
+    const prisma = createPrismaMock();
+    prisma.user.findFirst.mockResolvedValue({
+      userRoles: [{ role: { name: 'Owner', isSystem: true } }],
+      locationAccesses: [],
+    });
+    prisma.product.findMany.mockResolvedValue([
+      {
+        id: 'product-a',
+        name: 'Product A',
+        sku: 'A',
+        minimumStock: 2,
+        reorderLevel: 5,
+        buyingPrice: 100,
+        stocks: [
+          { locationId: 'sold-out', quantity: 0 },
+          { locationId: 'never-carried', quantity: 0 },
+        ],
+      },
+    ]);
+    prisma.location.findMany.mockResolvedValue([
+      { id: 'sold-out', name: 'Shop' },
+      { id: 'never-carried', name: 'Warehouse' },
+    ]);
+    prisma.businessSettings.findUnique.mockResolvedValue({ lowStockThreshold: 0 });
+    prisma.inventoryMovement.groupBy
+      .mockResolvedValueOnce([]) // recent sales usage
+      .mockResolvedValueOnce([{ productId: 'product-a', locationId: 'sold-out' }]); // carried pairs
+
+    const service = new InventoryService(prisma as PrismaService, {} as never);
+    const result = await service.getLowStockReport('business-a', 'owner-a', {
+      page: 1,
+      limit: 20,
+    } as never);
+
+    expect(result.data).toEqual([expect.objectContaining({ locationName: 'Shop', quantity: 0 })]);
+    expect(result.total).toBe(1);
+  });
+
   it('applies the business threshold to effective limits and keeps minimum strict while reorder is inclusive', async () => {
     const prisma = createPrismaMock();
     prisma.user.findFirst.mockResolvedValue({

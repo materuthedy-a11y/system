@@ -125,6 +125,11 @@ export class CloseAccountingPeriodDto {
 }
 
 export class PaymentListQueryDto {
+  /** `createdAt`: most recently recorded first (dashboard "Recent activity"). Default: payment date. */
+  @IsOptional()
+  @IsIn(['paymentDate', 'createdAt'])
+  sortBy?: 'paymentDate' | 'createdAt';
+
   @IsOptional()
   @IsString()
   @MaxLength(128)

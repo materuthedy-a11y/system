@@ -97,8 +97,12 @@ export class ProductController {
   @HttpCode(HttpStatus.CREATED)
   @RequirePermission('products.create', 'settings.edit')
   @ApiOperation({ summary: 'Create a unit owned by the current business' })
-  async createUnit(@Business() businessId: string, @Body() dto: CreateUnitDto) {
-    return this.productService.createUnit(businessId, dto);
+  async createUnit(
+    @Business() businessId: string,
+    @UserId() userId: string,
+    @Body() dto: CreateUnitDto,
+  ) {
+    return this.productService.createUnit(businessId, dto, userId);
   }
 
   @Patch('units/:id')
@@ -107,18 +111,23 @@ export class ProductController {
   @ApiOperation({ summary: 'Update a unit owned by the current business' })
   async updateUnit(
     @Business() businessId: string,
+    @UserId() userId: string,
     @Param('id') unitId: string,
     @Body() dto: UpdateUnitDto,
   ) {
-    return this.productService.updateUnit(businessId, unitId, dto);
+    return this.productService.updateUnit(businessId, unitId, dto, userId);
   }
 
   @Delete('units/:id')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('products.delete', 'settings.edit')
   @ApiOperation({ summary: 'Delete an unused unit owned by the current business' })
-  async deleteUnit(@Business() businessId: string, @Param('id') unitId: string) {
-    return this.productService.deleteUnit(businessId, unitId);
+  async deleteUnit(
+    @Business() businessId: string,
+    @UserId() userId: string,
+    @Param('id') unitId: string,
+  ) {
+    return this.productService.deleteUnit(businessId, unitId, userId);
   }
 
   @Patch('categories/:id')
@@ -140,8 +149,12 @@ export class ProductController {
   @RequirePermission('products.delete', 'settings.edit')
   @ApiOperation({ summary: 'Delete product category' })
   @ApiResponse({ status: 200 })
-  async deleteCategory(@Business() businessId: string, @Param('id') categoryId: string) {
-    return this.productService.deleteCategory(businessId, categoryId);
+  async deleteCategory(
+    @Business() businessId: string,
+    @UserId() userId: string,
+    @Param('id') categoryId: string,
+  ) {
+    return this.productService.deleteCategory(businessId, categoryId, userId);
   }
 
   // ============================================================
@@ -189,8 +202,12 @@ export class ProductController {
   @RequirePermission('products.delete')
   @ApiOperation({ summary: 'Delete product brand' })
   @ApiResponse({ status: 200 })
-  async deleteBrand(@Business() businessId: string, @Param('id') brandId: string) {
-    return this.productService.deleteBrand(businessId, brandId);
+  async deleteBrand(
+    @Business() businessId: string,
+    @UserId() userId: string,
+    @Param('id') brandId: string,
+  ) {
+    return this.productService.deleteBrand(businessId, brandId, userId);
   }
 
   // ============================================================

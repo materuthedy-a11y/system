@@ -86,7 +86,9 @@ export class UpdateBusinessProfileDto {
 
   @IsOptional()
   @Transform(({ value }) => (value === '' ? null : value))
-  @Matches(/^(?:https:\/\/[^\s]+|data:image\/webp;base64,[A-Za-z0-9+/]+={0,2})$/)
+  @Matches(/^(?:https:\/\/[^\s]+|data:image\/webp;base64,[A-Za-z0-9+/]+={0,2})$/, {
+    message: 'Use an HTTPS logo link or upload a logo image',
+  })
   @MaxLength(90_000)
   logoUrl?: string | null;
 

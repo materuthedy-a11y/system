@@ -58,7 +58,7 @@ export class AuthService {
       where: { id: userId },
       select: { avatar: true },
     });
-    if (!user?.avatar) throw new BadRequestException('Profile photo not found');
+    if (!user?.avatar) throw new NotFoundException('Profile photo not found');
     const encoded = user.avatar.match(
       /^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/]+={0,2})$/,
     );

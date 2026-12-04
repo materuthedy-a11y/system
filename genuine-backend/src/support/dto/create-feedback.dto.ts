@@ -6,13 +6,13 @@ export class CreateFeedbackDto {
 
   @IsString()
   @IsNotEmpty()
-  @Matches(/\S/)
+  @Matches(/\S/, { message: 'Enter a subject' })
   @MaxLength(120)
   subject: string;
 
   @IsString()
   @IsNotEmpty()
-  @Matches(/\S/)
+  @Matches(/\S/, { message: 'Enter a message' })
   @MaxLength(5000)
   message: string;
 

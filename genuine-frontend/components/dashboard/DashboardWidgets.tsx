@@ -153,6 +153,9 @@ export function RevenueExpenseChart({ data, currency }: { data: DashboardExecuti
   const revenue = series.find((row) => row.label.toLowerCase() === 'revenue')?.data || [];
   const expenses = series.find((row) => row.label.toLowerCase() === 'expenses')?.data || [];
   const max = Math.max(0, ...revenue, ...expenses);
+  // Returns can exceed sales in a period, so the scale includes negative values too.
+  const min = Math.min(0, ...revenue, ...expenses);
+  const span = max - min;
   const width = 680;
   const height = 260;
   const padX = 34;
@@ -161,7 +164,7 @@ export function RevenueExpenseChart({ data, currency }: { data: DashboardExecuti
   const chartBottom = height - padBottom;
   const pointsFor = (values: number[]) => labels.map((label, index) => ({
     x: labels.length <= 1 ? width / 2 : padX + (index / (labels.length - 1)) * (width - padX * 2),
-    y: max === 0 ? chartBottom : padTop + (1 - (values[index] || 0) / max) * (chartBottom - padTop),
+    y: span === 0 ? chartBottom : padTop + ((max - (values[index] || 0)) / span) * (chartBottom - padTop),
     value: values[index] || 0,
     label,
   }));
@@ -173,8 +176,9 @@ export function RevenueExpenseChart({ data, currency }: { data: DashboardExecuti
     const controlOffset = (point.x - previous.x) * 0.38;
     return `C ${previous.x + controlOffset} ${previous.y}, ${point.x - controlOffset} ${point.y}, ${point.x} ${point.y}`;
   }).join(' ');
+  const baseline = span === 0 ? chartBottom : padTop + (max / span) * (chartBottom - padTop);
   const areaPath = (points: Array<{ x: number; y: number }>) => points.length
-    ? `${linePath(points)} L ${points[points.length - 1].x} ${chartBottom} L ${points[0].x} ${chartBottom} Z`
+    ? `${linePath(points)} L ${points[points.length - 1].x} ${baseline} L ${points[0].x} ${baseline} Z`
     : '';
   const visibleLabelIndexes = labels.map((_, index) => index).filter((index) => index === 0 || index === labels.length - 1 || index % Math.max(1, Math.ceil(labels.length / 5)) === 0);
 
@@ -186,7 +190,7 @@ export function RevenueExpenseChart({ data, currency }: { data: DashboardExecuti
       </div>
       {labels.length === 0 ? <div className="mt-5"><EmptyState compact title="No periods are available for the selected range." /></div> : (
         <div className="relative mt-5 min-w-0">
-          {max <= 0 ? <div className="mb-3"><EmptyState compact title="No revenue or expense activity in this range; chart values are zero." /></div> : null}
+          {span === 0 ? <div className="mb-3"><EmptyState compact title="No revenue or expense activity in this range; chart values are zero." /></div> : null}
             {activePoint !== null && revenuePoints[activePoint] ? <div role="status" className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full rounded-xl border border-white/15 bg-[#20211f]/95 px-3 py-2 text-xs text-white shadow-xl backdrop-blur-md" style={{ left: `${(revenuePoints[activePoint].x / width) * 100}%`, top: `${(revenuePoints[activePoint].y / height) * 100}%` }}><p className="font-semibold">{formatPeriod(labels[activePoint])}</p><p className="mt-1 text-emerald-300">Revenue · {formatMoney(revenuePoints[activePoint].value, currency)}</p><p className="text-amber-300">Expenses · {formatMoney(expensePoints[activePoint]?.value || 0, currency)}</p></div> : null}
             <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label="Revenue and expenses area chart by period" className="h-48 w-full max-w-full sm:h-64" onMouseLeave={() => setActivePoint(null)}>
               <defs>
@@ -288,8 +292,8 @@ export function CashFlowPanel({ data, currency }: { data: DashboardExecutiveData
 export function InventoryAlerts({ rows, total, canView, canViewProducts, unavailable = false }: { rows: LowStockRow[]; total: number; canView: boolean; canViewProducts: boolean; unavailable?: boolean }) {
   return (
     <section className={panel} aria-labelledby="inventory-alerts-title">
-      <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.14em] text-[#c24e00]">Stock health</p><h2 id="inventory-alerts-title" className="mt-1 text-base font-semibold text-[#292d27]">Reorder watch</h2></div><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${total ? 'bg-[#ffe0b8] text-[#874400]' : 'bg-[#fff0e3] text-[#245d20]'}`}>{total} items</span></div>
-      {!canView ? <div className="mt-5"><EmptyPanel>Your role does not include inventory viewing.</EmptyPanel></div> : unavailable ? <div className="mt-5"><EmptyPanel>Stock alerts could not be loaded. Refresh to try again.</EmptyPanel></div> : rows.length === 0 ? <div className="mt-5"><EmptyState compact title="No active products are currently at or below their reorder thresholds." /></div> : <div className="mt-4 divide-y divide-[var(--border-1)]">{rows.slice(0, 6).map((row) => <Link key={`${row.productId}:${row.locationId}`} href={canViewProducts ? `/dashboard/products/${row.productId}` : '/dashboard/inventory'} aria-label={canViewProducts ? `View ${row.productName} product details` : `View inventory for ${row.productName} at ${row.locationName}`} className="flex items-center gap-3 rounded-lg py-3 outline-none transition hover:bg-emerald-50/70 focus-visible:ring-2 focus-visible:ring-emerald-600 first:pt-0 last:pb-0 dark:hover:bg-emerald-950/20 dark:focus-visible:ring-emerald-400"><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${row.belowMinimum ? 'bg-[#ffd9d3] text-[#a62f24]' : 'bg-[#fff0e3] text-[#c24e00]'}`}><PackageSearch size={16} /></span><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#343832]">{row.productName}</p><p className="mt-0.5 truncate text-[10px] text-[#747a68]">{row.sku} · {row.locationName}</p></div><div className="text-right"><p className={`text-xs font-semibold ${row.belowMinimum ? 'text-[#b54742]' : 'text-[#c24e00]'}`}>{row.quantity} on hand</p><p className="text-[10px] text-[#747a68]">reorder at {row.reorderLevel}</p>{row.daysToStockout !== null ? <p className="text-[10px] text-[#747a68]">~{row.daysToStockout} days at recent use</p> : null}</div><span className="ml-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300" aria-hidden="true">→</span></Link>)}</div>}
+      <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.14em] text-[#c24e00]">Stock health</p><h2 id="inventory-alerts-title" className="mt-1 text-base font-semibold text-[#292d27]">Reorder watch</h2></div><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${total ? 'bg-[#ffe0b8] text-[#874400]' : 'bg-[#fff0e3] text-[#245d20]'}`} title="Product and location pairs at or below the reorder level">{!canView || unavailable ? '—' : `${total} alert${total === 1 ? '' : 's'}`}</span></div>
+      {!canView ? <div className="mt-5"><EmptyPanel>Your role does not include inventory viewing.</EmptyPanel></div> : unavailable ? <div className="mt-5"><EmptyPanel>Stock alerts could not be loaded. Refresh to try again.</EmptyPanel></div> : rows.length === 0 ? <div className="mt-5"><EmptyState compact title="No active products are currently at or below their reorder thresholds." /></div> : <div className="mt-4 divide-y divide-[var(--border-1)]">{rows.slice(0, 6).map((row) => <Link key={`${row.productId}:${row.locationId}`} href={canViewProducts ? `/dashboard/products/${row.productId}` : '/dashboard/inventory'} aria-label={canViewProducts ? `View ${row.productName} product details` : `View inventory for ${row.productName} at ${row.locationName}`} className="flex items-center gap-3 rounded-lg py-3 outline-none transition hover:bg-emerald-50/70 focus-visible:ring-2 focus-visible:ring-emerald-600 first:pt-0 last:pb-0 dark:hover:bg-emerald-950/20 dark:focus-visible:ring-emerald-400"><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${row.belowMinimum ? 'bg-[#ffd9d3] text-[#a62f24]' : 'bg-[#fff0e3] text-[#c24e00]'}`}><PackageSearch size={16} /></span><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#343832]">{row.productName}</p><p className="mt-0.5 truncate text-[10px] text-[#747a68]">{row.sku} · {row.locationName}</p></div><div className="text-right"><p className={`text-xs font-semibold ${row.belowMinimum ? 'text-[#b54742]' : 'text-[#c24e00]'}`}>{row.quantity} on hand</p><p className="text-[10px] text-[#747a68]">reorder at {Math.max(row.reorderLevel, row.minimumStock)}</p>{row.daysToStockout !== null ? <p className="text-[10px] text-[#747a68]">~{row.daysToStockout} days at recent use</p> : null}</div><span className="ml-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300" aria-hidden="true">→</span></Link>)}</div>}
     </section>
   );
 }
@@ -308,7 +312,7 @@ function humanizeStatus(status: string) {
 export function RecentActivity({ transactions, unavailableSources, currency }: { transactions: DashboardTransaction[]; unavailableSources: string[]; currency: string }) {
   return (
     <section className={lavenderPanel} aria-labelledby="recent-activity-title">
-      <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.14em] text-[#c24e00]">Latest records</p><h2 id="recent-activity-title" className="mt-1 text-base font-semibold text-[#292d27]">Recent activity</h2></div><span className="text-[11px] text-[#858880]">Latest 8</span></div>
+      <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.14em] text-[#c24e00]">Latest records</p><h2 id="recent-activity-title" className="mt-1 text-base font-semibold text-[#292d27]">Recent activity</h2></div><span className="text-[11px] text-[#858880]">Latest 8 · by time recorded</span></div>
       {unavailableSources.length > 0 ? <p className="mt-3 rounded-lg bg-[#fff8e9] px-3 py-2 text-[11px] text-[#8a6822] dark:bg-[var(--warning-soft)] dark:text-[var(--warning)]">Some activity sources could not be loaded ({unavailableSources.join(', ')}). Use refresh to try again.</p> : null}
       {transactions.length === 0 ? <div className="mt-4"><EmptyState compact title="No recent records are available for the permissions on this account." /></div> : <div className="mt-3 divide-y divide-[var(--border-1)]">{transactions.map((row) => { const config = activityConfig[row.type]; const Icon = config.icon; return <Link key={row.id} href={row.href} aria-label={`Open ${config.label.toLowerCase()} ${row.reference}`} className="flex items-center gap-3 rounded-lg py-3 outline-none transition hover:bg-violet-50/70 focus-visible:ring-2 focus-visible:ring-emerald-600 first:pt-1 dark:hover:bg-white/[0.03] dark:focus-visible:ring-emerald-400"><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${config.tone}`}><Icon size={16} /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><p className="truncate text-xs font-semibold text-[#30342e]">{row.reference}</p><span className={`text-[10px] font-semibold ${config.labelTone}`}>{config.label}</span></div><p className="truncate text-[11px] text-[#747a68]">{row.description} · {humanizeStatus(row.status)}</p><p className="truncate text-[10px] text-[#858880]">{row.locationName || 'Location not recorded'}</p></div><div className="shrink-0 text-right"><p className="text-xs font-semibold text-[#30342e]">{formatMoney(row.amount, currency)}</p><p className="mt-0.5 text-[10px] text-[#747a68]">{formatDate(row.date)}</p></div><span className="ml-1 text-xs font-semibold text-violet-700 dark:text-violet-300" aria-hidden="true">→</span></Link>; })}</div>}
     </section>

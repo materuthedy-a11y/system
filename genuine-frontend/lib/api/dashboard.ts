@@ -80,6 +80,13 @@ export interface LowStockRow {
   daysToStockout: number | null;
 }
 
+/** `total` counts product/location pairs; `productCount` distinct products; `locationCount` distinct locations. */
+export interface LowStockCounts {
+  total: number;
+  productCount?: number;
+  locationCount?: number;
+}
+
 export interface DashboardTransaction {
   id: string;
   type: 'sale' | 'purchase' | 'expense' | 'payment';
@@ -125,6 +132,7 @@ interface ExpenseRow {
   status: string;
   totalAmount: number;
   expenseDate: string;
+  createdAt?: string;
   locationName?: string | null;
   location?: { name?: string | null } | null;
 }
@@ -141,6 +149,7 @@ interface PaymentRow {
   status: string;
   amount: number | string;
   paymentDate: string;
+  createdAt?: string;
   locationName?: string | null;
 }
 
@@ -167,7 +176,7 @@ export const dashboardAPI = {
   },
 
   async getLowStock(limit = 8) {
-    const response = await apiClient.get<PageResponse<LowStockRow> & { total: number }>(
+    const response = await apiClient.get<PageResponse<LowStockRow> & LowStockCounts>(
       '/inventory/reports/low-stock',
       {
         params: {
@@ -177,9 +186,10 @@ export const dashboardAPI = {
         },
       },
     );
-    return unwrap<PageResponse<LowStockRow> & { total: number }>(response);
+    return unwrap<PageResponse<LowStockRow> & LowStockCounts>(response);
   },
 
+  /** Latest 8 records across sources by when they were recorded (`createdAt`), not by document date. */
   async getRecentTransactions(permissions: string[]) {
     const sources: Array<{ name: string; request: Promise<DashboardTransaction[]> }> = [];
 
@@ -206,19 +216,19 @@ export const dashboardAPI = {
     }
 
     if (permissions.includes('expenses.view')) {
-      sources.push({ name: 'expenses', request: loadPage<ExpenseRow>('/payments/expenses', { page: 1, limit: 8 }).then((rows) => rows.map((row) => ({
+      sources.push({ name: 'expenses', request: loadPage<ExpenseRow>('/payments/expenses', { page: 1, limit: 8, sortBy: 'createdAt' }).then((rows) => rows.map((row) => ({
         id: `expense:${row.id}`, type: 'expense' as const, reference: row.expenseNumber,
         description: row.categoryName, amount: row.totalAmount, status: row.status,
-        date: row.expenseDate, locationName: row.locationName || row.location?.name,
-        href: '/dashboard/reports?tab=finance',
+        date: row.createdAt || row.expenseDate, locationName: row.locationName || row.location?.name,
+        href: `/dashboard/expenses/${row.id}`,
       }))) });
     }
 
     if (permissions.includes('payments.view')) {
-      sources.push({ name: 'payments', request: loadPage<PaymentRow>('/payments', { page: 1, limit: 8 }).then((rows) => rows.map((row) => ({
+      sources.push({ name: 'payments', request: loadPage<PaymentRow>('/payments', { page: 1, limit: 8, sortBy: 'createdAt' }).then((rows) => rows.map((row) => ({
         id: `payment:${row.id}`, type: 'payment' as const, reference: row.paymentNumber,
         description: paymentSourceLabel(row),
-        amount: Number(row.amount), status: row.status, date: row.paymentDate, locationName: row.locationName,
+        amount: Number(row.amount), status: row.status, date: row.createdAt || row.paymentDate, locationName: row.locationName,
         href: paymentDestination(row, permissions),
       }))) });
     }
@@ -281,5 +291,5 @@ function paymentSourceLabel(row: PaymentRow) {
 function paymentDestination(row: PaymentRow, permissions: string[]) {
   if (row.poId && permissions.includes('purchases.view')) return `/dashboard/purchases/orders/${row.poId}`;
   if (row.invoiceId && permissions.includes('sales.view')) return `/dashboard/sales/invoices/${row.invoiceId}`;
-  return '/dashboard/reports?tab=finance';
+  return `/dashboard/finance/payments/${row.id}`;
 }

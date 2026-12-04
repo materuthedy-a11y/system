@@ -21,12 +21,12 @@ export class PurchaseOrderFilterDto {
 
   @IsOptional()
   @IsString()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Use a start date in YYYY-MM-DD format' })
   dateFrom?: string; // YYYY-MM-DD
 
   @IsOptional()
   @IsString()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Use an end date in YYYY-MM-DD format' })
   dateTo?: string;
 
   @IsOptional()

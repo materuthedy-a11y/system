@@ -5,9 +5,35 @@ import type { ChatFact } from '@/lib/api/copilot';
 type MessageBlock =
   | { type: 'heading'; text: string }
   | { type: 'paragraph'; text: string }
-  | { type: 'list'; items: string[] }
+  | { type: 'list'; items: string[]; ordered?: boolean }
   | { type: 'table'; headers: string[]; rows: string[][] }
   | { type: 'code'; text: string };
+
+const LIST_ITEM = /^\s*(?:[-*•]|\d{1,2}[.)])\s+/;
+const ORDERED_ITEM = /^\s*\d/;
+
+/** Convert stray HTML the model may emit into Markdown; fenced code is left untouched. */
+function sanitizeOutsideCode(content: string): string {
+  return content
+    .split(/(```[\s\S]*?```)/g)
+    .map((part, index) => (index % 2 === 1 ? part : sanitizeHtml(part)))
+    .join('');
+}
+
+function sanitizeHtml(text: string): string {
+  return text
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '\n- ')
+    .replace(/<\/(?:li|ul|ol|p|div|h[1-6])\s*>/gi, '\n')
+    .replace(/<p[^>]*>/gi, '\n\n')
+    .replace(/<\/?(?:b|strong)\s*>/gi, '**')
+    .replace(/<\/?(?:i|em)\s*>/gi, '*')
+    .replace(/<\/?[a-zA-Z][a-zA-Z0-9]*\b[^>]*>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>');
+}
 
 function pipeCells(line: string): string[] | null {
   const trimmed = line.trim();
@@ -25,7 +51,7 @@ function isTableSeparator(cells: string[]): boolean {
 }
 
 function parseBlocks(content: string): MessageBlock[] {
-  const lines = content.replace(/\r/g, '').split('\n');
+  const lines = sanitizeOutsideCode(content).replace(/\r/g, '').split('\n');
   const blocks: MessageBlock[] = [];
 
   for (let index = 0; index < lines.length;) {
@@ -61,13 +87,14 @@ function parseBlocks(content: string): MessageBlock[] {
       continue;
     }
 
-    if (/^\s*[-*]\s+/.test(lines[index])) {
+    if (LIST_ITEM.test(lines[index])) {
+      const ordered = ORDERED_ITEM.test(lines[index]);
       const items: string[] = [];
-      while (index < lines.length && /^\s*[-*]\s+/.test(lines[index])) {
-        items.push(lines[index].replace(/^\s*[-*]\s+/, '').trim());
+      while (index < lines.length && LIST_ITEM.test(lines[index])) {
+        items.push(lines[index].replace(LIST_ITEM, '').trim());
         index += 1;
       }
-      blocks.push({ type: 'list', items });
+      blocks.push({ type: 'list', items, ordered });
       continue;
     }
 
@@ -107,7 +134,7 @@ function parseBlocks(content: string): MessageBlock[] {
       lines[index].trim() &&
       !/^#{1,3}\s+/.test(lines[index].trim()) &&
       !/^\*\*.+\*\*$/.test(lines[index].trim()) &&
-      !/^\s*[-*]\s+/.test(lines[index]) &&
+      !LIST_ITEM.test(lines[index]) &&
       !lines[index].trim().startsWith('```') &&
       !pipeCells(lines[index])
     ) {
@@ -157,7 +184,7 @@ function inlineContent(text: string): ReactNode[] {
 
 export function ChatMessageContent({ content }: { content: string }) {
   return (
-    <div className="space-y-2 break-words [overflow-wrap:anywhere]">
+    <div className="w-full min-w-0 max-w-full space-y-2 break-words [overflow-wrap:anywhere]">
       {parseBlocks(content).map((block, index) => {
         if (block.type === 'heading') {
           return (
@@ -170,6 +197,15 @@ export function ChatMessageContent({ content }: { content: string }) {
           );
         }
         if (block.type === 'list') {
+          if (block.ordered) {
+            return (
+              <ol key={index} className="list-decimal space-y-1.5 pl-5 marker:font-semibold marker:text-emerald-700 dark:marker:text-emerald-400">
+                {block.items.map((item, itemIndex) => (
+                  <li key={itemIndex}>{inlineContent(item)}</li>
+                ))}
+              </ol>
+            );
+          }
           return (
             <ul key={index} className="space-y-1.5 pl-1">
               {block.items.map((item, itemIndex) => (
@@ -188,11 +224,11 @@ export function ChatMessageContent({ content }: { content: string }) {
           return (
             <div
               key={index}
-              className="overflow-hidden rounded-xl border border-[var(--border-1)] dark:border-white/10"
+              className="w-full min-w-0 max-w-full overflow-hidden rounded-xl border border-[var(--border-1)] dark:border-white/10"
             >
-              <div className="hidden overflow-x-auto sm:block">
-                <table className="w-full min-w-[520px] text-left text-xs">
-                  <thead className="bg-[var(--surface-2)] text-[10px] uppercase tracking-wide text-[var(--text-2)] dark:bg-white/[0.06] dark:text-white/65">
+              <div className="hidden max-w-full overflow-x-auto sm:block">
+                <table className="w-full min-w-[560px] text-left text-sm">
+                  <thead className="bg-[var(--surface-2)] text-[11px] uppercase tracking-wide text-[var(--text-2)] dark:bg-white/[0.06] dark:text-white/65">
                     <tr>
                       {block.headers.map((header, column) => (
                         <th key={column} scope="col" className="px-3 py-2.5 font-bold">
@@ -208,7 +244,7 @@ export function ChatMessageContent({ content }: { content: string }) {
                         className="odd:bg-white even:bg-[var(--surface-2)] dark:odd:bg-transparent dark:even:bg-white/[0.03]"
                       >
                         {row.map((cell, column) => (
-                          <td key={column} className="px-3 py-2.5 align-top">
+                          <td key={column} className="min-w-0 break-words px-3 py-2.5 align-top [overflow-wrap:anywhere]">
                             {inlineContent(cell)}
                           </td>
                         ))}
@@ -217,15 +253,17 @@ export function ChatMessageContent({ content }: { content: string }) {
                   </tbody>
                 </table>
               </div>
-              <div className="divide-y divide-[var(--border-1)] sm:hidden dark:divide-white/10">
+              <div className="min-w-0 divide-y divide-[var(--border-1)] sm:hidden dark:divide-white/10">
                 {block.rows.map((row, rowIndex) => (
-                  <dl key={rowIndex} className="grid gap-2 bg-white p-3 dark:bg-transparent">
+                  <dl key={rowIndex} className="grid min-w-0 gap-3 bg-white p-3 dark:bg-transparent">
                     {row.map((cell, column) => (
-                      <div key={column} className="flex items-start justify-between gap-3">
-                        <dt className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-3)] dark:text-white/55">
+                      <div key={column} className="min-w-0">
+                        <dt className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--text-3)] dark:text-white/55">
                           {block.headers[column] || 'Details'}
                         </dt>
-                        <dd className="min-w-0 text-right font-medium">{inlineContent(cell)}</dd>
+                        <dd className="min-w-0 break-words text-sm leading-5 font-medium [overflow-wrap:anywhere]">
+                          {inlineContent(cell)}
+                        </dd>
                       </div>
                     ))}
                   </dl>

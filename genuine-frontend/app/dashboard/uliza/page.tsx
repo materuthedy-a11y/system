@@ -9,6 +9,7 @@ import { getApiError } from '@/lib/api';
 import { notify } from '@/components/ui/AppToaster';
 import { AssistantResponse } from '@/components/uliza/ChatMessageContent';
 import { AskAttachmentPicker } from '@/components/uliza/AskAttachmentPicker';
+import { pickSubtitle, shuffle, timeGreeting } from '@/components/uliza/welcome';
 
 const surface = 'rounded-2xl border border-[var(--border-1)] bg-white shadow-sm dark:border-white/10 dark:bg-[var(--surface-1)]';
 type UiMessage = ChatMessage & Partial<Pick<ChatResult, 'sources' | 'followUps' | 'dataPeriod' | 'facts'>>;
@@ -22,6 +23,7 @@ export default function UlizaPage() {
   const brand = useBusinessProfileStore((s) => s.brand);
   const [logoFailed, setLogoFailed] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [welcomeLine, setWelcomeLine] = useState(pickSubtitle);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | undefined>();
   const [showHistory, setShowHistory] = useState(false);
@@ -32,9 +34,13 @@ export default function UlizaPage() {
 
   useEffect(() => {
     void copilotAPI.status().then((s) => setProvider(s.provider)).catch(() => undefined);
-    void copilotAPI.suggestions().then((s) => setSuggestions(s.suggestions)).catch(() => undefined);
+    void copilotAPI.suggestions().then((s) => setSuggestions(shuffle(s.suggestions))).catch(() => undefined);
     refreshConversations();
   }, []);
+
+  useEffect(() => {
+    if (messages.length === 0) setWelcomeLine(pickSubtitle());
+  }, [messages.length]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, loading]);
 
@@ -89,13 +95,13 @@ export default function UlizaPage() {
   };
 
   return (
-    <main className="mx-auto flex min-h-[calc(100vh-8rem)] w-full max-w-3xl flex-col gap-4 p-4 sm:p-6">
-      <header className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+    <main className="mx-auto flex h-[calc(100dvh-8rem)] min-h-[320px] w-full min-w-0 max-w-[1600px] flex-col gap-4 p-0 md:h-[calc(100dvh-9rem)] lg:h-[calc(100dvh-12rem)]">
+      <header className="flex min-w-0 items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <AskAvatar logoUrl={brand?.logoUrl} name={brand?.name} size={22} logoFailed={logoFailed} onError={() => setLogoFailed(true)} />
-          <div>
+          <div className="min-w-0">
             <h1 className="text-lg font-bold text-[var(--text-1)] dark:text-white">Ask</h1>
-            <p className="text-xs text-[var(--text-3)] dark:text-white/55">
+            <p className="truncate text-xs text-[var(--text-3)] dark:text-white/55">
               Ask · your business assistant · {provider === 'rules-engine' ? 'offline mode' : 'AI mode'}
             </p>
           </div>
@@ -112,9 +118,9 @@ export default function UlizaPage() {
         </div>
       </header>
 
-      <div className="flex flex-1 gap-4">
+      <div className="flex min-h-0 min-w-0 flex-1 gap-4">
       {showHistory && (
-        <aside className={`${surface} flex w-full max-w-xs shrink-0 flex-col overflow-hidden`} aria-label="Chat history">
+        <aside className={`${surface} flex w-full min-w-0 max-w-none flex-col overflow-hidden md:w-72 md:max-w-xs md:shrink-0`} aria-label="Chat history">
           <div className="flex items-center justify-between border-b border-[var(--border-1)] px-4 py-3 dark:border-white/10">
             <span className="text-sm font-semibold text-[var(--text-1)] dark:text-white">Chats</span>
             <button type="button" onClick={() => setShowHistory(false)} aria-label="Close history"
@@ -144,16 +150,17 @@ export default function UlizaPage() {
         </aside>
       )}
 
-      <section className={`${surface} flex min-w-0 flex-1 flex-col overflow-hidden`} aria-label="Chat">
-        <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+      <section className={`${surface} ${showHistory ? 'hidden md:flex' : 'flex'} min-h-0 min-w-0 flex-1 flex-col overflow-hidden`} aria-label="Chat">
+        <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden p-3 sm:p-6">
           {messages.length === 0 && (
             <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
               <AskAvatar logoUrl={brand?.logoUrl} name={brand?.name} size={40} />
               <div>
-                <p className="font-semibold text-[var(--text-1)] dark:text-white">Hello!</p>
-                <p className="mt-1 max-w-sm text-sm text-[var(--text-3)] dark:text-white/55">
-                  Ask me anything about your sales, stock, expenses, customers or cash flow — I answer from your real business data.
+                <p className="font-semibold text-[var(--text-1)] dark:text-white">
+                  {timeGreeting()}
+                  {brand?.name ? `, ${brand.name}` : ''}
                 </p>
+                <p className="mt-1 max-w-sm text-sm text-[var(--text-3)] dark:text-white/55">{welcomeLine}</p>
               </div>
               <div className="flex max-w-lg flex-wrap justify-center gap-2">
                 {suggestions.map((s) => (
@@ -166,8 +173,8 @@ export default function UlizaPage() {
             </div>
           )}
           {messages.map((m, i) => (
-            <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-              <div className={`max-w-[92%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[85%] ${
+            <div key={i} className={`flex min-w-0 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+              <div className={`min-w-0 max-w-[92%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[85%] ${
                 m.role === 'user'
                   ? 'whitespace-pre-wrap bg-emerald-800 text-white dark:bg-emerald-700'
                   : 'border border-[var(--border-1)] bg-[var(--surface-2)] text-[var(--text-1)] dark:border-white/10 dark:bg-white/[0.05] dark:text-white/90'

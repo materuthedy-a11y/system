@@ -1,9 +1,10 @@
 import { Type } from 'class-transformer';
-import { IsIn, IsOptional, IsString, Max, Min, IsInt, IsNumber } from 'class-validator';
+import { IsIn, IsOptional, IsString, Max, Min, IsInt, IsNumber, MaxLength } from 'class-validator';
 
 export class SalesInvoiceFilterDto {
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   search?: string;
 
   @IsOptional()
@@ -59,6 +60,7 @@ export class SalesInvoiceFilterDto {
 export class SalesPaymentDto {
   @IsOptional()
   @IsString()
+  @MaxLength(80)
   paymentNumber?: string;
 
   @Type(() => Number)
@@ -71,23 +73,28 @@ export class SalesPaymentDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(40)
   paymentDate?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   reference?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(1000)
   notes?: string;
 }
 
 export class SalesCancelDto {
   @IsString()
+  @MaxLength(500)
   reason: string;
 }
 
 export class SalesRejectDto {
   @IsString()
+  @MaxLength(500)
   reason: string;
 }

@@ -178,9 +178,10 @@ export class PurchaseController {
   @ApiResponse({ status: 200, type: [GRNResponseDto] })
   async getAllGRNs(
     @Business() businessId: string,
+    @UserId() userId: string,
     @Query('purchaseOrderId') poId?: string,
   ): Promise<GRNResponseDto[]> {
-    return this.purchaseService.getAllGRNs(businessId, poId);
+    return this.purchaseService.getAllGRNs(businessId, userId, poId);
   }
 
   @Get('grn/:id')
@@ -189,9 +190,10 @@ export class PurchaseController {
   @ApiResponse({ status: 200, type: GRNResponseDto })
   async getGRNById(
     @Business() businessId: string,
+    @UserId() userId: string,
     @Param('id', new ParseUUIDPipe()) grnId: string,
   ): Promise<GRNResponseDto> {
-    return this.purchaseService.getGRNById(businessId, grnId);
+    return this.purchaseService.getGRNById(businessId, grnId, userId);
   }
 
   @Put('grn/:id')
@@ -271,9 +273,10 @@ export class PurchaseController {
   @ApiResponse({ status: 200, type: [PurchaseReturnResponseDto] })
   async getAllPurchaseReturns(
     @Business() businessId: string,
+    @UserId() userId: string,
     @Query('purchaseOrderId') poId?: string,
   ): Promise<PurchaseReturnResponseDto[]> {
-    return this.purchaseService.getAllPurchaseReturns(businessId, poId);
+    return this.purchaseService.getAllPurchaseReturns(businessId, userId, poId);
   }
 
   @Get('returns/:id')
@@ -282,9 +285,10 @@ export class PurchaseController {
   @ApiResponse({ status: 200, type: PurchaseReturnResponseDto })
   async getPurchaseReturnById(
     @Business() businessId: string,
+    @UserId() userId: string,
     @Param('id', new ParseUUIDPipe()) returnId: string,
   ): Promise<PurchaseReturnResponseDto> {
-    return this.purchaseService.getPurchaseReturnById(businessId, returnId);
+    return this.purchaseService.getPurchaseReturnById(businessId, returnId, userId);
   }
 
   @Post('returns/:id/approve')

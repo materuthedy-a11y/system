@@ -79,7 +79,7 @@ export function SupplierForm({ supplier }: { supplier?: Supplier }) {
     setLoading(true);
     try {
       const result = supplier ? await suppliersAPI.update(supplier.id, payload) : await suppliersAPI.create(payload);
-      notify.success(supplier ? 'Supplier changes saved.' : canView ? 'Supplier created.' : 'Supplier created. Saved suppliers remain hidden without suppliers.view.');
+      notify.success(supplier ? 'Supplier changes saved.' : canView ? 'Supplier created.' : 'Supplier created. Your account cannot view saved suppliers, so it will not appear in your list.');
       if (supplier || canView) router.replace(`/dashboard/suppliers/${result.id}`);
       else setForm(empty);
     } catch (cause) { setError(getApiError(cause, supplier ? 'Could not save supplier changes.' : 'Could not create the supplier.')); }

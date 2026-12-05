@@ -99,12 +99,12 @@ export default function ExpenseForm({ mode, expense }: { mode: 'create' | 'edit'
     setSaving(true);
     try {
       const saved = mode === 'create' ? await expensesAPI.create(payload) : await expensesAPI.update(expense!.id, payload);
-      notify.success(mode === 'create' ? permissions.includes('expenses.view') ? 'Expense draft created.' : 'Expense draft created. Saved expenses remain hidden without expenses.view.' : 'Expense draft updated.');
+      notify.success(mode === 'create' ? permissions.includes('expenses.view') ? 'Expense draft created.' : 'Expense draft created. Your account cannot view saved expenses, so it will not appear in your list.' : 'Expense draft updated.');
       if (mode === 'edit' || permissions.includes('expenses.view')) router.push(`/dashboard/expenses/${saved.id}`);
       else {
         setExpenseDate(inputDate()); setDescription(''); setReference(''); setSupplierId(''); setAttachmentUrl('');
         setPaymentMethodId(''); setNotes(''); setBudgetCode(''); setItems([newItem()]);
-        setErrorState('Draft created. Your role can create expenses but cannot open saved drafts; ask an administrator for expenses.view if you need to review them.');
+        setErrorState('Draft created. Your role can create expenses but cannot open saved drafts; ask your administrator for access to view expenses if you need to review them.');
       }
     } catch (cause) { const message = getApiError(cause, mode === 'create' ? 'Could not create this expense.' : 'Could not save this expense.'); setError(message); notify.error(message); }
     finally { setSaving(false); }

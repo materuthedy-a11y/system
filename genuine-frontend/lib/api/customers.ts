@@ -90,12 +90,13 @@ export interface CustomerStatement {
   sales: number;
   payments: number;
   returns: number;
+  refunds?: number;
   closingBalance: number;
   invoices: Array<{
     date: string;
     invoiceNumber: string;
     amount: number;
-    type: 'SALE' | 'PAYMENT' | 'RETURN';
+    type: 'SALE' | 'PAYMENT' | 'RETURN' | 'REFUND';
   }>;
 }
 

@@ -20,11 +20,19 @@ function niceDevice(userAgent: string | null) {
 
 const MODULE_LABELS: Record<string, string> = {
   AskAI: 'Ask AI', SalesInvoice: 'Sales', Payment: 'Payments', SalesReturn: 'Returns',
-  PurchaseOrder: 'Purchases', Expense: 'Expenses', Product: 'Products',
-  Customer: 'Customers', Supplier: 'Suppliers', InventoryAdjustment: 'Inventory',
-  StockTransfer: 'Transfers', ReminderLog: 'Collections', CustomerReminderPreference: 'Collections',
-  ReminderSchedule: 'Collections', BusinessSettings: 'Settings', User: 'Team',
-  Role: 'Roles', Permission: 'Permissions', Notification: 'Notifications',
+  PurchaseOrder: 'Purchases', PurchaseReturn: 'Purchase returns', Expense: 'Expenses',
+  ExpenseCategory: 'Expense categories', Product: 'Products', PRODUCT: 'Products',
+  Customer: 'Customers', CUSTOMER: 'Customers', CUSTOMER_ACTIVITY: 'Customer activity',
+  Supplier: 'Suppliers', SUPPLIER: 'Suppliers', InventoryAdjustment: 'Inventory',
+  StockTransfer: 'Transfers', StockAdjustment: 'Stock adjustments', PhysicalCount: 'Stock counts',
+  GoodsReceivedNote: 'Goods received', Location: 'Locations',
+  ReminderLog: 'Collections', CustomerReminderPreference: 'Collections',
+  ReminderSchedule: 'Collections', BusinessSettings: 'Settings', Business: 'Business',
+  BusinessExchangeRate: 'Exchange rates', AccountingPeriod: 'Periods',
+  PaymentMethod: 'Payment methods', TaxRate: 'Tax rates',
+  User: 'Team', UserProfile: 'Profile', Role: 'Roles', Permission: 'Permissions',
+  Notification: 'Notifications', EmailConfig: 'Email settings', SMSConfig: 'SMS settings',
+  BRAND: 'Brands', CATEGORY: 'Categories', UNIT: 'Units',
 };
 function moduleLabel(module: string) {
   if (MODULE_LABELS[module]) return MODULE_LABELS[module];

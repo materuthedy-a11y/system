@@ -647,43 +647,69 @@ export class CustomerService {
       businessId,
       customerId,
       status: { in: ['RECORDED', 'VERIFIED', 'RECONCILED', 'COMPLETED'] },
+      NOT: { referenceType: 'SalesReturn' },
     };
-    const [periodSales, priorSales, periodPayments, priorPayments, periodReturns, priorReturns] =
-      await Promise.all([
-        this.prisma.salesInvoice.findMany({
-          where: { ...invoiceFilter, issuedDate: { gte: startDate, lt: endDate } },
-          select: { invoiceNumber: true, totalAmount: true, issuedDate: true },
-        }),
-        this.prisma.salesInvoice.aggregate({
-          where: { ...invoiceFilter, issuedDate: { lt: startDate } },
-          _sum: { totalAmount: true },
-        }),
-        this.prisma.payment.findMany({
-          where: { ...paymentFilter, paymentDate: { gte: startDate, lt: endDate } },
-          select: { paymentNumber: true, amount: true, paymentDate: true },
-        }),
-        this.prisma.payment.aggregate({
-          where: { ...paymentFilter, paymentDate: { lt: startDate } },
-          _sum: { amount: true },
-        }),
-        this.prisma.salesReturn.findMany({
-          where: { ...returnFilter, returnDate: { gte: startDate, lt: endDate } },
-          select: { returnNumber: true, totalAmount: true, returnDate: true },
-        }),
-        this.prisma.salesReturn.aggregate({
-          where: { ...returnFilter, returnDate: { lt: startDate } },
-          _sum: { totalAmount: true },
-        }),
-      ]);
+    // Return refunds are money paid back to the customer: they raise the balance, not lower it.
+    const refundFilter = {
+      businessId,
+      customerId,
+      status: { in: ['RECORDED', 'VERIFIED', 'RECONCILED', 'COMPLETED'] },
+      referenceType: 'SalesReturn',
+    };
+    const [
+      periodSales,
+      priorSales,
+      periodPayments,
+      priorPayments,
+      periodReturns,
+      priorReturns,
+      periodRefunds,
+      priorRefunds,
+    ] = await Promise.all([
+      this.prisma.salesInvoice.findMany({
+        where: { ...invoiceFilter, issuedDate: { gte: startDate, lt: endDate } },
+        select: { invoiceNumber: true, totalAmount: true, issuedDate: true },
+      }),
+      this.prisma.salesInvoice.aggregate({
+        where: { ...invoiceFilter, issuedDate: { lt: startDate } },
+        _sum: { totalAmount: true },
+      }),
+      this.prisma.payment.findMany({
+        where: { ...paymentFilter, paymentDate: { gte: startDate, lt: endDate } },
+        select: { paymentNumber: true, amount: true, paymentDate: true },
+      }),
+      this.prisma.payment.aggregate({
+        where: { ...paymentFilter, paymentDate: { lt: startDate } },
+        _sum: { amount: true },
+      }),
+      this.prisma.salesReturn.findMany({
+        where: { ...returnFilter, returnDate: { gte: startDate, lt: endDate } },
+        select: { returnNumber: true, totalAmount: true, returnDate: true },
+      }),
+      this.prisma.salesReturn.aggregate({
+        where: { ...returnFilter, returnDate: { lt: startDate } },
+        _sum: { totalAmount: true },
+      }),
+      this.prisma.payment.findMany({
+        where: { ...refundFilter, paymentDate: { gte: startDate, lt: endDate } },
+        select: { paymentNumber: true, amount: true, paymentDate: true },
+      }),
+      this.prisma.payment.aggregate({
+        where: { ...refundFilter, paymentDate: { lt: startDate } },
+        _sum: { amount: true },
+      }),
+    ]);
     const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
     const sales = roundMoney(periodSales.reduce((sum, row) => sum + row.totalAmount, 0));
     const totalPayments = roundMoney(periodPayments.reduce((sum, row) => sum + row.amount, 0));
     const returns = roundMoney(periodReturns.reduce((sum, row) => sum + row.totalAmount, 0));
+    const refunds = roundMoney(periodRefunds.reduce((sum, row) => sum + row.amount, 0));
     const openingBalance = roundMoney(
       (customer.openingBalance || 0) +
         (priorSales._sum.totalAmount || 0) -
         (priorPayments._sum.amount || 0) -
-        (priorReturns._sum.totalAmount || 0),
+        (priorReturns._sum.totalAmount || 0) +
+        (priorRefunds._sum.amount || 0),
     );
     const entries: CustomerStatementDto['invoices'] = [
       ...periodSales
@@ -706,6 +732,12 @@ export class CustomerService {
         amount: row.totalAmount,
         type: 'RETURN' as const,
       })),
+      ...periodRefunds.map((row) => ({
+        date: row.paymentDate,
+        invoiceNumber: row.paymentNumber,
+        amount: row.amount,
+        type: 'REFUND' as const,
+      })),
     ].sort(
       (a, b) =>
         a.date.getTime() - b.date.getTime() || a.invoiceNumber.localeCompare(b.invoiceNumber),
@@ -722,7 +754,8 @@ export class CustomerService {
       sales,
       payments: totalPayments,
       returns,
-      closingBalance: roundMoney(openingBalance + sales - totalPayments - returns),
+      refunds,
+      closingBalance: roundMoney(openingBalance + sales - totalPayments - returns + refunds),
       invoices: entries,
     };
   }
@@ -868,7 +901,10 @@ export class CustomerService {
         },
         _sum: { totalAmount: true },
       }),
-      this.prisma.payment.aggregate({
+      // Money the customer paid in and money paid back to them (return refunds) move the
+      // balance in opposite directions, so they are summed separately.
+      this.prisma.payment.groupBy({
+        by: ['referenceType'],
         where: {
           businessId,
           customerId,
@@ -898,7 +934,14 @@ export class CustomerService {
     ]);
     return {
       totalSales: sales._sum.totalAmount || 0,
-      totalPaid: payments._sum.amount || 0,
+      // Net of refunds: a refund gives back money the customer had paid.
+      totalPaid:
+        payments
+          .filter((row) => row.referenceType !== 'SalesReturn')
+          .reduce((sum, row) => sum + (row._sum.amount || 0), 0) -
+        payments
+          .filter((row) => row.referenceType === 'SalesReturn')
+          .reduce((sum, row) => sum + (row._sum.amount || 0), 0),
       totalReturned: returns._sum.totalAmount || 0,
       lastSaleDate: lastSale._max.issuedDate || undefined,
     };

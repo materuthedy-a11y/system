@@ -23,11 +23,13 @@ export class CustomerStatementDto {
   sales: number;
   payments: number;
   returns: number;
+  /** Return refunds paid back to the customer (raise the balance). */
+  refunds: number;
   closingBalance: number;
   invoices: {
     date: Date;
     invoiceNumber: string;
     amount: number;
-    type: 'SALE' | 'PAYMENT' | 'RETURN';
+    type: 'SALE' | 'PAYMENT' | 'RETURN' | 'REFUND';
   }[];
 }

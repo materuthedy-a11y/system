@@ -23,18 +23,25 @@ export interface ConversationDetail extends ConversationSummary {
   messages: Array<ChatMessage & { createdAt: string }>;
 }
 
+const MAX_HISTORY_MESSAGES = 10;
+const MAX_HISTORY_MESSAGE_LENGTH = 2000;
+
 export const copilotAPI = {
   status: () => apiClient.get('/copilot/status').then((r) => unwrap<{ assistant: string; provider: string; llmConfigured: boolean }>(r)),
   suggestions: () => apiClient.get('/copilot/suggestions').then((r) => unwrap<{ suggestions: string[] }>(r)),
   chat: (message: string, history: ChatMessage[], files: File[] = [], conversationId?: string) => {
+    const safeHistory = history.slice(-MAX_HISTORY_MESSAGES).map(({ role, content }) => ({
+      role,
+      content: content.slice(0, MAX_HISTORY_MESSAGE_LENGTH),
+    }));
     if (!files.length) {
       return apiClient
-        .post('/copilot/chat', { message, history, conversationId })
+        .post('/copilot/chat', { message, history: safeHistory, conversationId })
         .then((r) => unwrap<ChatResult>(r));
     }
     const body = new FormData();
     body.append('message', message);
-    body.append('history', JSON.stringify(history));
+    body.append('history', JSON.stringify(safeHistory));
     if (conversationId) body.append('conversationId', conversationId);
     files.forEach((file) => body.append('files', file));
     return apiClient

@@ -295,6 +295,10 @@ export function ProductForm({
       notify.error('Selling price cannot be less than buying price.');
       return;
     }
+    if (form.wholesalePrice.trim() !== '' && Number(form.wholesalePrice) < buyingPrice) {
+      notify.error('Wholesale price cannot be less than buying price.');
+      return;
+    }
     if (!Number.isInteger(minimumStock) || !Number.isInteger(reorderLevel)) {
       notify.error('Minimum stock and reorder level must be whole numbers.');
       return;
@@ -394,7 +398,7 @@ export function ProductForm({
       const saved = productId
         ? await productsAPI.update(productId, updateInput)
         : await productsAPI.create(input);
-      notify.success(productId ? 'Product updated.' : permissions.includes('products.view') ? 'Product created.' : 'Product created. Saved products remain hidden without products.view.');
+      notify.success(productId ? 'Product updated.' : permissions.includes('products.view') ? 'Product created.' : 'Product created. Your account cannot view saved products, so it will not appear in your list.');
       onSuccess(saved);
       if (!productId && !permissions.includes('products.view')) {
         const firstUnit = units[0];
@@ -506,8 +510,7 @@ export function ProductForm({
       <section className="rounded-2xl border border-[var(--border-1)] bg-white p-4 shadow-sm sm:p-6">
         <h2 className="text-base font-bold text-[var(--text-1)]">Product identity</h2>
         <p className="mt-1 text-sm text-[var(--text-3)]">
-          SKU is unique within this business; barcode uniqueness is enforced globally by the current
-          data model.
+          SKU and barcode must each be unique within this business (SKU ignores upper/lower case).
         </p>
         <div className="mt-5 grid min-w-0 gap-4 sm:grid-cols-2">
           <label className={labelClass}>

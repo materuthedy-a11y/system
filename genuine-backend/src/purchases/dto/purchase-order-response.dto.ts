@@ -39,6 +39,7 @@ export class PurchaseOrderResponseDto {
   balanceDue: number;
   orderDate: Date;
   expectedDeliveryDate?: Date;
+  createdBy?: string;
   approvedBy?: string;
   approvedAt?: Date;
   cancelledBy?: string;

@@ -3598,6 +3598,10 @@ export class AnalyticsService {
     });
     const timeZone = owner?.business?.timezone || 'Africa/Dar_es_Salaam';
     const dayOf = (date: Date) => businessLocalDay(date, timeZone);
+    // System/noise events (report views, sessions, authz checks) are excluded in
+    // the query itself — otherwise they flood the newest rows and `take` would
+    // cut off every genuine action, leaving only Ask AI visible.
+    const NOISE_ENTITY_TYPES = ['AnalyticsReport', 'UserSession', 'Authorization'];
     const [sessions, actions, copilotMessages] = await Promise.all([
       this.prisma.userSession.findMany({
         where: { userId, createdAt: { gte: since } },
@@ -3606,9 +3610,13 @@ export class AnalyticsService {
         select: { id: true, createdAt: true, ipAddress: true, userAgent: true },
       }),
       this.prisma.auditLog.findMany({
-        where: { userId, createdAt: { gte: since } },
+        where: {
+          userId,
+          createdAt: { gte: since },
+          entityType: { notIn: NOISE_ENTITY_TYPES },
+        },
         orderBy: { createdAt: 'desc' },
-        take: 200,
+        take: 2000,
         select: {
           id: true,
           createdAt: true,
@@ -3638,9 +3646,7 @@ export class AnalyticsService {
         .catch(() => [] as Array<{ id: string; createdAt: Date; content: string }>),
     ]);
 
-    // System/noise events are excluded so modules reflect real work activity.
-    const NOISE_ENTITY_TYPES = new Set(['AnalyticsReport', 'UserSession', 'Authorization']);
-    const meaningful = actions.filter((row) => !NOISE_ENTITY_TYPES.has(row.entityType));
+    const meaningful = actions;
 
     const byDay = new Map<string, number>();
     const byModule = new Map<string, number>();

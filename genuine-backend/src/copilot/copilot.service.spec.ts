@@ -171,6 +171,38 @@ describe('CopilotService (Uliza)', () => {
     );
   });
 
+  it('generates follow-up chips from the answer via the LLM', async () => {
+    const tools = { execute: jest.fn() } as unknown as CopilotTools;
+    const llm = {
+      configured: true,
+      providerName: 'openai-compatible:test',
+      chat: jest.fn(async (messages: LlmMessage[]) => {
+        const last = messages[messages.length - 1];
+        if (
+          last.role === 'user' &&
+          typeof last.content === 'string' &&
+          last.content.startsWith('Business question:')
+        ) {
+          return {
+            role: 'assistant',
+            content: '["What changed since last month?","Which items need reordering?"]',
+          };
+        }
+        return { role: 'assistant', content: 'Here is your sales answer.' };
+      }),
+      toolSchemas: jest.fn(() => []),
+    } as unknown as LlmProvider;
+    const service = new CopilotService(tools, llm, prismaMock);
+
+    const res = await service.chat(ctx.businessId, ctx.userId, 'How were sales?');
+
+    expect(res.answer).toBe('Here is your sales answer.');
+    expect(res.followUps).toEqual([
+      'What changed since last month?',
+      'Which items need reordering?',
+    ]);
+  });
+
   it('does not send attachments through the rules engine', async () => {
     const { service, tools } = makeService();
 

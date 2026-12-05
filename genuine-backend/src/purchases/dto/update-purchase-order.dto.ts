@@ -9,8 +9,10 @@ import {
   Max,
   IsBoolean,
   MaxLength,
+  Validate,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { ExclusivePurchaseTaxInputsConstraint } from './create-purchase-order.dto';
 
 export class UpdatePurchaseOrderItemDto {
   @IsOptional()
@@ -81,6 +83,7 @@ export class UpdatePurchaseOrderDto {
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
+  @Validate(ExclusivePurchaseTaxInputsConstraint)
   taxAmount?: number;
 
   @IsOptional()

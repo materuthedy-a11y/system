@@ -1,5 +1,6 @@
 'use client';
 
+import { useToastedError } from '@/components/ui/AppToaster';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, ArrowRight, ClipboardList, Loader2, PackageCheck, Plus, RefreshCw, RotateCcw, Search } from 'lucide-react';
@@ -35,9 +36,9 @@ export default function PurchasesPage() {
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [supplierOptions, setSupplierOptions] = useState<Array<{ id: string; name: string }>>([]);
   const [locationOptions, setLocationOptions] = useState<Array<{ id: string; name: string }>>([]);
-  const [supplierOptionsError, setSupplierOptionsError] = useState('');
+  const [supplierOptionsError, setSupplierOptionsError] = useToastedError();
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useToastedError();
   const load = useCallback(async () => {
     if (!canView) { setLoading(false); return; }
     if (dateFrom && dateTo && dateFrom > dateTo) {
@@ -53,7 +54,7 @@ export default function PurchasesPage() {
       setOrders(po.data); setTotal(po.total); setGrns(notes); setReturns(ret);
     } catch (e) { setError(getApiError(e, 'Could not load purchase records.')); }
     finally { setLoading(false); }
-  }, [canView, search, status, supplierId, locationId, dateFrom, dateTo, sortBy, sortOrder, page]);
+  }, [canView, search, status, supplierId, locationId, dateFrom, dateTo, sortBy, sortOrder, page, setError]);
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
@@ -70,7 +71,7 @@ export default function PurchasesPage() {
       if (active) setSupplierOptionsError(getApiError(e, 'Could not load supplier or location filters.'));
     });
     return () => { active = false; };
-  }, [canView]);
+  }, [canView, setSupplierOptionsError]);
 
   const refreshWithBrandLoader = async () => {
     window.dispatchEvent(new Event('genuine:workspace-refresh-start'));
@@ -78,7 +79,7 @@ export default function PurchasesPage() {
     finally { window.dispatchEvent(new Event('genuine:workspace-refresh-end')); }
   };
 
-  if (!canView) return <section className="mx-auto max-w-2xl rounded-2xl border border-[#efd4cf] bg-white p-7 text-center"><AlertCircle className="mx-auto h-8 w-8 text-[#a63832]"/><h1 className="mt-3 text-xl font-semibold">Purchases access required</h1><p className="mt-2 text-sm text-[var(--text-3)]">Your account does not have the <code>purchases.view</code> permission.</p></section>;
+  if (!canView) return <section className="mx-auto max-w-2xl rounded-2xl border border-[#efd4cf] bg-white p-7 text-center"><AlertCircle className="mx-auto h-8 w-8 text-[#a63832]"/><h1 className="mt-3 text-xl font-semibold">Purchases access required</h1><p className="mt-2 text-sm text-[var(--text-3)]">Your account is not allowed to view purchases. Ask your administrator for access.</p></section>;
   const pageCount = Math.max(1, Math.ceil(total / 20));
   return <div className="mx-auto w-full max-w-7xl min-w-0 space-y-6">
     <header className="flex flex-col gap-4 rounded-2xl border border-[var(--border-1)] bg-white p-5 shadow-sm sm:flex-row sm:items-end sm:justify-between sm:p-7">

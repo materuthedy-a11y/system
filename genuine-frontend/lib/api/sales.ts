@@ -116,6 +116,14 @@ export interface SalesReturnItem {
   notes?: string;
 }
 
+export interface SettleSalesReturnInput {
+  resolution: 'REFUND' | 'CREDIT';
+  amount?: number;
+  paymentMethodId?: string;
+  reference?: string;
+  notes?: string;
+}
+
 export interface SalesReturn {
   id: string;
   businessId: string;
@@ -287,7 +295,7 @@ export interface CustomerStatement {
   payments: number;
   returns: number;
   closingBalance: number;
-  invoices: Array<{ date: string; invoiceNumber: string; amount: number; type: 'SALE' | 'PAYMENT' | 'RETURN' }>;
+  invoices: Array<{ date: string; invoiceNumber: string; amount: number; type: 'SALE' | 'PAYMENT' | 'RETURN' | 'REFUND' }>;
 }
 
 function queryString(filters: object = {}) {
@@ -390,6 +398,12 @@ export const salesAPI = {
   async receiveReturn(id: string) {
     return unwrap<SalesReturn>(
       await apiClient.post(`/sales/returns/${encodeURIComponent(id)}/receive`, {}),
+    );
+  },
+  /** Refund the customer's credit from a received return, or keep it on their account. */
+  async settleReturn(id: string, input: SettleSalesReturnInput) {
+    return unwrap<SalesReturn>(
+      await apiClient.post(`/sales/returns/${encodeURIComponent(id)}/settle`, input),
     );
   },
   async rejectReturn(id: string, reason: string) {

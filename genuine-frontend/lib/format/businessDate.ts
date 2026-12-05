@@ -85,17 +85,26 @@ export function formatBusinessDate(value?: string | Date | null) {
 }
 
 /**
- * Format a business calendar date stored as a UTC day boundary. Invoice dates
- * and due dates are calendar days, not instants; applying the business timezone
- * to an end-of-day UTC value can incorrectly display the following day.
+ * Business calendar day (YYYY-MM-DD) of an invoice/due date. Dates are stored as business-local
+ * day boundaries (00:00 EAT = 21:00Z the day before), so they are read in the business time zone.
+ * Older due dates were stored as 23:59:59.999Z (end of the UTC day); those keep their UTC day,
+ * which the business time zone would otherwise push to the following day.
  */
-export function formatBusinessCalendarDate(value?: string | Date | null) {
-  if (!value) return '—';
+export function businessCalendarDay(value?: string | Date | null): string | null {
+  if (!value) return null;
   const raw = value instanceof Date ? value.toISOString() : value;
-  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/);
-  if (!match) return formatBusinessDate(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const legacyEndOfUtcDay = raw.match(/^(\d{4}-\d{2}-\d{2})T23:59:59(?:\.999)?Z$/);
+  if (legacyEndOfUtcDay) return legacyEndOfUtcDay[1];
+  const parts = getParts(raw, readSettings().timezone);
+  return parts ? `${parts.year}-${parts.month}-${parts.day}` : null;
+}
+
+export function formatBusinessCalendarDate(value?: string | Date | null) {
+  const calendarDay = businessCalendarDay(value);
+  if (!calendarDay) return '—';
   const settings = readSettings();
-  const [, year, month, day] = match;
+  const [year, month, day] = calendarDay.split('-');
   const format = settings.dateFormat || 'DD/MM/YYYY';
   if (format === 'MM/DD/YYYY') return `${month}/${day}/${year}`;
   if (format === 'YYYY-MM-DD') return `${year}-${month}-${day}`;

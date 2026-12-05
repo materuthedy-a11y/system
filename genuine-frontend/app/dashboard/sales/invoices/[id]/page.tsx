@@ -7,7 +7,7 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Printer } from 'lucide-react';
 import { getApiError } from '@/lib/api';
-import { notify } from '@/components/ui/AppToaster';
+import { notify, useToastedError } from '@/components/ui/AppToaster';
 import { salesAPI } from '@/lib/api/sales';
 import { invoiceDisplayStatus } from '@/lib/api/invoiceStatus';
 import type { PaymentMethodOption } from '@/lib/api/purchases';
@@ -30,7 +30,7 @@ export default function SalesInvoiceDetailPage() {
   const { selectedInvoice: invoice, isLoading, error, fetchInvoice, issueInvoice, cancelInvoice, recordPayment } = useSalesStore();
   const permissions = useSalesPermissions();
   const [methods, setMethods] = useState<PaymentMethodOption[]>([]);
-  const [methodError, setMethodError] = useState('');
+  const [methodError, setMethodError] = useToastedError();
   const [showPayment, setShowPayment] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentMethodId, setPaymentMethodId] = useState('');
@@ -39,19 +39,19 @@ export default function SalesInvoiceDetailPage() {
   const [cancelReason, setCancelReason] = useState('');
   const [showCancel, setShowCancel] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState('');
+  const [actionError, setActionError] = useToastedError();
   const paymentInFlight = useRef(false);
   const paymentAttempt = useRef<{ signature: string; key: string } | null>(null);
 
-  useEffect(() => { if (permissions.canView) void fetchInvoice(id).catch(() => undefined); }, [fetchInvoice, id, permissions.canView]);
+  useEffect(() => { if (permissions.canView) void fetchInvoice(id).catch((cause) => notify.error(getApiError(cause, 'Could not load this invoice.'))); }, [fetchInvoice, id, permissions.canView]);
   useEffect(() => {
     if (permissions.canPay) void salesAPI.paymentMethods().then((items) => { setMethods(items); const preferred = items.find((item) => item.isDefault); if (preferred) setPaymentMethodId(preferred.id); }).catch((cause) => setMethodError(getApiError(cause, 'Payment methods are unavailable.')));
-  }, [permissions.canPay]);
+  }, [permissions.canPay, setMethodError]);
 
   async function perform(label: string, operation: () => Promise<unknown>) {
     setBusy(true); setActionError('');
     try { await operation(); notify.success(label); }
-    catch (cause) { const message = getApiError(cause, 'The action failed. No success was recorded.'); setActionError(message); notify.error(message); }
+    catch (cause) { const message = getApiError(cause, 'The action failed. No success was recorded.'); setActionError(message); }
     finally { setBusy(false); }
   }
   async function pay(event: FormEvent) {
@@ -61,7 +61,7 @@ export default function SalesInvoiceDetailPage() {
     if (!invoice || !Number.isFinite(amount) || amount <= 0 || !paymentMethodId) { setActionError('Enter a positive amount and choose a payment method.'); return; }
     if (amount > invoice.balance + 0.000001) { setActionError(`Amount cannot exceed the current balance of ${money(invoice.balance, invoice.currency)}.`); return; }
     // Payments are online-only so the server checks the live balance, period and permissions.
-    if (!navigator.onLine) { const message = 'You are offline. Payments are recorded online only — nothing was saved. Reconnect and record the payment again.'; setActionError(message); notify.error(message); return; }
+    if (!navigator.onLine) { const message = 'You are offline. Payments are recorded online only — nothing was saved. Reconnect and record the payment again.'; setActionError(message); return; }
     const input = { amount, paymentMethodId, reference: paymentReference.trim() || undefined, notes: paymentNotes.trim() || undefined };
     const signature = JSON.stringify(input);
     if (!paymentAttempt.current || paymentAttempt.current.signature !== signature) paymentAttempt.current = { signature, key: crypto.randomUUID() };
@@ -82,7 +82,7 @@ export default function SalesInvoiceDetailPage() {
   if (!permissions.canView) return <div className="mx-auto max-w-5xl p-5"><SalesNotice>Your account does not have permission to view sales invoices.</SalesNotice></div>;
   return <div className="mx-auto max-w-5xl p-4 sm:p-6 lg:p-8">
     <div className="mb-4"><Link href="/dashboard/sales/invoices" className="ui-back-link text-sm font-semibold text-[#40580b] underline-offset-4 hover:underline">← All invoices</Link></div>
-    {error ? <SalesNotice>{error}<button type="button" className="ml-2 font-semibold underline" onClick={() => void fetchInvoice(id).catch(() => undefined)}>Retry</button></SalesNotice> : null}
+    {error ? <SalesNotice>{error}<button type="button" className="ml-2 font-semibold underline" onClick={() => void fetchInvoice(id).catch((cause) => notify.error(getApiError(cause, 'Could not load this invoice.')))}>Retry</button></SalesNotice> : null}
     {actionError ? <SalesNotice>{actionError}</SalesNotice> : null}
     {isLoading && !invoice ? <p role="status" className="py-12 text-center text-sm text-[var(--text-3)]">Loading invoice…</p> : null}
     {invoice ? <>
@@ -106,13 +106,13 @@ export default function SalesInvoiceDetailPage() {
       </div>
       <InvoicePrintReceipt invoice={invoice} businessName={businessBrand?.name} businessLogoUrl={businessBrand?.logoUrl} />
       {['ISSUED', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status) && invoice.balance > 0 && invoice.customerId ? <div className="mt-4"><ReminderActions customerId={invoice.customerId} customerName={invoice.customerName} invoiceId={invoice.id} currency={invoice.currency} canManage={user?.permissions?.includes('collections.manage') || false} /></div> : null}
-      {showPayment ? <form onSubmit={pay} className="mt-4 grid grid-cols-1 gap-3 rounded-xl border border-[#dce8a2] bg-[#fbfdf3] p-4 sm:grid-cols-2"><h2 className="sm:col-span-2 font-semibold">Record customer payment</h2>{methodError ? <p className="sm:col-span-2 text-sm text-rose-700">{methodError}</p> : null}<label className="text-xs font-semibold">Amount (up to {money(invoice.balance, invoice.currency)})<Input required type="number" min="0.01" max={invoice.balance} step="0.01" className={`${input} mt-1`} value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} /></label><label className="text-xs font-semibold">Payment method<Select required className={`${input} mt-1`} value={paymentMethodId} onChange={(e) => setPaymentMethodId(e.target.value)}><option value="">Choose method</option>{methods.map((method) => <option key={method.id} value={method.id}>{method.name}{method.isDefault ? ' · Default' : ''}</option>)}</Select></label><label className="text-xs font-semibold">Reference {methods.find((method) => method.id === paymentMethodId)?.requiresReference ? '(required)' : '(optional)'}<Input required={!!methods.find((method) => method.id === paymentMethodId)?.requiresReference} className={`${input} mt-1`} value={paymentReference} onChange={(e) => setPaymentReference(e.target.value)} /></label><label className="text-xs font-semibold">Notes (optional)<Input className={`${input} mt-1`} value={paymentNotes} onChange={(e) => setPaymentNotes(e.target.value)} /></label><div className="flex gap-2 sm:col-span-2"><button disabled={busy || !methods.length} className="min-h-10 rounded-lg bg-[var(--brand-charcoal)] px-4 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Recording…' : 'Submit payment'}</button><button type="button" onClick={() => setShowPayment(false)} className="min-h-10 rounded-lg border border-[var(--border-2)] px-4 text-sm">Close</button></div></form> : null}
+      {showPayment ? <form onSubmit={pay} className="mt-4 grid grid-cols-1 gap-3 rounded-xl border border-[#dce8a2] bg-[#fbfdf3] p-4 sm:grid-cols-2"><h2 className="sm:col-span-2 font-semibold">Record customer payment</h2>{methodError ? <p className="sm:col-span-2 text-sm text-rose-700">{methodError}</p> : null}<label className="text-xs font-semibold">Amount (up to {money(invoice.balance, invoice.currency)})<Input required type="number" min="0.01" max={invoice.balance} step="0.01" className={`${input} mt-1`} value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} /></label><label className="text-xs font-semibold">Payment method<Select required className={`${input} mt-1`} value={paymentMethodId} onChange={(e) => setPaymentMethodId(e.target.value)}><option value="">Choose method</option>{methods.map((method) => <option key={method.id} value={method.id}>{method.name}{method.isDefault ? ' · Default' : ''}</option>)}</Select></label><label className="text-xs font-semibold">Reference {methods.find((method) => method.id === paymentMethodId)?.requiresReference ? '(required)' : '(optional)'}<Input required={!!methods.find((method) => method.id === paymentMethodId)?.requiresReference} maxLength={120} className={`${input} mt-1`} value={paymentReference} onChange={(e) => setPaymentReference(e.target.value)} /></label><label className="text-xs font-semibold">Notes (optional)<Input maxLength={1000} className={`${input} mt-1`} value={paymentNotes} onChange={(e) => setPaymentNotes(e.target.value)} /></label><div className="flex gap-2 sm:col-span-2"><button disabled={busy || !methods.length} className="min-h-10 rounded-lg bg-[var(--brand-charcoal)] px-4 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Recording…' : 'Submit payment'}</button><button type="button" onClick={() => setShowPayment(false)} className="min-h-10 rounded-lg border border-[var(--border-2)] px-4 text-sm">Close</button></div></form> : null}
       {showCancel ? (typeof document !== 'undefined' ? createPortal(<div className="fixed inset-0 ui-modal-backdrop z-50 grid place-items-center p-4" role="presentation">
         <form role="dialog" aria-modal="true" aria-labelledby="cancel-invoice-title" onSubmit={cancel} className="w-full max-w-md rounded-2xl border border-[#efd4cf] bg-white p-5 shadow-2xl dark:border-[#533530] dark:bg-[#20231f]">
           <h2 id="cancel-invoice-title" className="text-lg font-semibold text-[var(--text-1)]">Cancel invoice</h2>
           <p className="mt-1 text-sm text-[var(--text-3)]">Enter a reason. The invoice will only be cancelled after you confirm.</p>
           <label className="mt-4 block text-sm font-semibold text-[#9b3730] dark:text-[var(--danger)]">Cancellation reason
-            <Input autoFocus required minLength={1} className={`${input} mt-1 dark:border-[var(--border-2)] dark:bg-[#111411] dark:text-[var(--text-1)] dark:focus:border-[#ffad66] dark:focus:ring-[#ffad66]/30`} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
+            <Input autoFocus required minLength={1} maxLength={500} className={`${input} mt-1 dark:border-[var(--border-2)] dark:bg-[#111411] dark:text-[var(--text-1)] dark:focus:border-[#ffad66] dark:focus:ring-[#ffad66]/30`} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
           </label>
           <div className="mt-4 flex flex-wrap justify-end gap-2">
             <button type="button" onClick={() => { setShowCancel(false); setCancelReason(''); }} className="min-h-10 rounded-lg border border-[#dfe2da] bg-white px-4 text-sm font-semibold text-[var(--text-1)] transition hover:bg-[var(--surface-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] dark:border-[var(--border-2)] dark:bg-[#171a17] dark:hover:bg-[#222622] dark:focus-visible:outline-[#ffad66]">Keep invoice</button>

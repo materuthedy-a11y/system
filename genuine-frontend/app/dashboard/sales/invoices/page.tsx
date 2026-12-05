@@ -5,6 +5,7 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import { salesAPI, type InvoiceStatus, type SalesInvoiceFilters } from '@/lib/api/sales';
 import { invoiceDisplayStatus } from '@/lib/api/invoiceStatus';
 import { getApiError } from '@/lib/api';
+import { notify, useToastedError } from '@/components/ui/AppToaster';
 import { useSalesStore } from '@/store/salesStore';
 import { SalesHeading, SalesNotice, StatusBadge, calendarDateLabel, money, useSalesPermissions } from '@/components/sales/SalesPrimitives';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -28,17 +29,17 @@ export default function SalesInvoicesPage() {
   const [to, setTo] = useState('');
   const [dateBasis, setDateBasis] = useState<NonNullable<SalesInvoiceFilters['dateBasis']>>('INVOICE');
   const toDateRef = useRef<HTMLInputElement>(null);
-  const [dateRangeError, setDateRangeError] = useState('');
+  const [dateRangeError, setDateRangeError] = useToastedError();
   const [customers, setCustomers] = useState<Array<{ id: string; name: string }>>([]);
   const [options, setOptions] = useState<{ locations: Array<{ id: string; name: string }>; salespeople: Array<{ id: string; name: string }> }>({ locations: [], salespeople: [] });
-  const [pageError, setPageError] = useState('');
+  const [pageError, setPageError] = useToastedError();
   const [filters, setFilters] = useState<SalesInvoiceFilters>({ page: 1, limit: 20 });
 
-  useEffect(() => { void fetchInvoices(filters).catch(() => undefined); }, [fetchInvoices, filters]);
+  useEffect(() => { void fetchInvoices(filters).catch((cause) => notify.error(getApiError(cause, 'Could not load invoices.'))); }, [fetchInvoices, filters]);
   useEffect(() => {
     if (!permissions.canView) return;
     void salesAPI.invoiceOptions().then((result) => { setOptions(result); setCustomers(result.customers); }).catch((cause) => setPageError(getApiError(cause, 'Sales filters are unavailable.')));
-  }, [permissions.canView]);
+  }, [permissions.canView, setPageError]);
 
   function applyFilters(event: FormEvent) {
     event.preventDefault();
@@ -65,7 +66,7 @@ export default function SalesInvoicesPage() {
     <div className="mb-4 flex justify-end"><Link href="/dashboard/sales/returns" className="text-sm font-semibold text-[#40580b] underline-offset-4 hover:underline">Sales returns</Link></div>
     <SalesHeading title="Sales invoices" description={`${total} invoices`} action={permissions.canCreate ? { href: '/dashboard/sales/invoices/new', label: 'New invoice' } : undefined} />
     {pageError ? <SalesNotice>{pageError}</SalesNotice> : null}
-    {error ? <SalesNotice>{error}<button type="button" className="ml-2 font-semibold underline" onClick={() => void fetchInvoices(filters).catch(() => undefined)}>Retry</button></SalesNotice> : null}
+    {error ? <SalesNotice>{error}<button type="button" className="ml-2 font-semibold underline" onClick={() => void fetchInvoices(filters).catch((cause) => notify.error(getApiError(cause, 'Could not load invoices.')))}>Retry</button></SalesNotice> : null}
     <form onSubmit={applyFilters} className="mb-5 grid grid-cols-1 gap-3 rounded-xl border border-[var(--border-1)] bg-white p-4 sm:grid-cols-2 lg:grid-cols-6">
       <label className="sm:col-span-2"><span className="mb-1 block text-xs font-semibold text-[var(--text-2)]">Search</span><Input className={inputClass} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Invoice or customer" /></label>
       <label><span className="mb-1 block text-xs font-semibold text-[var(--text-2)]">Status</span><Select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All statuses</option>{statuses.map((value) => <option key={value} value={value}>{value === 'PAID' ? 'SETTLED (paid or return credit)' : value === 'PARTIALLY_PAID' ? 'PARTIALLY SETTLED (payment or credit)' : value.replace(/_/g, ' ')}</option>)}</Select></label>

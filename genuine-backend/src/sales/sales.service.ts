@@ -10,9 +10,15 @@ import { Prisma } from '@prisma/client';
 import { v4 as uuid } from 'uuid';
 import { LoggerService } from '../common/logger/logger.service';
 import { PrismaService } from '../database/prisma.service';
-import { assertAccountingPeriodOpen } from '../common/utils/accounting-period.util';
-import { nextPaymentNumber } from '../common/utils/payment-number.util';
+import {
+  assertAccountingPeriodOpen,
+  businessDayBounds,
+  businessLocalDay,
+  isRealCalendarDay,
+} from '../common/utils/accounting-period.util';
+import { businessYearMonth, nextPaymentNumber } from '../common/utils/payment-number.util';
 import { normalizeDocumentPrefix } from '../common/utils/document-number.util';
+import { permissionDeniedMessage } from '../common/utils/permission-message.util';
 import { accessibleLocationIds, assertLocationAccess } from '../common/utils/location-access.util';
 import { InventoryService } from '../inventory/inventory.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -128,15 +134,22 @@ export class SalesService {
     const idempotencyHash = dto.idempotencyKey
       ? createHash('sha256').update(dto.idempotencyKey).digest('hex')
       : null;
+    await assertLocationAccess(this.prisma, businessId, userId, dto.locationId);
     if (idempotencyHash) {
       const existing = await this.prisma.salesInvoice.findFirst({
         where: { businessId, idempotencyKey: idempotencyHash },
         include: invoiceInclude,
       });
-      if (existing)
+      if (existing) {
+        // A retry must be the same request; a reused key with other content is a client error,
+        // not a silent success that hides the new invoice the user expected.
+        if (!(await this.isSameInvoiceRequest(businessId, existing, dto)))
+          throw new ConflictException(
+            'This save was already used for a different invoice. Refresh the page and try again.',
+          );
         return this.mapInvoice(existing, await this.invoiceRefundTotal(businessId, existing));
+      }
     }
-    await assertLocationAccess(this.prisma, businessId, userId, dto.locationId);
     this.exclusiveDiscount(dto.discountAmount, dto.discountPercentage);
     const customer = await this.prisma.customer.findFirst({
       where: { id: dto.customerId, businessId, isActive: true, status: 'ACTIVE' },
@@ -179,10 +192,13 @@ export class SalesService {
           );
     const totalAmount = money(subtotal - discount.amount + taxAmount);
     if (totalAmount < 0) throw new BadRequestException('Invoice total cannot be negative');
-    const invoiceDate = dto.invoiceDate ? this.parseInvoiceDate(dto.invoiceDate) : new Date();
+    const timeZone = await this.businessTimeZone(this.prisma, businessId);
+    const invoiceDate = dto.invoiceDate
+      ? this.parseInvoiceDate(dto.invoiceDate, false, timeZone)
+      : new Date();
     const dueDate = dto.dueDate
-      ? this.parseInvoiceDate(dto.dueDate, true)
-      : this.dueDate(invoiceDate, terms);
+      ? this.parseInvoiceDate(dto.dueDate, true, timeZone)
+      : this.dueDate(invoiceDate, terms, timeZone);
     if (dueDate < invoiceDate)
       throw new BadRequestException('Due date cannot be before invoice date');
     const salespersonId = dto.salespersonId || userId;
@@ -221,6 +237,8 @@ export class SalesService {
           if (outstanding + totalAmount > customer.creditLimit + 1e-8)
             throw new BadRequestException('Invoice would exceed the customer credit limit');
         }
+        if (dto.invoiceNumber)
+          await this.assertNumberFree(tx, 'invoice', businessId, dto.invoiceNumber);
         const invoiceNumber = dto.invoiceNumber || (await this.nextInvoiceNumber(tx, businessId));
         const invoice = await tx.salesInvoice.create({
           data: {
@@ -343,15 +361,23 @@ export class SalesService {
     const page = Math.max(1, Math.floor(Number(filter.page) || 1));
     const limit = Math.min(100, Math.max(1, Math.floor(Number(filter.limit) || 20)));
     const selectedDate: Prisma.DateTimeFilter = {};
-    if (filter.dateFrom) selectedDate.gte = this.dateBound(filter.dateFrom, false);
-    if (filter.dateTo) selectedDate.lt = this.dateBound(filter.dateTo, true);
-    if (selectedDate.gte && selectedDate.lt && selectedDate.gte >= selectedDate.lt)
-      throw new BadRequestException('dateFrom must be on or before dateTo');
+    if (filter.dateFrom || filter.dateTo) {
+      const timeZone = await this.businessTimeZone(this.prisma, businessId);
+      if (filter.dateFrom) selectedDate.gte = this.calendarDay(filter.dateFrom, timeZone).start;
+      if (filter.dateTo) selectedDate.lte = this.calendarDay(filter.dateTo, timeZone).end;
+    }
+    if (selectedDate.gte && selectedDate.lte && selectedDate.gte > selectedDate.lte)
+      throw new BadRequestException('Start date must be on or before end date');
+    // A location filter narrows the user's accessible locations; it must never widen them.
+    const locationIds = filter.locationId
+      ? accessibleIds && !accessibleIds.includes(filter.locationId)
+        ? []
+        : [filter.locationId]
+      : accessibleIds;
     const where: Prisma.SalesInvoiceWhereInput = {
       businessId,
-      ...(accessibleIds ? { locationId: { in: accessibleIds } } : {}),
+      ...(locationIds ? { locationId: { in: locationIds } } : {}),
       ...(filter.customerId && { customerId: filter.customerId }),
-      ...(filter.locationId && { locationId: filter.locationId }),
       ...(filter.salespersonId && { salespersonId: filter.salespersonId }),
       ...(filter.search && {
         OR: [
@@ -473,13 +499,14 @@ export class SalesService {
       const terms = dto.paymentTerms || before.paymentTerms;
       if (!Object.prototype.hasOwnProperty.call(termsDays, terms))
         throw new BadRequestException('Invalid payment terms');
+      const timeZone = await this.businessTimeZone(tx, businessId);
       const invoiceDate = dto.invoiceDate
-        ? this.parseInvoiceDate(dto.invoiceDate)
+        ? this.parseInvoiceDate(dto.invoiceDate, false, timeZone)
         : before.invoiceDate;
       const dueDate = dto.dueDate
-        ? this.parseInvoiceDate(dto.dueDate, true)
+        ? this.parseInvoiceDate(dto.dueDate, true, timeZone)
         : dto.invoiceDate || dto.paymentTerms
-          ? this.dueDate(invoiceDate, terms)
+          ? this.dueDate(invoiceDate, terms, timeZone)
           : before.dueDate;
       if (dueDate && dueDate < invoiceDate)
         throw new BadRequestException('Due date cannot be before invoice date');
@@ -809,6 +836,7 @@ export class SalesService {
       await this.lockInvoice(tx, businessId, invoiceId);
       const invoice = await tx.salesInvoice.findFirst({ where: { id: invoiceId, businessId } });
       if (!invoice) throw new NotFoundException('Sales invoice not found');
+      await assertLocationAccess(this.prisma, businessId, userId, invoice.locationId);
       if (invoice.status !== 'DRAFT')
         throw new BadRequestException('Discounts can only be applied to DRAFT invoices');
       await this.assertDiscountLimit(tx, businessId, userId, dto.percentage);
@@ -906,6 +934,8 @@ export class SalesService {
         const amount = money(dto.amount);
         if (amount > state.balance + 1e-8)
           throw new BadRequestException(`Payment exceeds balance due (${state.balance})`);
+        if (dto.paymentNumber?.trim())
+          await this.assertNumberFree(tx, 'payment', businessId, dto.paymentNumber.trim());
         const paymentNumber =
           dto.paymentNumber?.trim() ||
           (await this.nextSalesPaymentNumber(tx, businessId, paymentDate));
@@ -1164,6 +1194,8 @@ export class SalesService {
           throw new BadRequestException(
             'Returns cannot be self-authorized at creation; create a DRAFT return and have a different approver authorize it',
           );
+        if (dto.returnNumber)
+          await this.assertNumberFree(tx, 'return', businessId, dto.returnNumber);
         const returnNumber = dto.returnNumber || (await this.nextReturnNumber(tx, businessId));
         const factor =
           invoice.subtotal > 0
@@ -1172,20 +1204,39 @@ export class SalesService {
                 (invoice.subtotal - invoice.discountAmount + invoice.taxAmount) / invoice.subtotal,
               )
             : 1;
+        // Credit comes from the exact (unrounded) unit value. Rounding the unit first and then
+        // multiplying over-credits: 5 × 1,380.38 = 6,901.90 for a line that cost 6,901.88.
+        // Returning the last units of a line credits exactly what is left of that line's value.
+        const quantityBefore = new Map(returned);
+        const creditBefore = new Map<string, number>();
+        for (const line of previous)
+          if (line.salesInvoiceItemId)
+            creditBefore.set(
+              line.salesInvoiceItemId,
+              money((creditBefore.get(line.salesInvoiceItemId) || 0) + line.total),
+            );
         const lines = dto.items.map((line) => {
           const source = invoiceItems.find(
             (candidate) => candidate.id === line.salesInvoiceItemId,
           )!;
-          const unitPrice =
-            source.quantity > 0 ? money((source.total / source.quantity) * factor) : 0;
+          const lineValue = source.total * factor;
+          const exactUnit = source.quantity > 0 ? lineValue / source.quantity : 0;
+          const quantitySoFar = (quantityBefore.get(source.id) || 0) + line.quantity;
+          const creditSoFar = creditBefore.get(source.id) || 0;
+          const total =
+            quantitySoFar >= source.quantity - 1e-8
+              ? Math.max(0, money(lineValue - creditSoFar))
+              : money(line.quantity * exactUnit);
+          quantityBefore.set(source.id, quantitySoFar);
+          creditBefore.set(source.id, money(creditSoFar + total));
           return {
             id: uuid(),
             returnId: '',
             productId: source.productId,
             salesInvoiceItemId: source.id,
             quantity: line.quantity,
-            unitPrice,
-            total: money(line.quantity * unitPrice),
+            unitPrice: money(exactUnit),
+            total,
             reason: line.reason,
             notes: line.notes,
           };
@@ -1524,14 +1575,19 @@ export class SalesService {
         include: { invoice: true },
       });
       if (!ret) throw new NotFoundException('Sales return not found');
-      if (!['RECEIVED', 'COMPLETED'].includes(ret.status))
+      if (ret.status === 'COMPLETED')
+        throw new BadRequestException('This return has already been settled');
+      if (ret.status !== 'RECEIVED')
         throw new BadRequestException('Only received returns can be settled');
       if (ret.invoice.status === 'CANCELLED')
         throw new BadRequestException('Cannot settle a return for a cancelled invoice');
       if (dto.resolution === 'CREDIT') {
         await this.assertPermission(tx, businessId, userId, 'sales.approve');
+        // The credit stays on the customer's account; the return is finished.
+        await tx.salesReturn.update({ where: { id: returnId }, data: { status: 'COMPLETED' } });
         await this.audit(tx, businessId, userId, 'SalesReturn', returnId, 'SETTLE_CREDIT', ret, {
           resolution: 'CREDIT',
+          status: 'COMPLETED',
           notes: dto.notes,
         });
         return;
@@ -1586,10 +1642,15 @@ export class SalesService {
         },
       });
       await this.refreshPaymentState(tx, businessId, ret.invoiceId, ret.invoice.totalAmount);
+      // Once the credit is fully paid back the return is finished.
+      const fullyRefunded = amount >= creditOwed - 1e-8;
+      if (fullyRefunded)
+        await tx.salesReturn.update({ where: { id: returnId }, data: { status: 'COMPLETED' } });
       await this.audit(tx, businessId, userId, 'SalesReturn', returnId, 'SETTLE_REFUND', ret, {
         paymentId: payment.id,
         amount,
         creditOwed,
+        status: fullyRefunded ? 'COMPLETED' : 'RECEIVED',
       });
       await this.audit(tx, businessId, userId, 'Payment', payment.id, 'CREATE', null, payment);
     });
@@ -1814,19 +1875,35 @@ export class SalesService {
       throw new BadRequestException('Set either discountAmount or discountPercentage, not both');
   }
 
-  private dueDate(date: Date, terms: string): Date {
-    const due = new Date(date);
-    due.setUTCDate(due.getUTCDate() + (termsDays[terms] ?? 0));
-    due.setUTCHours(23, 59, 59, 999);
-    return due;
+  /** Due at the last instant of the business-local day `terms` days after the invoice day. */
+  private dueDate(date: Date, terms: string, timeZone: string): Date {
+    const [year, month, day] = businessLocalDay(date, timeZone).split('-').map(Number);
+    const dueDay = new Date(Date.UTC(year, month - 1, day + (termsDays[terms] ?? 0)))
+      .toISOString()
+      .slice(0, 10);
+    return businessDayBounds(dueDay, timeZone).end;
   }
 
-  private parseInvoiceDate(value: string, endOfDay = false): Date {
-    const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
-    const date = isDateOnly ? this.dateBound(value, false) : new Date(value);
+  /** A date-only value is a whole business-local day: its first instant (or last, for due dates). */
+  private parseInvoiceDate(value: string, endOfDay: boolean, timeZone: string): Date {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const bounds = this.calendarDay(value, timeZone);
+      return endOfDay ? bounds.end : bounds.start;
+    }
+    const date = new Date(value);
     if (!Number.isFinite(date.getTime())) throw new BadRequestException('Invalid invoice date');
-    if (endOfDay && isDateOnly) date.setUTCHours(23, 59, 59, 999);
     return date;
+  }
+
+  private async businessTimeZone(
+    client: Pick<Prisma.TransactionClient, 'business'>,
+    businessId: string,
+  ): Promise<string> {
+    const business = await client.business.findUnique({
+      where: { id: businessId },
+      select: { timezone: true },
+    });
+    return business?.timezone || 'Africa/Dar_es_Salaam';
   }
 
   private parseAttachments(value: string | null): string[] {
@@ -1840,14 +1917,12 @@ export class SalesService {
     return [value];
   }
 
-  private dateBound(value: string, exclusiveEnd: boolean): Date {
+  /** First and last instant of a YYYY-MM-DD day in the business time zone. */
+  private calendarDay(value: string, timeZone: string): { start: Date; end: Date } {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value))
       throw new BadRequestException('Dates must use YYYY-MM-DD');
-    const date = new Date(`${value}T00:00:00.000Z`);
-    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value)
-      throw new BadRequestException('Invalid calendar date');
-    if (exclusiveEnd) date.setUTCDate(date.getUTCDate() + 1);
-    return date;
+    if (!isRealCalendarDay(value)) throw new BadRequestException('Invalid calendar date');
+    return businessDayBounds(value, timeZone);
   }
 
   private aggregateQuantities(
@@ -1857,6 +1932,75 @@ export class SalesService {
     for (const item of items)
       totals.set(item.productId, (totals.get(item.productId) || 0) + item.quantity);
     return totals;
+  }
+
+  /** True when a replayed create carries the same invoice content as the stored invoice. */
+  private async isSameInvoiceRequest(
+    businessId: string,
+    existing: InvoiceDetails,
+    dto: CreateSalesInvoiceDto,
+  ): Promise<boolean> {
+    if (existing.customerId !== dto.customerId || existing.locationId !== dto.locationId)
+      return false;
+    if (dto.invoiceNumber && dto.invoiceNumber !== existing.invoiceNumber) return false;
+    if ((dto.notes ?? null) !== (existing.notes ?? null)) return false;
+    let lines: Awaited<ReturnType<SalesService['prepareLines']>>;
+    try {
+      lines = await this.prepareLines(businessId, dto.items);
+    } catch {
+      return false;
+    }
+    const key = (line: {
+      productId: string;
+      quantity: number;
+      unitPrice: number;
+      discount: number;
+    }) =>
+      [
+        line.productId,
+        money(line.quantity * 1e4),
+        money(line.unitPrice * 1e4),
+        money(line.discount),
+      ].join('|');
+    const requested = lines.map(key).sort();
+    const stored = existing.items.map(key).sort();
+    if (requested.join(';') !== stored.join(';')) return false;
+    const subtotal = money(lines.reduce((sum, line) => sum + line.total, 0));
+    const discount = this.discountFor(subtotal, dto.discountAmount, dto.discountPercentage);
+    return Math.abs(discount.amount - existing.discountAmount) < 0.005;
+  }
+
+  /** Hand-typed document numbers must be unique regardless of letter case. */
+  private async assertNumberFree(
+    tx: Prisma.TransactionClient,
+    kind: 'invoice' | 'return' | 'payment',
+    businessId: string,
+    value: string,
+  ): Promise<void> {
+    const match = { equals: value, mode: 'insensitive' as const };
+    const taken =
+      kind === 'invoice'
+        ? await tx.salesInvoice.findFirst({
+            where: { businessId, invoiceNumber: match },
+            select: { id: true },
+          })
+        : kind === 'return'
+          ? await tx.salesReturn.findFirst({
+              where: { businessId, returnNumber: match },
+              select: { id: true },
+            })
+          : await tx.payment.findFirst({
+              where: { businessId, paymentNumber: match },
+              select: { id: true },
+            });
+    if (taken)
+      throw new ConflictException(
+        kind === 'invoice'
+          ? 'Invoice number already exists'
+          : kind === 'return'
+            ? 'Sales return number already exists'
+            : 'Payment number already exists',
+      );
   }
 
   private async lockInvoice(
@@ -1893,14 +2037,29 @@ export class SalesService {
       where: { businessId },
       select: { invoicePrefix: true },
     });
+    const prefix = await this.monthlyPrefix(
+      tx,
+      businessId,
+      normalizeDocumentPrefix(settings?.invoicePrefix, 'INV'),
+    );
     return this.nextMonthlyNumber(
       await tx.salesInvoice.findMany({
-        where: { businessId },
+        where: { businessId, invoiceNumber: { startsWith: prefix } },
         select: { invoiceNumber: true },
       }),
       'invoiceNumber',
-      normalizeDocumentPrefix(settings?.invoicePrefix, 'INV'),
+      prefix,
     );
+  }
+
+  /** `<PREFIX>-YYYYMM-` where YYYYMM is today's month in the business time zone. */
+  private async monthlyPrefix(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    prefixName: string,
+  ): Promise<string> {
+    const month = businessYearMonth(new Date(), await this.businessTimeZone(tx, businessId));
+    return `${prefixName}-${month}-`;
   }
 
   private nextSalesPaymentNumber(
@@ -1917,22 +2076,22 @@ export class SalesService {
     businessId: string,
   ): Promise<string> {
     await this.lockSequence(tx, 'SalesReturn', businessId);
+    const prefix = await this.monthlyPrefix(tx, businessId, 'SR');
     return this.nextMonthlyNumber(
       await tx.salesReturn.findMany({
-        where: { businessId },
+        where: { businessId, returnNumber: { startsWith: prefix } },
         select: { returnNumber: true },
       }),
       'returnNumber',
-      'SR',
+      prefix,
     );
   }
 
   private nextMonthlyNumber(
     rows: Array<Record<string, string>>,
     key: string,
-    prefixName: string,
+    prefix: string,
   ): string {
-    const prefix = `${prefixName}-${new Date().toISOString().slice(0, 7).replace('-', '')}-`;
     const max = rows.reduce((highest, row) => {
       const value = row[key] || '';
       return value.startsWith(prefix)
@@ -2043,7 +2202,7 @@ export class SalesService {
           : [],
       ),
     ];
-    if (!keys.includes(key)) throw new ForbiddenException(`Missing required permission: ${key}`);
+    if (!keys.includes(key)) throw new ForbiddenException(permissionDeniedMessage([key]));
   }
 
   private async assertDiscountLimit(

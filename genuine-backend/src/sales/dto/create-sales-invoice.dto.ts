@@ -15,6 +15,8 @@ import {
   ValidationArguments,
   ValidatorConstraint,
   ValidatorConstraintInterface,
+  MaxLength,
+  ArrayMaxSize,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -65,10 +67,12 @@ export class SalesInvoiceItemDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(1000)
   notes?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   batchNumber?: string;
 
   @IsOptional()
@@ -142,15 +146,19 @@ export class CreateSalesInvoiceDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   referenceNumber?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(1000)
   notes?: string;
 
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
+  @ArrayMaxSize(10)
+  @MaxLength(500, { each: true })
   attachments?: string[];
 
   @IsOptional()

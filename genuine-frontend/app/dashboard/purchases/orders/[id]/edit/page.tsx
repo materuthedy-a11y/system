@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ArrowLeft, Loader2, Plus, Trash2 } from 'lucide-react';
 import { getApiError } from '@/lib/api';
 import { purchasesAPI, purchaseMoney, type LocationOption, type PurchaseOrder, type PurchaseProductOption, type SupplierOption } from '@/lib/api/purchases';
-import { notify } from '@/components/ui/AppToaster';
+import { notify, useToastedError, useToastedFieldErrors } from '@/components/ui/AppToaster';
 import { useAuthStore } from '@/store/authStore';
 import { Checkbox } from '@/components/ui/forms/checkbox';
 import { Input } from '@/components/ui/forms/input';
@@ -37,8 +37,8 @@ export default function EditPurchaseOrderPage() {
   const [lines, setLines] = useState<Line[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useToastedError();
+  const [fieldErrors, setFieldErrors] = useToastedFieldErrors();
 
   useEffect(() => {
     let active = true;
@@ -63,7 +63,7 @@ export default function EditPurchaseOrderPage() {
       .catch(e => { if (active) setError(getApiError(e, 'Could not load this draft purchase order.')); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [id]);
+  }, [id, setError]);
 
   const subtotal = useMemo(() => money(lines.reduce((sum, line) => sum + money(Math.max(0, (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0) - (Number(line.discount) || 0))), 0)), [lines]);
   const total = money(subtotal + (Number(shipping) || 0) + (Number(tax) || 0));
@@ -79,7 +79,9 @@ export default function EditPurchaseOrderPage() {
     const minimum = 'min' in el ? el.min : '';
     const maximum = 'max' in el ? el.max : '';
     const message = el.validity.valueMissing ? 'This field is required.' : el.validity.rangeUnderflow ? `Enter a value of at least ${minimum || 'the minimum allowed'}.` : el.validity.rangeOverflow ? `Enter a value no greater than ${maximum || 'the maximum allowed'}.` : el.validity.stepMismatch ? 'Use no more than 2 decimal places.' : 'Enter a valid value.';
-    setFieldErrors(current => ({ ...current, [key]: message }));
+    // Name the field in the message: it is also shown as a toast, away from the field itself.
+    const label = el.labels?.[0]?.childNodes[0]?.textContent?.trim() || el.getAttribute('aria-label') || '';
+    setFieldErrors(current => ({ ...current, [key]: label ? `${label}: ${message}` : message }));
     requestAnimationFrame(() => { el.focus(); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
   }
   function chooseProduct(index: number, productId: string) {

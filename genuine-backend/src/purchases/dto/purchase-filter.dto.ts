@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsIn, IsNumber, Matches, MaxLength } from 'class-validator';
+import { IsOptional, IsString, IsIn, IsInt, Matches, Max, MaxLength, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class PurchaseOrderFilterDto {
@@ -39,11 +39,14 @@ export class PurchaseOrderFilterDto {
 
   @IsOptional()
   @Type(() => Number)
-  @IsNumber()
+  @IsInt({ message: 'Page must be a whole number of 1 or more' })
+  @Min(1, { message: 'Page must be a whole number of 1 or more' })
   page?: number;
 
   @IsOptional()
   @Type(() => Number)
-  @IsNumber()
+  @IsInt({ message: 'Limit must be a whole number between 1 and 100' })
+  @Min(1, { message: 'Limit must be a whole number between 1 and 100' })
+  @Max(100, { message: 'Limit must be a whole number between 1 and 100' })
   limit?: number;
 }

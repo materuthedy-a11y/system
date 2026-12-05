@@ -54,7 +54,7 @@ class DiscountWithinGrossAmountConstraint implements ValidatorConstraintInterfac
 }
 
 @ValidatorConstraint({ name: 'exclusivePurchaseTaxInputs', async: false })
-class ExclusivePurchaseTaxInputsConstraint implements ValidatorConstraintInterface {
+export class ExclusivePurchaseTaxInputsConstraint implements ValidatorConstraintInterface {
   validate(_taxAmount: unknown, args: ValidationArguments): boolean {
     const dto = args.object as { taxPercentage?: number };
     return dto.taxPercentage === undefined;

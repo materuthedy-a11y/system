@@ -27,7 +27,7 @@ import {
   type PurchaseOrder,
   type PurchaseReturn,
 } from '@/lib/api/purchases';
-import { notify } from '@/components/ui/AppToaster';
+import { notify, useToastedError } from '@/components/ui/AppToaster';
 import { financeAPI } from '@/lib/api/finance';
 import { formatBusinessDate } from '@/lib/format/businessDate';
 import { Input } from '@/components/ui/forms/input';
@@ -83,12 +83,21 @@ type RejectTarget =
   | { kind: 'grn'; id: string; number: string }
   | { kind: 'return'; id: string; number: string };
 const returnReasons = ['DEFECTIVE', 'EXPIRED', 'WRONG_ITEM', 'OVERAGE', 'OTHER'] as const;
+const returnReasonLabels: Record<(typeof returnReasons)[number], string> = {
+  DEFECTIVE: 'Defective',
+  EXPIRED: 'Expired',
+  WRONG_ITEM: 'Wrong item',
+  OVERAGE: 'Delivered too many',
+  OTHER: 'Other',
+};
 
 export default function PurchaseOrderDetailPage() {
   const params = useParams<{ id: string }>();
   const id = params.id;
   const permissions = useAuthStore((s) => s.user?.permissions ?? []);
   const businessId = useAuthStore((s) => s.user?.businessId || '');
+  const currentUserId = useAuthStore((s) => s.user?.id || '');
+  const isOwner = useAuthStore((s) => s.user?.roles?.includes('Owner') ?? false);
   const [po, setPo] = useState<PurchaseOrder | null>(null);
   const [grns, setGrns] = useState<GoodsReceivedNote[]>([]);
   const [returns, setReturns] = useState<PurchaseReturn[]>([]);
@@ -105,7 +114,7 @@ export default function PurchaseOrderDetailPage() {
   const [methodId, setMethodId] = useState('');
   const [payReference, setPayReference] = useState('');
   const [payNotes, setPayNotes] = useState('');
-  const [paymentError, setPaymentError] = useState('');
+  const [paymentError, setPaymentError] = useToastedError();
   const [paymentErrorTarget, setPaymentErrorTarget] = useState<'amount' | 'method' | ''>('');
   const paymentAmountRef = useRef<HTMLInputElement | null>(null);
   const paymentMethodRef = useRef<HTMLSelectElement | null>(null);
@@ -121,7 +130,7 @@ export default function PurchaseOrderDetailPage() {
     waybillNumber: '',
     notes: '',
   });
-  const [grnEditError, setGrnEditError] = useState('');
+  const [grnEditError, setGrnEditError] = useToastedError();
   const [grnEditErrorTarget, setGrnEditErrorTarget] = useState<{
     itemId: string;
     field: string;
@@ -129,8 +138,9 @@ export default function PurchaseOrderDetailPage() {
   const grnEditInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
-  const [error, setError] = useState('');
-  const [receiptError, setReceiptError] = useState('');
+  const [error, setError] = useToastedError();
+  const [receiptError, setReceiptError] = useToastedError();
+  const [returnError, setReturnError] = useToastedError();
   const [receiptErrorTarget, setReceiptErrorTarget] = useState<{
     itemId: string;
     field: string;
@@ -138,10 +148,10 @@ export default function PurchaseOrderDetailPage() {
   const receiptInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const [cancelDialog, setCancelDialog] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
-  const [cancelReasonError, setCancelReasonError] = useState('');
+  const [cancelReasonError, setCancelReasonError] = useToastedError();
   const [rejectTarget, setRejectTarget] = useState<RejectTarget | null>(null);
   const [rejectReason, setRejectReason] = useState('');
-  const [rejectReasonError, setRejectReasonError] = useState('');
+  const [rejectReasonError, setRejectReasonError] = useToastedError();
   const load = useCallback(async () => {
     if (!permissions.includes('purchases.view')) {
       setLoading(false);
@@ -189,7 +199,7 @@ export default function PurchaseOrderDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [id, permissions]);
+  }, [id, permissions, setError]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -631,8 +641,11 @@ export default function PurchaseOrderDetailPage() {
       </div>
     );
   if (!permissions.includes('purchases.view'))
-    return <Gate text="Your account does not have the purchases.view permission." />;
+    return <Gate text="Your account is not allowed to view purchases. Ask your administrator for access." />;
   if (!po) return <Gate text={error || 'Purchase order not found.'} />;
+  // Payments need an approved order; staff need someone else to approve orders they created.
+  const orderPayable = po.status !== 'DRAFT' && po.status !== 'CANCELLED';
+  const ownApprovalBlocked = !!po.createdBy && po.createdBy === currentUserId && !isOwner;
   const canReceive = ['ORDERED', 'PARTIALLY_RECEIVED'].includes(po.status);
   return (
     <div className="mx-auto w-full max-w-6xl min-w-0 space-y-5">
@@ -670,7 +683,7 @@ export default function PurchaseOrderDetailPage() {
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-[var(--accent-strong)]">
             Purchase order
           </p>
-          <h1 className="mt-2 break-all text-2xl font-semibold sm:text-3xl">{po.poNumber}</h1>
+          <h1 className="mt-2 [overflow-wrap:anywhere] text-2xl font-semibold sm:text-3xl">{po.poNumber}</h1>
           <p className="mt-2 text-sm text-[var(--text-3)]">
             {po.supplierName} · {po.locationName} · Ordered{' '}
             {formatBusinessDate(po.orderDate)}
@@ -714,7 +727,7 @@ export default function PurchaseOrderDetailPage() {
               </div>
               <p className="text-sm">{purchaseMoney(item.unitPrice)} / unit</p>
               <p className="text-sm">Line {purchaseMoney(item.lineTotal)}</p>
-              <p className="text-sm text-[var(--text-3)]">Accepted {item.grnReceivedQty}</p>
+              <p className="text-sm text-[var(--text-3)]">Accepted {item.grnAcceptedQty}</p>
               <p className="text-sm font-medium">{item.outstandingQty} outstanding</p>
             </div>
           ))}
@@ -1358,7 +1371,7 @@ export default function PurchaseOrderDetailPage() {
               <Wallet className="text-[var(--accent-strong)]" size={19} />
               <h2 className="text-lg font-semibold">Supplier payment</h2>
             </div>
-            {permissions.includes('payments.create') && po.balanceDue > 0 ? (
+            {permissions.includes('payments.create') && po.balanceDue > 0 && orderPayable ? (
               <>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="text-xs font-semibold">
@@ -1432,14 +1445,27 @@ export default function PurchaseOrderDetailPage() {
                   </label>
                 </div>
                 <button
-                  disabled={
-                    !!busy ||
-                    !methodId ||
-                    (referenceRequired && !payReference.trim()) ||
-                    Number(payAmount) <= 0 ||
-                    Number(payAmount) > po.balanceDue
-                  }
-                  onClick={() =>
+                  disabled={!!busy}
+                  onClick={() => {
+                    const amount = Number(payAmount);
+                    const problem: [string, 'amount' | 'method'] | null =
+                      !payAmount.trim() || !Number.isFinite(amount) || amount <= 0
+                        ? ['Enter a payment amount greater than zero.', 'amount']
+                        : !/^\d+(\.\d{1,2})?$/.test(payAmount.trim())
+                          ? ['Payment amount can have at most 2 decimal places.', 'amount']
+                          : amount > po.balanceDue
+                            ? [`Payment cannot exceed the balance due of ${purchaseMoney(po.balanceDue)}.`, 'amount']
+                            : !methodId
+                              ? ['Choose a payment method.', 'method']
+                              : referenceRequired && !payReference.trim()
+                                ? ['Enter the reference required by this payment method.', 'method']
+                                : null;
+                    if (problem) {
+                      setPaymentError(problem[0]);
+                      setPaymentErrorTarget(problem[1]);
+                      (problem[1] === 'method' ? paymentMethodRef.current : paymentAmountRef.current)?.focus();
+                      return;
+                    }
                     void act(
                       'payment',
                       async () => {
@@ -1461,8 +1487,8 @@ export default function PurchaseOrderDetailPage() {
                         return result;
                       },
                       'Payment recorded.'
-                    )
-                  }
+                    );
+                  }}
                   className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--brand-charcoal)] px-4 text-sm font-semibold text-white disabled:opacity-50"
                 >
                   {busy === 'payment' && <Loader2 className="animate-spin" size={15} />}Record
@@ -1476,9 +1502,13 @@ export default function PurchaseOrderDetailPage() {
               </>
             ) : (
               <p className="text-sm text-[var(--text-3)]">
-                {po.balanceDue <= 0
-                  ? 'This order is fully paid.'
-                  : 'Your account cannot record supplier payments.'}
+                {po.status === 'DRAFT'
+                  ? 'Payments can be recorded once this order is approved.'
+                  : po.status === 'CANCELLED'
+                    ? 'This order is cancelled, so no payments can be recorded.'
+                    : po.balanceDue <= 0
+                      ? 'This order is fully paid.'
+                      : 'Your account cannot record supplier payments.'}
               </p>
             )}
           </section>
@@ -1526,7 +1556,7 @@ export default function PurchaseOrderDetailPage() {
                   Received item
                   <Select
                     value={returnItem}
-                    onChange={(e) => setReturnItem(e.target.value)}
+                    onChange={(e) => { setReturnItem(e.target.value); setReturnError(""); }}
                     className={`${input} mt-1`}
                   >
                     <option value="">Select item</option>
@@ -1553,7 +1583,7 @@ export default function PurchaseOrderDetailPage() {
                           .map((i) => i.grnAcceptedQty - i.returnedQty)
                       )}
                       value={returnQty}
-                      onChange={(e) => setReturnQty(e.target.value)}
+                      onChange={(e) => { setReturnQty(e.target.value); setReturnError(""); }}
                       className={`${input} mt-1`}
                     />
                   </label>
@@ -1565,25 +1595,30 @@ export default function PurchaseOrderDetailPage() {
                       className={`${input} mt-1`}
                     >
                       {returnReasons.map((r) => (
-                        <option key={r}>{r}</option>
+                        <option key={r} value={r}>{returnReasonLabels[r]}</option>
                       ))}
                     </Select>
                   </label>
                 </div>
                 <button
-                  disabled={
-                    !!busy ||
-                    !returnItem ||
-                    Number(returnQty) <= 0 ||
-                    Number(returnQty) >
-                      Math.max(
-                        0,
-                        ...po.items
-                          .filter((i) => i.id === returnItem)
-                          .map((i) => i.grnAcceptedQty - i.returnedQty)
-                      )
-                  }
-                  onClick={() =>
+                  disabled={!!busy}
+                  onClick={() => {
+                    const returnable = Math.max(
+                      0,
+                      ...po.items
+                        .filter((i) => i.id === returnItem)
+                        .map((i) => i.grnAcceptedQty - i.returnedQty)
+                    );
+                    const quantity = Number(returnQty);
+                    const problem = !returnItem
+                      ? 'Choose the received item to return.'
+                      : !returnQty.trim() || !Number.isFinite(quantity) || quantity <= 0
+                        ? 'Enter a return quantity greater than zero.'
+                        : quantity > returnable
+                          ? `You can return at most ${returnable} of this item.`
+                          : '';
+                    setReturnError(problem);
+                    if (problem) return;
                     void act(
                       'return',
                       async () => {
@@ -1606,12 +1641,17 @@ export default function PurchaseOrderDetailPage() {
                         return result;
                       },
                       'Return request created as draft.'
-                    )
-                  }
+                    );
+                  }}
                   className="min-h-10 rounded-xl bg-[var(--brand-charcoal)] px-4 text-sm font-semibold text-white disabled:opacity-50"
                 >
                   Create return request
                 </button>
+                {returnError ? (
+                  <p role="alert" className="text-xs font-medium text-[#a63832]">
+                    {returnError}
+                  </p>
+                ) : null}
               </>
             ) : (
               <p className="text-sm text-[var(--text-3)]">
@@ -1663,7 +1703,12 @@ export default function PurchaseOrderDetailPage() {
         </div>
       </div>
       <section className="flex flex-wrap gap-2 rounded-2xl border border-[var(--border-1)] bg-white p-4 shadow-sm">
-        {po.status === 'DRAFT' && permissions.includes('purchases.approve') && (
+        {po.status === 'DRAFT' && permissions.includes('purchases.approve') && ownApprovalBlocked && (
+          <p role="note" className="w-full rounded-xl border border-[#efe0b8] bg-[#fffaf0] px-4 py-3 text-sm text-[#7a5a12]">
+            You created this order, so another person must approve it. Ask your manager or the business owner to approve it.
+          </p>
+        )}
+        {po.status === 'DRAFT' && permissions.includes('purchases.approve') && !ownApprovalBlocked && (
           <button
             disabled={!!busy}
             onClick={() =>

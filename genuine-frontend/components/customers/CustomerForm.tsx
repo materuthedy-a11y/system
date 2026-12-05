@@ -155,7 +155,7 @@ export function CustomerForm({ customerId }: { customerId?: string }) {
       delete updateInput.customerCode;
       delete updateInput.openingBalance;
       const saved = editing ? await customersAPI.update(customerId!, updateInput) : await customersAPI.create(input);
-      notify.success(editing ? 'Customer changes saved.' : canViewCustomers ? 'Customer created.' : 'Customer created. Saved customers remain hidden without customers.view.');
+      notify.success(editing ? 'Customer changes saved.' : canViewCustomers ? 'Customer created.' : 'Customer created. Your account cannot view saved customers, so it will not appear in your list.');
       if (editing || canViewCustomers) {
         router.push(`/dashboard/customers/${saved.id}`);
       } else {

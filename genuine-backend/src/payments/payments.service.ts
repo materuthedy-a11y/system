@@ -565,7 +565,7 @@ export class PaymentsService {
         orderBy:
           query.sortBy === 'createdAt'
             ? [{ createdAt: 'desc' }, { id: 'desc' }]
-            : [{ paymentDate: 'desc' }, { id: 'desc' }],
+            : [{ paymentDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
       }),

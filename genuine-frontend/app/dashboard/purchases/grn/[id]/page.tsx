@@ -7,7 +7,7 @@ import { AlertCircle, ArrowLeft, ArrowUpRight, Check, Loader2, X } from 'lucide-
 import { useAuthStore } from '@/store/authStore';
 import { getApiError } from '@/lib/api';
 import { purchasesAPI, type GoodsReceivedNote } from '@/lib/api/purchases';
-import { notify } from '@/components/ui/AppToaster';
+import { notify, useToastedError } from '@/components/ui/AppToaster';
 import { formatBusinessDate } from '@/lib/format/businessDate';
 import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import { Textarea } from '@/components/ui/forms/textarea';
@@ -29,10 +29,10 @@ export default function GoodsReceivedNoteDetailPage() {
   const [grn, setGrn] = useState<GoodsReceivedNote | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useToastedError();
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
-  const [rejectError, setRejectError] = useState('');
+  const [rejectError, setRejectError] = useToastedError();
 
   const load = useCallback(async () => {
     if (!canView) {
@@ -48,7 +48,7 @@ export default function GoodsReceivedNoteDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [canView, id]);
+  }, [canView, id, setError]);
 
   useEffect(() => {
     void load();
@@ -90,7 +90,7 @@ export default function GoodsReceivedNoteDetailPage() {
   }
 
   if (!canView) {
-    return <AccessMessage title="Purchases access required" message="Your account does not have the purchases.view permission." />;
+    return <AccessMessage title="Purchases access required" message="Your account is not allowed to view purchases. Ask your administrator for access." />;
   }
 
   if (loading) {
@@ -111,7 +111,7 @@ export default function GoodsReceivedNoteDetailPage() {
 
       <section className="overflow-hidden rounded-2xl border border-[var(--border-1)] bg-white shadow-sm dark:border-[var(--border-2)] dark:bg-[var(--surface-1)]">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-1)] p-5 sm:p-7 dark:border-[var(--border-2)]">
-          <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--accent-strong)]">Goods received note</p><h1 className="mt-2 break-all text-2xl font-semibold tracking-tight text-[var(--text-1)]">{grn.grnNumber}</h1><Link href={`/dashboard/purchases/orders/${grn.purchaseOrderId}`} className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-[var(--text-3)] transition hover:text-[var(--accent-strong)] hover:underline hover:underline-offset-4">Purchase order {grn.poNumber}<ArrowUpRight size={14} /></Link><p className="mt-1 text-sm text-[var(--text-3)]">{grn.supplierName} · {grn.locationName}</p></div>
+          <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--accent-strong)]">Goods received note</p><h1 className="mt-2 [overflow-wrap:anywhere] text-2xl font-semibold tracking-tight text-[var(--text-1)]">{grn.grnNumber}</h1><Link href={`/dashboard/purchases/orders/${grn.purchaseOrderId}`} className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-[var(--text-3)] transition hover:text-[var(--accent-strong)] hover:underline hover:underline-offset-4">Purchase order {grn.poNumber}<ArrowUpRight size={14} /></Link><p className="mt-1 text-sm text-[var(--text-3)]">{grn.supplierName} · {grn.locationName}</p></div>
           <span className={`rounded-md px-3 py-1.5 text-xs font-bold ${statusStyles[grn.status]}`}>{grn.status}</span>
         </div>
 

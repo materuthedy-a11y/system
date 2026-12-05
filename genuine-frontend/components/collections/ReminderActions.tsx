@@ -6,6 +6,7 @@ import { Loader2, Mail, MessageSquare, Send } from 'lucide-react';
 import { collectionsAPI, type ReminderChannel, type ReminderLogRow } from '@/lib/api/collections';
 import { getApiError } from '@/lib/api';
 import { notify } from '@/components/ui/AppToaster';
+import { useAuthStore } from '@/store/authStore';
 import { money } from '@/components/sales/SalesPrimitives';
 import { Select } from '@/components/ui/forms/select';
 
@@ -32,8 +33,12 @@ export function ReminderActions({
   const [pref, setPref] = useState<{ optedOut: boolean; preferredChannel: string; preferredLanguage: string } | null>(null);
   const [history, setHistory] = useState<ReminderLogRow[]>([]);
   const [busy, setBusy] = useState(false);
+  // Reminder history is optional on invoice/customer pages; without collections access the
+  // panel is hidden instead of calling endpoints that can only fail (and toast) with 403.
+  const canView = useAuthStore((state) => state.user?.permissions?.includes('collections.view') ?? false);
 
   const load = () => {
+    if (!canView) return;
     collectionsAPI.reminders({ customerId, limit: 10 })
       .then((r) => setHistory(r.data))
       .catch(() => {});
@@ -41,7 +46,8 @@ export function ReminderActions({
       .then((d) => setPref(d.preference))
       .catch(() => {});
   };
-  useEffect(load, [customerId]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(load, [customerId, canView]);
 
   const toggleOptOut = async () => {
     setBusy(true);
@@ -56,6 +62,8 @@ export function ReminderActions({
       setBusy(false);
     }
   };
+
+  if (!canView) return null;
 
   return (
     <div className="rounded-xl border border-[var(--border-1)] bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[var(--surface-0)]">

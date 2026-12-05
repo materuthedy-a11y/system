@@ -31,6 +31,7 @@ export class SettleSalesReturnDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   reference?: string;
 
   @IsOptional()

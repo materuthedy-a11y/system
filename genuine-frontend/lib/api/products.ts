@@ -109,8 +109,8 @@ export interface ProductInput {
   defaultUnitId: string;
   productUnits: Array<{ unitId: string; conversionFactor: number; isDefault: boolean }>;
   images?: string[];
-  minimumStock: number;
-  reorderLevel: number;
+  minimumStock?: number;
+  reorderLevel?: number;
   status?: ProductStatus;
   manufacturer?: string;
   weight?: number;

@@ -103,6 +103,7 @@ export default function ProductsPage() {
       setTotal(0);
       setSelected([]);
       setError('Minimum price cannot exceed maximum price');
+      notify.error('Minimum price cannot exceed maximum price.');
       setIsLoading(false);
       return;
     }
@@ -272,7 +273,7 @@ export default function ProductsPage() {
           {canEdit ? (
             <Link
               href="/dashboard/products/catalogs"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-2)]] bg-white px-3.5 text-sm font-semibold text-[#46523a] hover:bg-[#f4f8e7]"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-2)] bg-white px-3.5 text-sm font-semibold text-[#46523a] hover:bg-[#f4f8e7]"
             >
               <Settings2 size={16} />
               Catalogs
@@ -282,7 +283,7 @@ export default function ProductsPage() {
             <button
               type="button"
               onClick={() => setImportOpen(true)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-2)]] bg-white px-3.5 text-sm font-semibold text-[#46523a] hover:bg-[#f4f8e7]"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-2)] bg-white px-3.5 text-sm font-semibold text-[#46523a] hover:bg-[#f4f8e7]"
             >
               <FileUp size={16} />
               Import CSV
@@ -301,7 +302,7 @@ export default function ProductsPage() {
       </header>
 
       <section className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-[var(--border-1)]] bg-white p-4">
+        <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-[var(--border-1)] bg-white p-4">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#fff0e3] text-[#c24e00]">
             <Package size={18} />
           </span>
@@ -312,7 +313,7 @@ export default function ProductsPage() {
             <p className="mt-0.5 text-xl font-bold text-[var(--text-1)]">{total.toLocaleString()}</p>
           </div>
         </div>
-        <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-[var(--border-1)]] bg-white p-4">
+        <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-[var(--border-1)] bg-white p-4">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eaf2ff] text-[#3468a8]">
             <Boxes size={18} />
           </span>
@@ -329,21 +330,21 @@ export default function ProductsPage() {
       </section>
 
       <section
-        className="min-w-0 rounded-2xl border border-[var(--border-1)]] bg-white p-3 shadow-sm sm:p-5"
+        className="min-w-0 rounded-2xl border border-[var(--border-1)] bg-white p-3 shadow-sm sm:p-5"
         aria-label="Product filters"
       >
         <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
           <label className="relative block min-w-0">
             <span className="sr-only">Search products</span>
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-3)]]"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-3)]"
               size={17}
             />
             <Input
               value={searchDraft}
               onChange={(e) => setSearchDraft(e.target.value)}
               placeholder="Search name, SKU or barcode"
-              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)]] bg-white pl-10 pr-3 text-sm outline-none focus:border-[var(--accent-strong)] focus:ring-4 focus:ring-[#ff7600]/20"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)] bg-white pl-10 pr-3 text-sm outline-none focus:border-[var(--accent-strong)] focus:ring-4 focus:ring-[#ff7600]/20"
             />
           </label>
           <label className="min-w-0">
@@ -355,7 +356,7 @@ export default function ProductsPage() {
                 setBrandId(e.target.value);
                 setPage(1);
               }}
-              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)]] bg-white px-3 text-sm text-[var(--text-1)]] outline-none focus:border-[var(--accent-strong)]"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)] bg-white px-3 text-sm text-[var(--text-1)] outline-none focus:border-[var(--accent-strong)]"
             >
               <option value="">All brands</option>
               {brands.map((brand) => (
@@ -374,7 +375,7 @@ export default function ProductsPage() {
                 setSupplierId(e.target.value);
                 setPage(1);
               }}
-              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)]] bg-white px-3 text-sm text-[var(--text-1)]] outline-none focus:border-[var(--accent-strong)]"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)] bg-white px-3 text-sm text-[var(--text-1)] outline-none focus:border-[var(--accent-strong)]"
             >
               <option value="">All suppliers</option>
               {suppliers.map((supplier) => (
@@ -392,7 +393,7 @@ export default function ProductsPage() {
                 setCategoryId(e.target.value);
                 setPage(1);
               }}
-              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)]] bg-white px-3 text-sm text-[var(--text-1)]] outline-none focus:border-[var(--accent-strong)]"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)] bg-white px-3 text-sm text-[var(--text-1)] outline-none focus:border-[var(--accent-strong)]"
             >
               <option value="">All categories</option>
               {categories.map((category) => (
@@ -418,7 +419,7 @@ export default function ProductsPage() {
                 setPage(1);
               }}
               placeholder="Min selling price"
-              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)]] bg-white px-3 text-sm text-[var(--text-1)]] outline-none focus:border-[var(--accent-strong)]"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)] bg-white px-3 text-sm text-[var(--text-1)] outline-none focus:border-[var(--accent-strong)]"
             />
           </label>
           <label className="min-w-0">
@@ -437,7 +438,7 @@ export default function ProductsPage() {
                 setPage(1);
               }}
               placeholder="Max selling price"
-              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)]] bg-white px-3 text-sm text-[var(--text-1)]] outline-none focus:border-[var(--accent-strong)]"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)] bg-white px-3 text-sm text-[var(--text-1)] outline-none focus:border-[var(--accent-strong)]"
             />
           </label>
           <label className="min-w-0">
@@ -449,7 +450,7 @@ export default function ProductsPage() {
                 setStockStatus(e.target.value);
                 setPage(1);
               }}
-              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)]] bg-white px-3 text-sm text-[var(--text-1)]] outline-none focus:border-[var(--accent-strong)]"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)] bg-white px-3 text-sm text-[var(--text-1)] outline-none focus:border-[var(--accent-strong)]"
             >
               <option value="">All stock levels</option>
               <option value="BELOW_MINIMUM">Below minimum</option>
@@ -466,7 +467,7 @@ export default function ProductsPage() {
                 setStatus(e.target.value);
                 setPage(1);
               }}
-              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)]] bg-white px-3 text-sm text-[var(--text-1)]] outline-none focus:border-[var(--accent-strong)]"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)] bg-white px-3 text-sm text-[var(--text-1)] outline-none focus:border-[var(--accent-strong)]"
             >
               <option value="">All statuses</option>
               <option value="ACTIVE">Active</option>
@@ -486,7 +487,7 @@ export default function ProductsPage() {
                 setSort(nextSort);
                 setSortOrder(nextOrder);
               }}
-              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)]] bg-white px-3 text-sm text-[var(--text-1)]] outline-none focus:border-[var(--accent-strong)]"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)] bg-white px-3 text-sm text-[var(--text-1)] outline-none focus:border-[var(--accent-strong)]"
             >
               <option value="createdAt:desc">Newest first</option>
               <option value="createdAt:asc">Oldest first</option>
@@ -500,7 +501,7 @@ export default function ProductsPage() {
             type="button"
             onClick={() => void load()}
             disabled={isLoading}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--border-2)]] px-3.5 text-sm font-semibold text-[#46523a] hover:bg-[#f4f8e7] disabled:opacity-60"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--border-2)] px-3.5 text-sm font-semibold text-[#46523a] hover:bg-[#f4f8e7] disabled:opacity-60"
           >
             <ArrowDownUp size={16} />
             Refresh
@@ -508,7 +509,7 @@ export default function ProductsPage() {
         </div>
         {selected.length && canEdit ? (
           <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-[#f4f8e7] p-3">
-            <span className="mr-1 text-sm font-semibold text-[var(--text-1)]]">
+            <span className="mr-1 text-sm font-semibold text-[var(--text-1)]">
               {selected.length} selected
             </span>
             <button
@@ -538,7 +539,7 @@ export default function ProductsPage() {
             <button
               type="button"
               onClick={() => setSelected([])}
-              className="min-h-9 px-2 text-xs font-semibold text-[var(--text-3)]]"
+              className="min-h-9 px-2 text-xs font-semibold text-[var(--text-3)]"
             >
               Clear selection
             </button>
@@ -562,7 +563,7 @@ export default function ProductsPage() {
       ) : null}
 
       <section
-        className="min-w-0 overflow-hidden rounded-2xl border border-[var(--border-1)]] bg-white shadow-sm"
+        className="min-w-0 overflow-hidden rounded-2xl border border-[var(--border-1)] bg-white shadow-sm"
         aria-label="Products"
       >
         {isLoading ? (
@@ -584,16 +585,18 @@ export default function ProductsPage() {
           <>
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[760px] border-collapse text-left">
-                <thead className="bg-[var(--surface-2)]] text-[11px] uppercase tracking-[0.12em] text-[var(--text-3)]">
+                <thead className="bg-[var(--surface-2)] text-[11px] uppercase tracking-[0.12em] text-[var(--text-3)]">
                   <tr>
-                    <th className="w-10 px-4 py-3">
-                      <Checkbox
-                        aria-label="Select all products on this page"
-                        checked={allSelected}
-                        onChange={toggleAll}
-                        className="h-4 w-4 accent-[var(--accent-strong)]"
-                      />
-                    </th>
+                    {canEdit ? (
+                      <th className="w-10 px-4 py-3">
+                        <Checkbox
+                          aria-label="Select all products on this page"
+                          checked={allSelected}
+                          onChange={toggleAll}
+                          className="h-4 w-4 accent-[var(--accent-strong)]"
+                        />
+                      </th>
+                    ) : null}
                     <th className="px-4 py-3">Product</th>
                     <th className="px-4 py-3">Category</th>
                     <th className="px-4 py-3 text-right">Buying price</th>
@@ -605,7 +608,8 @@ export default function ProductsPage() {
                 </thead>
                 <tbody className="divide-y divide-[var(--border-1)]">
                   {products.map((product) => (
-                    <tr key={product.id} className="hover:bg-[var(--surface-2)]]">
+                    <tr key={product.id} className="hover:bg-[var(--surface-2)]">
+                      {canEdit ? (
                       <td className="px-4 py-3">
                         <Checkbox
                           aria-label={`Select ${product.name}`}
@@ -620,6 +624,7 @@ export default function ProductsPage() {
                           className="h-4 w-4 accent-[var(--accent-strong)]"
                         />
                       </td>
+                      ) : null}
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
                           <ProductPhoto
@@ -633,7 +638,7 @@ export default function ProductsPage() {
                           <div className="min-w-0">
                             <Link
                               href={`/dashboard/products/${product.id}`}
-                              className="block font-semibold text-[var(--text-1)] hover:text-[var(--accent-strong)]]"
+                              className="block font-semibold text-[var(--text-1)] hover:text-[var(--accent-strong)]"
                             >
                               {product.name}
                             </Link>
@@ -778,14 +783,14 @@ export default function ProductsPage() {
                       <div className="mt-3 flex flex-wrap gap-2">
                         <Link
                           href={`/dashboard/products/${product.id}`}
-                          className="min-h-9 rounded-lg border border-[var(--border-2)]] px-3 py-2 text-xs font-semibold text-[#46523a]"
+                          className="min-h-9 rounded-lg border border-[var(--border-2)] px-3 py-2 text-xs font-semibold text-[#46523a]"
                         >
                           Details
                         </Link>
                         {canEdit ? (
                           <Link
                             href={`/dashboard/products/${product.id}/edit`}
-                            className="min-h-9 rounded-lg border border-[var(--border-2)]] px-3 py-2 text-xs font-semibold text-[#46523a]"
+                            className="min-h-9 rounded-lg border border-[var(--border-2)] px-3 py-2 text-xs font-semibold text-[#46523a]"
                           >
                             Edit
                           </Link>
@@ -828,7 +833,7 @@ export default function ProductsPage() {
               disabled={page <= 1 || isLoading}
               onClick={() => setPage((value) => Math.max(1, value - 1))}
               aria-label="Previous page"
-              className="grid h-9 w-9 place-items-center rounded-lg border border-[var(--border-2)]] hover:bg-[#f4f8e7] disabled:opacity-40"
+              className="grid h-9 w-9 place-items-center rounded-lg border border-[var(--border-2)] hover:bg-[#f4f8e7] disabled:opacity-40"
             >
               <ChevronLeft size={16} />
             </button>
@@ -840,7 +845,7 @@ export default function ProductsPage() {
               disabled={page >= totalPages || isLoading}
               onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
               aria-label="Next page"
-              className="grid h-9 w-9 place-items-center rounded-lg border border-[var(--border-2)]] hover:bg-[#f4f8e7] disabled:opacity-40"
+              className="grid h-9 w-9 place-items-center rounded-lg border border-[var(--border-2)] hover:bg-[#f4f8e7] disabled:opacity-40"
             >
               <ChevronRight size={16} />
             </button>
@@ -860,7 +865,7 @@ export default function ProductsPage() {
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="delete-product-title"
-            className="w-full max-w-md rounded-2xl border border-[var(--border-1)]] bg-white p-5 shadow-2xl"
+            className="w-full max-w-md rounded-2xl border border-[var(--border-1)] bg-white p-5 shadow-2xl"
           >
             <h2 id="delete-product-title" className="text-lg font-bold text-[var(--text-1)]">
               Delete {deleting.name}?
@@ -875,7 +880,7 @@ export default function ProductsPage() {
                 type="button"
                 disabled={busyAction}
                 onClick={() => setDeleting(null)}
-                className="min-h-10 rounded-xl border border-[var(--border-2)]] px-4 text-sm font-semibold text-[var(--text-2)]"
+                className="min-h-10 rounded-xl border border-[var(--border-2)] px-4 text-sm font-semibold text-[var(--text-2)]"
               >
                 Keep product
               </button>

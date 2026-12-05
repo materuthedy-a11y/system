@@ -21,7 +21,9 @@ export class PurchaseReturnItemDto {
   @Min(0.01)
   quantity: number;
 
-  @IsEnum(['DEFECTIVE', 'EXPIRED', 'WRONG_ITEM', 'OVERAGE', 'OTHER'])
+  @IsEnum(['DEFECTIVE', 'EXPIRED', 'WRONG_ITEM', 'OVERAGE', 'OTHER'], {
+    message: 'Return reason must be DEFECTIVE, EXPIRED, WRONG_ITEM, OVERAGE or OTHER',
+  })
   reason: string;
 
   @IsOptional()

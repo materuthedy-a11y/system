@@ -10,6 +10,7 @@ import { getApiError } from '@/lib/api';
 import { notify } from '@/components/ui/AppToaster';
 import { AssistantResponse } from './ChatMessageContent';
 import { AskAttachmentPicker } from './AskAttachmentPicker';
+import { pickSubtitle, shuffle, timeGreeting } from './welcome';
 
 const MAX_HISTORY = 10;
 const BUTTON_SIZE = 48;
@@ -51,6 +52,7 @@ export function FloatingUliza() {
   const [loading, setLoading] = useState(false);
   const [provider, setProvider] = useState('rules-engine');
   const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [welcomeLine, setWelcomeLine] = useState(pickSubtitle);
   const [convId, setConvId] = useState<string | undefined>();
   const brand = useBusinessProfileStore((s) => s.brand);
   const [logoFailed, setLogoFailed] = useState(false);
@@ -140,8 +142,12 @@ export function FloatingUliza() {
   useEffect(() => {
     if (!open) return;
     void copilotAPI.status().then((s) => setProvider(s.provider)).catch(() => undefined);
-    void copilotAPI.suggestions().then((s) => setSuggestions(s.suggestions)).catch(() => undefined);
+    void copilotAPI.suggestions().then((s) => setSuggestions(shuffle(s.suggestions))).catch(() => undefined);
   }, [open]);
+
+  useEffect(() => {
+    if (messages.length === 0) setWelcomeLine(pickSubtitle());
+  }, [messages.length]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, loading, open]);
 
@@ -228,8 +234,11 @@ export function FloatingUliza() {
             {messages.length === 0 && (
               <div className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center">
                 <AskAvatar logoUrl={brand?.logoUrl} name={brand?.name} size={40} />
-                <p className="text-sm font-semibold text-[var(--text-1)] dark:text-white">Hello!</p>
-                <p className="text-xs text-[var(--text-3)] dark:text-white/55">Ask me anything about your sales, stock, expenses or customers.</p>
+                <p className="text-sm font-semibold text-[var(--text-1)] dark:text-white">
+                  {timeGreeting()}
+                  {brand?.name ? `, ${brand.name}` : ''}
+                </p>
+                <p className="mt-0.5 text-xs text-[var(--text-3)] dark:text-white/55">{welcomeLine}</p>
                 <div className="flex flex-wrap justify-center gap-1.5">
                   {suggestions.slice(0, 4).map((s) => (
                     <button key={s} type="button" onClick={() => void send(s)}
@@ -241,8 +250,8 @@ export function FloatingUliza() {
               </div>
             )}
             {messages.map((m, i) => (
-              <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed sm:max-w-[85%] ${
+              <div key={i} className={`flex min-w-0 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                <div className={`min-w-0 max-w-[92%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed sm:max-w-[85%] ${
                   m.role === 'user'
                     ? 'whitespace-pre-wrap bg-emerald-800 text-white dark:bg-emerald-700'
                     : 'border border-[var(--border-1)] bg-[var(--surface-2)] text-[var(--text-1)] dark:border-white/10 dark:bg-white/[0.05] dark:text-white/90'

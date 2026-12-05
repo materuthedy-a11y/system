@@ -19,6 +19,7 @@ import {
   BulkImportSuppliersDto,
 } from './dto';
 import { toCsv } from './csv.util';
+import { businessDayBounds, businessLocalDay } from '../common/utils/accounting-period.util';
 
 const ACTIVE_PAYMENT_STATUSES = ['RECORDED', 'VERIFIED', 'RECONCILED', 'COMPLETED'];
 const SUPPLIER_PO_STATUSES = { notIn: ['DRAFT', 'CANCELLED'] };
@@ -640,11 +641,23 @@ export class SupplierService {
       throw new NotFoundException('Supplier not found');
     }
 
-    const period = month || new Date().toISOString().slice(0, 7); // YYYY-MM
-
-    // Get all transactions for the period
-    const startDate = new Date(`${period}-01`);
-    const endDate = new Date(Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth() + 1, 1));
+    // The statement month is the business's calendar month (EAT), matching payables ageing and
+    // the financial summary: a payment at 01:00 on the 1st belongs to the new month, not the old one.
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { timezone: true },
+    });
+    const timeZone = business?.timezone || 'Africa/Dar_es_Salaam';
+    const period = month || businessLocalDay(new Date(), timeZone).slice(0, 7); // YYYY-MM
+    const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(period);
+    if (!match) throw new BadRequestException('Use a statement month in YYYY-MM format');
+    const nextYear = match[2] === '12' ? Number(match[1]) + 1 : Number(match[1]);
+    const nextMonth = match[2] === '12' ? 1 : Number(match[2]) + 1;
+    const startDate = businessDayBounds(`${period}-01`, timeZone).start;
+    const endDate = businessDayBounds(
+      `${nextYear}-${String(nextMonth).padStart(2, '0')}-01`,
+      timeZone,
+    ).start;
 
     // Get purchase orders
     const [purchaseOrders, payments, returns, priorPurchases, priorPayments, priorReturns] =
@@ -654,7 +667,7 @@ export class SupplierService {
             businessId,
             supplierId,
             status: SUPPLIER_PO_STATUSES,
-            createdAt: {
+            orderDate: {
               gte: startDate,
               lt: endDate,
             },
@@ -681,7 +694,7 @@ export class SupplierService {
             businessId,
             supplierId,
             status: SUPPLIER_PO_STATUSES,
-            createdAt: { lt: startDate },
+            orderDate: { lt: startDate },
           },
           _sum: { totalAmount: true },
         }),
@@ -725,7 +738,7 @@ export class SupplierService {
 
     purchaseOrders.forEach((po) => {
       invoices.push({
-        date: po.createdAt,
+        date: po.orderDate,
         invoiceNumber: (po as any).orderNumber || (po as any).poNumber || po.id,
         amount: roundMoney(po.totalAmount),
         type: 'PURCHASE',

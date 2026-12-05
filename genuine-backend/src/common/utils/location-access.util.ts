@@ -3,7 +3,7 @@ import { PrismaService } from '../../database/prisma.service';
 
 /** Location visibility: owners/admins see all; staff see their explicit business memberships. */
 export async function accessibleLocationIds(
-  prisma: PrismaService,
+  prisma: Pick<PrismaService, 'user'>,
   businessId: string,
   userId: string,
 ): Promise<string[] | null> {
@@ -27,7 +27,7 @@ export async function accessibleLocationIds(
 }
 
 export async function assertLocationAccess(
-  prisma: PrismaService,
+  prisma: Pick<PrismaService, 'user'>,
   businessId: string,
   userId: string,
   locationId: string,

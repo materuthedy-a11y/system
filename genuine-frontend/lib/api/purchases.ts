@@ -44,6 +44,8 @@ export interface PurchaseOrder {
   referenceNumber?: string;
   createdAt: string;
   updatedAt: string;
+  /** User who created the order; staff cannot approve their own orders (the Owner can). */
+  createdBy?: string;
 }
 export interface GoodsReceivedNote {
   id: string;
@@ -234,12 +236,20 @@ export const purchasesAPI = {
       await apiClient.post(`/purchases/orders/${encodeURIComponent(id)}/payments`, input)
     );
   },
+  /** Full payment history of one PO: reads every page (the API caps a page at 100). */
   async payments(purchaseOrderId: string) {
-    const response = await apiClient.get<{ data: PurchasePayment[]; total: number; page: number; limit: number }>(
-      '/payments',
-      { params: { purchaseOrderId, page: 1, limit: 100 } },
-    );
-    return unwrap<{ data: PurchasePayment[]; total: number; page: number; limit: number }>(response).data;
+    const limit = 100;
+    const all: PurchasePayment[] = [];
+    for (let page = 1; page <= 50; page += 1) {
+      const response = await apiClient.get<{ data: PurchasePayment[]; total: number; page: number; limit: number }>(
+        '/payments',
+        { params: { purchaseOrderId, page, limit } },
+      );
+      const result = unwrap<{ data: PurchasePayment[]; total: number; page: number; limit: number }>(response);
+      all.push(...result.data);
+      if (result.data.length < limit || all.length >= result.total) break;
+    }
+    return all;
   },
   async grns(purchaseOrderId?: string) {
     return unwrap<GoodsReceivedNote[]>(

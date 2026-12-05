@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getApiError } from '@/lib/api';
-import { notify } from '@/components/ui/AppToaster';
+import { notify, useToastedError } from '@/components/ui/AppToaster';
 import axios from 'axios';
 import { useRef } from 'react';
 import { salesAPI, type CreateSalesInvoiceInput, type Customer, type PaymentTerms } from '@/lib/api/sales';
@@ -47,7 +47,7 @@ export default function NewSalesInvoicePage() {
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<Line[]>([blankLine()]);
   const [loadingOptions, setLoadingOptions] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useToastedError();
   const [saving, setSaving] = useState(false);
   const [savedOffline, setSavedOffline] = useState(false);
   const idemRef = useRef<{ signature: string; key: string } | null>(null);
@@ -56,8 +56,8 @@ export default function NewSalesInvoicePage() {
     let live = true;
     setLoadingOptions(true);
     Promise.allSettled([
-      permissions.canViewCustomers ? salesAPI.customers() : Promise.reject(new Error('Your account needs customers.view to choose a customer.')),
-      permissions.canViewProducts ? salesAPI.products() : Promise.reject(new Error('Your account needs products.view to choose products.')),
+      permissions.canViewCustomers ? salesAPI.customers() : Promise.reject(new Error('Your account is not allowed to view customers, so you cannot choose one. Ask your administrator for access.')),
+      permissions.canViewProducts ? salesAPI.products() : Promise.reject(new Error('Your account is not allowed to view products, so you cannot choose them. Ask your administrator for access.')),
       salesAPI.invoiceOptions(),
     ]).then((results) => {
       if (!live) return;
@@ -78,7 +78,7 @@ export default function NewSalesInvoicePage() {
       if (messages.length) setError(messages.join(' '));
     }).finally(() => { if (live) setLoadingOptions(false); });
     return () => { live = false; };
-  }, [permissions.canViewCustomers, permissions.canViewProducts]);
+  }, [permissions.canViewCustomers, permissions.canViewProducts, setError]);
 
   useEffect(() => {
     if (activeLocation && locations.some((location) => location.id === activeLocation.id)) setLocationId(activeLocation.id);
@@ -137,13 +137,13 @@ export default function NewSalesInvoicePage() {
       else {
         setCustomerId(''); setInvoiceDate(localDay()); setDueDate(''); setPaymentTerms('COD');
         setDiscountAmount('0'); setNotes(''); setLines([blankLine()]);
-        setError('Draft created. Your role can create invoices but cannot open saved invoices; ask an administrator for sales.view if you need to review them.');
+        setError('Draft created. Your role can create invoices but cannot open saved invoices; ask your administrator for access to view sales if you need to review them.');
       }
     }
     catch (cause) {
       // Offline saves fail with local (IndexedDB/session) errors whose text explains what to do.
       const message = !navigator.onLine && cause instanceof Error && !axios.isAxiosError(cause) ? `${cause.message} Nothing was saved.` : getApiError(cause, 'Could not create the invoice.');
-      setError(message); notify.error(message);
+      setError(message);
     }
     finally { setSaving(false); }
   }
@@ -164,7 +164,7 @@ export default function NewSalesInvoicePage() {
         <label className="text-xs font-semibold text-[var(--text-2)]">Payment terms<Select className={`${input} mt-1`} value={paymentTerms} onChange={(e) => setPaymentTerms(e.target.value as PaymentTerms)}>{terms.map((term) => <option key={term}>{term}</option>)}</Select></label>
         {permissions.canDiscount ? <label className="text-xs font-semibold text-[var(--text-2)]">Invoice discount{currency ? ` (${currency})` : ''}<Input type="number" min="0" step="0.01" className={`${input} mt-1`} value={discountAmount} onChange={(e) => setDiscountAmount(e.target.value)} /></label> : null}
         <label className="text-xs font-semibold text-[var(--text-2)]">{permissions.canEditSettings ? 'Tax rate override (%)' : 'Business tax rate (%)'}<Input type="number" min="0" max="100" step="0.01" readOnly={!permissions.canEditSettings} aria-readonly={!permissions.canEditSettings} className={`${input} mt-1 ${permissions.canEditSettings ? '' : 'bg-[var(--surface-2)]'}`} value={taxPercentage} onChange={(e) => setTaxPercentage(e.target.value)} /></label>
-        <label className="text-xs font-semibold text-[var(--text-2)]">Notes<Input className={`${input} mt-1`} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+        <label className="text-xs font-semibold text-[var(--text-2)]">Notes<Input maxLength={1000} className={`${input} mt-1`} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
       </section>
       <section className="ui-form-sand rounded-xl border border-[var(--border-1)] bg-white p-4">
         <div className="mb-3 flex items-center justify-between gap-3"><h2 className="font-semibold text-[var(--text-1)]">Items</h2><button type="button" className="min-h-9 rounded-lg border border-[var(--border-2)] px-3 text-sm font-semibold" onClick={() => setLines((all) => [...all, blankLine()])}>Add item</button></div>

@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@
 import { Reflector } from '@nestjs/core';
 import { PERMISSION_KEY } from '../decorators';
 import { PrismaService } from '../../database/prisma.service';
+import { permissionDeniedMessage } from '../utils/permission-message.util';
 
 @Injectable()
 export class PermissionGuard implements CanActivate {
@@ -77,9 +78,7 @@ export class PermissionGuard implements CanActivate {
           // Authorization must still reject the request even if the audit store is unavailable.
         }
       }
-      throw new ForbiddenException(
-        `Missing required permissions: ${requiredPermissions.join(', ')}`,
-      );
+      throw new ForbiddenException(permissionDeniedMessage(requiredPermissions));
     }
 
     request.permissionGuardPassed = true;

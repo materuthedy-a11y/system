@@ -32,8 +32,11 @@ export class CreateUnitDto {
 
   @IsOptional()
   @Type(() => Number)
-  @IsNumber({ allowInfinity: false, allowNaN: false })
-  @Min(0.0001)
+  @IsNumber(
+    { allowInfinity: false, allowNaN: false },
+    { message: 'Conversion factor must be a number' },
+  )
+  @Min(0.0001, { message: 'Conversion factor must be greater than zero' })
   conversionFactor?: number;
 }
 
@@ -62,8 +65,11 @@ export class UpdateUnitDto {
 
   @IsOptional()
   @Type(() => Number)
-  @IsNumber({ allowInfinity: false, allowNaN: false })
-  @Min(0.0001)
+  @IsNumber(
+    { allowInfinity: false, allowNaN: false },
+    { message: 'Conversion factor must be a number' },
+  )
+  @Min(0.0001, { message: 'Conversion factor must be greater than zero' })
   conversionFactor?: number;
 
   @IsOptional()

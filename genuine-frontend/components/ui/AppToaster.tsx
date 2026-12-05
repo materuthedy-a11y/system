@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState, type SetStateAction } from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import { Toaster, toast, type Toast } from 'react-hot-toast';
 import { createPortal } from 'react-dom';
@@ -133,4 +133,36 @@ export function AppToaster() {
   }, []);
 
   return <Toaster position="top-right" gutter={10} containerClassName="!top-4 !right-4 !z-[300]" />;
+}
+
+/**
+ * Error state that also raises an error toast for every non-empty message, so a form or page
+ * error is never only an inline line the user may not see. Repeats of the same message within
+ * a few seconds are merged by `notify.error`.
+ */
+export function useToastedError(initial = ''): [string, (message: string) => void] {
+  const [error, setError] = useState(initial);
+  const report = useCallback((message: string) => {
+    setError(message);
+    if (message) notify.error(message);
+  }, []);
+  return [error, report];
+}
+
+/** Field-level errors that toast each newly added message. */
+export function useToastedFieldErrors(): [
+  Record<string, string>,
+  (update: SetStateAction<Record<string, string>>) => void,
+] {
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const report = useCallback((update: SetStateAction<Record<string, string>>) => {
+    setErrors((previous) => {
+      const next = typeof update === 'function' ? update(previous) : update;
+      for (const [key, message] of Object.entries(next)) {
+        if (message && message !== previous[key]) notify.error(message);
+      }
+      return next;
+    });
+  }, []);
+  return [errors, report];
 }

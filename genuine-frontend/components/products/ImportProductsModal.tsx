@@ -11,7 +11,7 @@ import { notify } from '@/components/ui/AppToaster';
 
 const TEMPLATE =
   'name,sku,barcode,buyingPrice,sellingPrice,wholesalePrice,category,unit,minimumStock,reorderLevel,description\n' +
-  'Coca Cola 500ml,CC500,6001234567890,800,1000,950,BEVERAGES,PCS,10,5,Carbonated soft drink\n';
+  'Coca Cola 500ml,CC500,6001234567890,800,1000,950,BEVERAGES,PCS,5,10,Carbonated soft drink\n';
 
 type Row = Record<string, string>;
 
@@ -83,8 +83,9 @@ export function ImportProductsModal({ open, onClose, onDone }: { open: boolean; 
           wholesalePrice: g('wholesalePrice').trim() ? num(g('wholesalePrice')) : undefined,
           defaultUnitId: unitId,
           productUnits: [{ unitId, conversionFactor: 1, isDefault: true }],
-          minimumStock: Math.trunc(num(r.minimumstock ?? r.minimum_stock)),
-          reorderLevel: Math.trunc(num(r.reorderlevel ?? r.reorder_level)),
+          // Blank thresholds use the system defaults instead of becoming 0.
+          ...(String(r.minimumstock ?? r.minimum_stock ?? '').trim() && { minimumStock: Math.trunc(num(r.minimumstock ?? r.minimum_stock)) }),
+          ...(String(r.reorderlevel ?? r.reorder_level ?? '').trim() && { reorderLevel: Math.trunc(num(r.reorderlevel ?? r.reorder_level)) }),
           requiresExpiry: false,
         });
       }
@@ -92,7 +93,14 @@ export function ImportProductsModal({ open, onClose, onDone }: { open: boolean; 
         notify.error(`Nothing to import. ${skipped.slice(0, 3).join('; ') || 'Check the CSV columns and try again.'}`);
         return;
       }
-      const res = await productsAPI.bulkImport(products);
+      const imported = await productsAPI.bulkImport(products);
+      // Rows skipped before sending (unknown category/unit, missing name/SKU) count as failed too.
+      const res = {
+        ...imported,
+        total: imported.total + skipped.length,
+        failed: imported.failed + skipped.length,
+        details: [...imported.details, ...skipped.map((label) => ({ sku: label.replace(/ \(.*$/, ''), success: false, error: 'Missing name, SKU, or a category/unit that exists in this workspace' }))],
+      };
       setResult(res);
       if (res.failed) notify.warning(`Import finished: ${res.successful}/${res.total} created, ${res.failed} failed.`);
       else notify.success(`Import finished: ${res.successful} products created.`);
@@ -136,7 +144,7 @@ export function ImportProductsModal({ open, onClose, onDone }: { open: boolean; 
                   <tr key={i} className="border-t border-[#eef1e6] dark:border-white/5">
                     <td className="px-3 py-1.5 font-mono text-xs">{d.sku}</td>
                     <td className={`px-3 py-1.5 font-semibold ${d.success ? 'text-emerald-600' : 'text-red-600'}`}>{d.success ? 'Created' : 'Failed'}</td>
-                    <td className="px-3 py-1.5 text-xs text-[#687064] dark:text-white/55">{d.error ?? d.productId ?? ''}</td>
+                    <td className="px-3 py-1.5 text-xs text-[#687064] dark:text-white/55">{d.error ?? (d.success ? 'Ready to stock' : '')}</td>
                   </tr>
                 ))}
               </tbody>

@@ -71,17 +71,8 @@ export class CopilotController {
   }
 
   @Get('suggestions')
-  suggestions() {
-    return {
-      suggestions: [
-        'How were sales this month?',
-        'Which products are running low?',
-        'What are my biggest business risks?',
-        'Show outstanding invoices',
-        'How is cash flow looking?',
-        'Which customers might stop buying?',
-      ],
-    };
+  suggestions(@Business() businessId: string) {
+    return this.copilot.suggestions(businessId);
   }
 
   @Get('conversations')

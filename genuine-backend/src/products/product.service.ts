@@ -108,12 +108,15 @@ export class ProductService {
     if (activeUnitCount !== unitIds.size)
       throw new NotFoundException('One or more units not found');
 
+    // SKUs are matched without regard to case: "ABC-1" and "abc-1" would be the same label on a
+    // shelf or a scanner, so they must not become two products.
     const existingSku = await this.prisma.product.findFirst({
-      where: { businessId, sku: dto.sku },
+      where: { businessId, sku: { equals: dto.sku, mode: 'insensitive' } },
+      select: { sku: true },
     });
 
     if (existingSku) {
-      throw new ConflictException(`SKU ${dto.sku} already exists`);
+      throw new ConflictException(`SKU ${existingSku.sku} already exists`);
     }
 
     if (dto.sellingPrice < dto.buyingPrice) {
@@ -1387,7 +1390,7 @@ export class ProductService {
       },
     });
     if (existing)
-      throw new ConflictException(`Brand ${name} already exists in the available catalog`);
+      throw new ConflictException(`Brand ${existing.name} already exists in the available catalog`);
     try {
       const brand = await this.prisma.$transaction(async (tx) => {
         const created = await tx.brand.create({

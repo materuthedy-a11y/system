@@ -10,8 +10,11 @@ import { createHash } from 'crypto';
 import { v4 as uuid } from 'uuid';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../common/logger/logger.service';
-import { nextPaymentNumber } from '../common/utils/payment-number.util';
-import { assertAccountingPeriodOpen } from '../common/utils/accounting-period.util';
+import { businessYearMonth, nextPaymentNumber } from '../common/utils/payment-number.util';
+import {
+  assertAccountingPeriodOpen,
+  businessDayBounds,
+} from '../common/utils/accounting-period.util';
 import { normalizeDocumentPrefix } from '../common/utils/document-number.util';
 import { accessibleLocationIds, assertLocationAccess } from '../common/utils/location-access.util';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -44,6 +47,13 @@ const calendarDateKey = (value: Date | string): string | null => {
   const key = date.toISOString().slice(0, 10);
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && key !== value) return null;
   return key;
+};
+type PurchaseOrderItemFingerprint = {
+  productId: string;
+  quantity: number;
+  unitPrice: number;
+  discount: number;
+  lineTotal: number;
 };
 
 @Injectable()
@@ -91,13 +101,35 @@ export class PurchaseService {
     const requestFingerprint = dto.idempotencyKey
       ? this._createPurchaseOrderFingerprint(dto)
       : undefined;
+    const legacyRequestFingerprint = dto.idempotencyKey
+      ? this._createPurchaseOrderFingerprint(dto, false)
+      : undefined;
     if (dto.idempotencyKey) {
       const prior = await this.prisma.purchaseOrder.findFirst({
         where: { businessId, idempotencyKey: dto.idempotencyKey },
-        select: { id: true, requestFingerprint: true },
+        select: {
+          id: true,
+          requestFingerprint: true,
+          items: {
+            select: {
+              productId: true,
+              quantity: true,
+              unitPrice: true,
+              discount: true,
+              lineTotal: true,
+            },
+          },
+        },
       });
       if (prior) {
-        if (prior.requestFingerprint !== requestFingerprint) {
+        const isReplay = await this._matchesPurchaseOrderRequest(
+          businessId,
+          dto,
+          prior,
+          requestFingerprint,
+          legacyRequestFingerprint,
+        );
+        if (!isReplay) {
           throw new ConflictException(
             'Idempotency key was already used for a different purchase order request',
           );
@@ -232,11 +264,13 @@ export class PurchaseService {
           await this._lockNumberSequence(tx, businessId, 'PurchaseOrder');
           poNumber = await this._generatePONumber(businessId, tx);
         }
+        // PO numbers are compared without regard to case ("PO-1" and "po-1" are one number).
         const existingPO = await tx.purchaseOrder.findFirst({
-          where: { businessId, poNumber },
-          select: { id: true },
+          where: { businessId, poNumber: { equals: poNumber, mode: 'insensitive' } },
+          select: { poNumber: true },
         });
-        if (existingPO) throw new ConflictException(`PO number ${poNumber} already exists`);
+        if (existingPO)
+          throw new ConflictException(`PO number ${existingPO.poNumber} already exists`);
 
         const created = await tx.purchaseOrder.create({
           data: {
@@ -268,6 +302,12 @@ export class PurchaseService {
         await tx.purchaseOrderItem.createMany({
           data: poItems.map((item) => ({ id: uuid(), purchaseOrderId: created.id, ...item })),
         });
+        await this._createAuditLog(tx, businessId, userId, 'PurchaseOrder', created.id, 'CREATE', {
+          action: 'Purchase Order created',
+          poNumber,
+          supplierId: dto.supplierId,
+          totalAmount,
+        });
         return { purchaseOrder: created, poNumber };
       });
       purchaseOrder = result.purchaseOrder;
@@ -277,10 +317,29 @@ export class PurchaseService {
         if (dto.idempotencyKey) {
           const prior = await this.prisma.purchaseOrder.findFirst({
             where: { businessId, idempotencyKey: dto.idempotencyKey },
-            select: { id: true, requestFingerprint: true },
+            select: {
+              id: true,
+              requestFingerprint: true,
+              items: {
+                select: {
+                  productId: true,
+                  quantity: true,
+                  unitPrice: true,
+                  discount: true,
+                  lineTotal: true,
+                },
+              },
+            },
           });
           if (prior) {
-            if (prior.requestFingerprint !== requestFingerprint) {
+            const isReplay = await this._matchesPurchaseOrderRequest(
+              businessId,
+              dto,
+              prior,
+              requestFingerprint,
+              legacyRequestFingerprint,
+            );
+            if (!isReplay) {
               throw new ConflictException(
                 'Idempotency key was already used for a different purchase order request',
               );
@@ -298,13 +357,6 @@ export class PurchaseService {
       }
       throw error;
     }
-
-    // Create audit log
-    await this._createAuditLog(businessId, userId, 'PurchaseOrder', purchaseOrder.id, 'CREATE', {
-      action: 'Purchase Order created',
-      poNumber,
-      supplierId: dto.supplierId,
-    });
 
     this.logger.log(`[PURCHASES] PO created: ${purchaseOrder.id} (${poNumber})`);
 
@@ -457,6 +509,7 @@ export class PurchaseService {
       balanceDue: roundMoney(Math.max(0, po.totalAmount - totalPaid - totalReturned)),
       orderDate: po.orderDate,
       expectedDeliveryDate: po.expectedDeliveryDate,
+      createdBy: po.createdBy,
       approvedBy: po.approvedBy,
       approvedAt: po.approvedAt,
       cancelledBy: po.cancelledBy,
@@ -480,6 +533,13 @@ export class PurchaseService {
         'Payment amount must be a positive number with at most 2 decimals',
       );
     }
+    const accessiblePo = await this.prisma.purchaseOrder.findFirst({
+      where: { id: poId, businessId },
+      select: { locationId: true },
+    });
+    if (!accessiblePo) throw new NotFoundException('Purchase order not found');
+    await assertLocationAccess(this.prisma, businessId, userId, accessiblePo.locationId);
+
     const idempotencyHash = dto.idempotencyKey?.trim()
       ? createHash('sha256').update(`purchase-payment:${dto.idempotencyKey.trim()}`).digest('hex')
       : undefined;
@@ -508,17 +568,6 @@ export class PurchaseService {
       status: row.status,
       createdAt: row.createdAt,
     });
-    if (idempotencyHash) {
-      const existing = await this.prisma.payment.findFirst({
-        where: { businessId, idempotencyKey: idempotencyHash },
-      });
-      if (existing) {
-        if (existing.requestFingerprint !== fingerprint) {
-          throw new ConflictException('Idempotency key was already used for a different payment');
-        }
-        return toResponse(existing);
-      }
-    }
     // A custom number is checked up front; otherwise the shared sequence is taken inside the
     // transaction (receipt prefix + business-time-zone month, same lock as other payment screens).
     let paymentNumber = dto.paymentNumber?.trim() || '';
@@ -535,6 +584,9 @@ export class PurchaseService {
       payment = await this.prisma.$transaction(
         async (tx) => {
           await tx.$queryRaw`SELECT "id" FROM "PurchaseOrder" WHERE "id" = ${poId} AND "businessId" = ${businessId} FOR UPDATE`;
+          const po = await tx.purchaseOrder.findFirst({ where: { id: poId, businessId } });
+          if (!po) throw new NotFoundException('Purchase order not found');
+          await assertLocationAccess(tx, businessId, userId, po.locationId);
           if (idempotencyHash) {
             const existing = await tx.payment.findFirst({
               where: { businessId, idempotencyKey: idempotencyHash },
@@ -548,9 +600,6 @@ export class PurchaseService {
               return existing;
             }
           }
-          const po = await tx.purchaseOrder.findFirst({ where: { id: poId, businessId } });
-          if (!po) throw new NotFoundException('Purchase order not found');
-          await assertLocationAccess(this.prisma, businessId, userId, po.locationId);
           await assertAccountingPeriodOpen(tx, businessId, dto.paymentDate || new Date());
           if (po.status === 'CANCELLED') {
             throw new BadRequestException(
@@ -710,19 +759,21 @@ export class PurchaseService {
       }
       return parsed;
     };
-    const from = filter.dateFrom ? parseCalendarDate(filter.dateFrom, 'dateFrom') : undefined;
-    const to = filter.dateTo ? parseCalendarDate(filter.dateTo, 'dateTo') : undefined;
+    const from = filter.dateFrom;
+    const to = filter.dateTo;
+    if (from) parseCalendarDate(from, 'dateFrom');
+    if (to) parseCalendarDate(to, 'dateTo');
     if (from && to && from > to) {
       throw new BadRequestException('dateFrom must be on or before dateTo');
     }
-    if (from) {
-      orderDate.gte = from;
-    }
-    if (to) {
-      // dateTo is an inclusive calendar date; use next-day exclusive bound.
-      to.setUTCHours(0, 0, 0, 0);
-      to.setUTCDate(to.getUTCDate() + 1);
-      orderDate.lt = to;
+    if (from || to) {
+      const business = await this.prisma.business.findUnique({
+        where: { id: businessId },
+        select: { timezone: true },
+      });
+      const timeZone = business?.timezone || 'Africa/Dar_es_Salaam';
+      if (from) orderDate.gte = businessDayBounds(from, timeZone).start;
+      if (to) orderDate.lte = businessDayBounds(to, timeZone).end;
     }
 
     const where: Prisma.PurchaseOrderWhereInput = {
@@ -801,12 +852,17 @@ export class PurchaseService {
       throw new NotFoundException('Purchase order not found');
     }
 
+    await assertLocationAccess(this.prisma, businessId, userId, po.locationId);
+
     if (po.status !== 'DRAFT') {
       throw new BadRequestException('Only DRAFT purchase orders can be updated');
     }
 
     const supplierId = dto.supplierId ?? po.supplierId;
     const locationId = dto.locationId ?? po.locationId;
+    if (locationId !== po.locationId) {
+      await assertLocationAccess(this.prisma, businessId, userId, locationId);
+    }
     if (
       dto.supplierId &&
       !(await this.prisma.supplier.findFirst({
@@ -886,7 +942,7 @@ export class PurchaseService {
 
     await this.prisma.$transaction(async (tx) => {
       const updated = await tx.purchaseOrder.updateMany({
-        where: { id: poId, businessId, status: 'DRAFT' },
+        where: { id: poId, businessId, locationId: po.locationId, status: 'DRAFT' },
         data: {
           supplierId,
           locationId,
@@ -953,7 +1009,7 @@ export class PurchaseService {
 
     this.logger.log(`[PURCHASES] PO updated: ${poId}`);
 
-    const response = await this.getPurchaseOrderById(businessId, poId);
+    const response = await this.getPurchaseOrderById(businessId, poId, userId);
     return response;
   }
 
@@ -975,29 +1031,42 @@ export class PurchaseService {
       throw new NotFoundException('Purchase order not found');
     }
 
+    await assertLocationAccess(this.prisma, businessId, userId, po.locationId);
+
     if (po.status !== 'DRAFT') {
       throw new BadRequestException('Only DRAFT purchase orders can be approved');
     }
 
-    if (po.createdBy === userId) {
-      throw new ForbiddenException('You cannot approve a purchase order you created');
+    // Segregation of duties: staff need a second person to approve their own orders. The
+    // business Owner is exempt — in a small shop there is often nobody else to approve.
+    if (po.createdBy === userId && !(await this._isBusinessOwner(businessId, userId))) {
+      throw new ForbiddenException(
+        'Another person must approve a purchase order you created. Ask your manager or the business owner to approve it.',
+      );
     }
 
-    const approved = await this.prisma.purchaseOrder.updateMany({
-      where: { id: poId, businessId, status: 'DRAFT' },
-      data: { status: 'ORDERED', approvedBy: userId, approvedAt: new Date() },
-    });
-    if (approved.count !== 1)
-      throw new BadRequestException('Purchase order has already been processed');
-
-    await this._createAuditLog(businessId, userId, 'PurchaseOrder', poId, 'APPROVE', {
-      action: 'Purchase Order approved',
-      newStatus: 'ORDERED',
+    await this.prisma.$transaction(async (tx) => {
+      const approved = await tx.purchaseOrder.updateMany({
+        where: { id: poId, businessId, locationId: po.locationId, status: 'DRAFT' },
+        data: { status: 'ORDERED', approvedBy: userId, approvedAt: new Date() },
+      });
+      if (approved.count !== 1)
+        throw new BadRequestException('Purchase order has already been processed');
+      await this._createAuditLog(
+        tx,
+        businessId,
+        userId,
+        'PurchaseOrder',
+        poId,
+        'APPROVE',
+        { action: 'Purchase Order approved', status: 'ORDERED' },
+        { status: po.status },
+      );
     });
 
     this.logger.log(`[PURCHASES] PO approved: ${poId}`);
 
-    const response = await this.getPurchaseOrderById(businessId, poId);
+    const response = await this.getPurchaseOrderById(businessId, poId, userId);
     const supplier = await this.prisma.purchaseOrder.findFirst({
       where: { id: poId, businessId },
       select: {
@@ -1050,30 +1119,39 @@ export class PurchaseService {
       throw new NotFoundException('Purchase order not found');
     }
 
+    await assertLocationAccess(this.prisma, businessId, userId, po.locationId);
+
     if (['CANCELLED', 'FULLY_RECEIVED', 'CLOSED'].includes(po.status)) {
       throw new BadRequestException(`Cannot cancel PO with status: ${po.status}`);
     }
 
-    const cancelled = await this.prisma.purchaseOrder.updateMany({
-      where: { id: poId, businessId, status: po.status },
-      data: {
-        status: 'CANCELLED',
-        cancelledBy: userId,
-        cancelledAt: new Date(),
-        notes: `${po.notes || ''}\n[CANCELLED: ${cancellationReason}]`,
-      },
-    });
-    if (cancelled.count !== 1)
-      throw new BadRequestException('Purchase order status changed; reload and retry');
-
-    await this._createAuditLog(businessId, userId, 'PurchaseOrder', poId, 'CANCEL', {
-      action: 'Purchase Order cancelled',
-      reason: cancellationReason,
+    await this.prisma.$transaction(async (tx) => {
+      const cancelled = await tx.purchaseOrder.updateMany({
+        where: { id: poId, businessId, locationId: po.locationId, status: po.status },
+        data: {
+          status: 'CANCELLED',
+          cancelledBy: userId,
+          cancelledAt: new Date(),
+          notes: `${po.notes || ''}\n[CANCELLED: ${cancellationReason}]`,
+        },
+      });
+      if (cancelled.count !== 1)
+        throw new BadRequestException('Purchase order status changed; reload and retry');
+      await this._createAuditLog(
+        tx,
+        businessId,
+        userId,
+        'PurchaseOrder',
+        poId,
+        'CANCEL',
+        { action: 'Purchase Order cancelled', status: 'CANCELLED', reason: cancellationReason },
+        { status: po.status },
+      );
     });
 
     this.logger.log(`[PURCHASES] PO cancelled: ${poId}`);
 
-    return this.getPurchaseOrderById(businessId, poId);
+    return this.getPurchaseOrderById(businessId, poId, userId);
   }
 
   // ============================================================
@@ -1122,7 +1200,7 @@ export class PurchaseService {
         if (existing.requestFingerprint !== fingerprint) {
           throw new ConflictException('Idempotency key was already used for a different GRN');
         }
-        return this.getGRNById(businessId, existing.id);
+        return this.getGRNById(businessId, existing.id, userId);
       }
     }
 
@@ -1145,6 +1223,8 @@ export class PurchaseService {
     if (!po) {
       throw new NotFoundException('Purchase order not found');
     }
+
+    await assertLocationAccess(this.prisma, businessId, userId, po.locationId);
 
     if (!['ORDERED', 'PARTIALLY_RECEIVED'].includes(po.status)) {
       throw new BadRequestException('GRNs can only be created for approved, open purchase orders');
@@ -1347,7 +1427,7 @@ export class PurchaseService {
             if (replay.requestFingerprint !== fingerprint) {
               throw new ConflictException('Idempotency key was already used for a different GRN');
             }
-            return this.getGRNById(businessId, replay.id);
+            return this.getGRNById(businessId, replay.id, userId);
           }
         }
         const duplicate = await this.prisma.goodsReceivedNote.findFirst({
@@ -1365,17 +1445,21 @@ export class PurchaseService {
       this.logger.log(`[PURCHASES] GRN created: ${grn.id} (${grnNumber})`);
     }
 
-    return this.getGRNById(businessId, grn.id);
+    return this.getGRNById(businessId, grn.id, userId);
   }
 
   /**
    * GET GRN BY ID
    */
-  async getGRNById(businessId: string, grnId: string): Promise<GRNResponseDto> {
+  async getGRNById(businessId: string, grnId: string, userId: string): Promise<GRNResponseDto> {
+    const accessibleIds = await accessibleLocationIds(this.prisma, businessId, userId);
     const grn = await this.prisma.goodsReceivedNote.findFirst({
       where: {
         id: grnId,
         businessId,
+        ...(accessibleIds && {
+          purchaseOrder: { locationId: { in: accessibleIds } },
+        }),
       },
       include: {
         purchaseOrder: {
@@ -1449,16 +1533,18 @@ export class PurchaseService {
   /**
    * GET ALL GRNs
    */
-  async getAllGRNs(businessId: string, poId?: string): Promise<GRNResponseDto[]> {
+  async getAllGRNs(businessId: string, userId: string, poId?: string): Promise<GRNResponseDto[]> {
+    const locationIds = await accessibleLocationIds(this.prisma, businessId, userId);
     const grns = await this.prisma.goodsReceivedNote.findMany({
       where: {
         businessId,
+        ...(locationIds && { purchaseOrder: { locationId: { in: locationIds } } }),
         ...(poId && { purchaseOrderId: poId }),
       },
       orderBy: { createdAt: 'desc' },
     });
 
-    return Promise.all(grns.map((grn) => this.getGRNById(businessId, grn.id)));
+    return Promise.all(grns.map((grn) => this.getGRNById(businessId, grn.id, userId)));
   }
 
   /**
@@ -1481,6 +1567,7 @@ export class PurchaseService {
         },
       });
       if (!grn) throw new NotFoundException('GRN not found');
+      await assertLocationAccess(tx, businessId, userId, grn.purchaseOrder.locationId);
       if (grn.status !== 'RECEIVED')
         throw new BadRequestException('Only RECEIVED GRNs can be updated');
       // Serialize edits and creates that reserve accepted quantities for this PO.
@@ -1656,7 +1743,7 @@ export class PurchaseService {
 
     this.logger.log(`[PURCHASES] GRN updated: ${grnId}`);
 
-    return this.getGRNById(businessId, grnId);
+    return this.getGRNById(businessId, grnId, userId);
   }
 
   /**
@@ -1671,6 +1758,7 @@ export class PurchaseService {
         include: { purchaseOrder: { include: { supplier: true, items: true } }, items: true },
       });
       if (!grn) throw new NotFoundException('GRN not found');
+      await assertLocationAccess(tx, businessId, userId, grn.purchaseOrder.locationId);
       await assertAccountingPeriodOpen(tx, businessId, grn.receivedDate);
       if (grn.status !== 'RECEIVED')
         throw new BadRequestException('Only RECEIVED GRNs can be accepted');
@@ -1777,7 +1865,7 @@ export class PurchaseService {
 
     this.logger.log(`[PURCHASES] GRN accepted: ${grnId}`);
 
-    return this.getGRNById(businessId, grnId);
+    return this.getGRNById(businessId, grnId, userId);
   }
 
   /**
@@ -1796,8 +1884,12 @@ export class PurchaseService {
     this.logger.log(`[PURCHASES] Rejecting GRN: ${grnId}`);
 
     await this.prisma.$transaction(async (tx) => {
-      const existing = await tx.goodsReceivedNote.findFirst({ where: { id: grnId, businessId } });
+      const existing = await tx.goodsReceivedNote.findFirst({
+        where: { id: grnId, businessId },
+        include: { purchaseOrder: { select: { locationId: true } } },
+      });
       if (!existing) throw new NotFoundException('GRN not found');
+      await assertLocationAccess(tx, businessId, userId, existing.purchaseOrder.locationId);
       if (existing.status !== 'RECEIVED')
         throw new BadRequestException('Only RECEIVED GRNs can be rejected');
       const result = await tx.goodsReceivedNote.updateMany({
@@ -1833,7 +1925,7 @@ export class PurchaseService {
 
     this.logger.log(`[PURCHASES] GRN rejected: ${grnId}`);
 
-    return this.getGRNById(businessId, grnId);
+    return this.getGRNById(businessId, grnId, userId);
   }
 
   // ============================================================
@@ -1889,7 +1981,7 @@ export class PurchaseService {
         if (existing.requestFingerprint !== fingerprint) {
           throw new ConflictException('Idempotency key was already used for a different return');
         }
-        return this.getPurchaseReturnById(businessId, existing.id);
+        return this.getPurchaseReturnById(businessId, existing.id, userId);
       }
     }
 
@@ -1899,7 +1991,7 @@ export class PurchaseService {
         businessId,
       },
       include: {
-        items: true,
+        items: { include: { product: { select: { name: true } } } },
         supplier: true,
       },
     });
@@ -1907,6 +1999,8 @@ export class PurchaseService {
     if (!po) {
       throw new NotFoundException('Purchase order not found');
     }
+
+    await assertLocationAccess(this.prisma, businessId, userId, po.locationId);
 
     const acceptedGrnItems = await this.prisma.gRNItem.findMany({
       where: { grn: { purchaseOrderId: po.id, status: 'ACCEPTED' } },
@@ -1941,7 +2035,7 @@ export class PurchaseService {
         (receivedByItem.get(poItem.id) || 0) - (returnedByItem.get(poItem.id) || 0);
       if (requested > availableToReturn + 1e-8) {
         throw new BadRequestException(
-          `Return quantity exceeds accepted, unreturned quantity for ${poItem.productId}`,
+          `Return quantity exceeds the accepted, unreturned quantity for ${poItem.product.name}`,
         );
       }
     }
@@ -1976,6 +2070,15 @@ export class PurchaseService {
         reason: item.reason,
         notes: item.notes,
       });
+    }
+
+    // The supplier credits the purchase tax charged on the returned goods too (its share of the
+    // PO tax, by net value), as a sales return removes its invoice's tax share. Shipping is not
+    // credited back.
+    if (po.subtotal > 0 && po.taxAmount > 0) {
+      totalReturnAmount = roundMoney(
+        totalReturnAmount + po.taxAmount * (totalReturnAmount / po.subtotal),
+      );
     }
 
     let purchaseReturn;
@@ -2060,6 +2163,11 @@ export class PurchaseService {
         await tx.purchaseReturnItem.createMany({
           data: returnItems.map((item) => ({ id: uuid(), purchaseReturnId: created.id, ...item })),
         });
+        await this._createAuditLog(tx, businessId, userId, 'PurchaseReturn', created.id, 'CREATE', {
+          action: 'Purchase return created',
+          returnNumber: created.returnNumber,
+          totalReturnAmount,
+        });
         createdNew = true;
         return created;
       });
@@ -2076,7 +2184,7 @@ export class PurchaseService {
                 'Idempotency key was already used for a different return',
               );
             }
-            return this.getPurchaseReturnById(businessId, replay.id);
+            return this.getPurchaseReturnById(businessId, replay.id, userId);
           }
         }
         const duplicate = await this.prisma.purchaseReturn.findFirst({
@@ -2091,24 +2199,12 @@ export class PurchaseService {
     }
 
     if (createdNew) {
-      await this._createAuditLog(
-        businessId,
-        userId,
-        'PurchaseReturn',
-        purchaseReturn.id,
-        'CREATE',
-        {
-          action: 'Purchase return created',
-          returnNumber: purchaseReturn.returnNumber,
-        },
-      );
-
       this.logger.log(
         `[PURCHASES] Purchase return created: ${purchaseReturn.id} (${returnNumber})`,
       );
     }
 
-    return this.getPurchaseReturnById(businessId, purchaseReturn.id);
+    return this.getPurchaseReturnById(businessId, purchaseReturn.id, userId);
   }
 
   /**
@@ -2117,11 +2213,16 @@ export class PurchaseService {
   async getPurchaseReturnById(
     businessId: string,
     returnId: string,
+    userId: string,
   ): Promise<PurchaseReturnResponseDto> {
+    const accessibleIds = await accessibleLocationIds(this.prisma, businessId, userId);
     const purchaseReturn = await this.prisma.purchaseReturn.findFirst({
       where: {
         id: returnId,
         businessId,
+        ...(accessibleIds && {
+          purchaseOrder: { locationId: { in: accessibleIds } },
+        }),
       },
       include: {
         purchaseOrder: true,
@@ -2176,17 +2277,22 @@ export class PurchaseService {
    */
   async getAllPurchaseReturns(
     businessId: string,
+    userId: string,
     poId?: string,
   ): Promise<PurchaseReturnResponseDto[]> {
+    const locationIds = await accessibleLocationIds(this.prisma, businessId, userId);
     const returns = await this.prisma.purchaseReturn.findMany({
       where: {
         businessId,
+        ...(locationIds && { purchaseOrder: { locationId: { in: locationIds } } }),
         ...(poId && { purchaseOrderId: poId }),
       },
       orderBy: { createdAt: 'desc' },
     });
 
-    return Promise.all(returns.map((ret) => this.getPurchaseReturnById(businessId, ret.id)));
+    return Promise.all(
+      returns.map((ret) => this.getPurchaseReturnById(businessId, ret.id, userId)),
+    );
   }
 
   /**
@@ -2206,12 +2312,15 @@ export class PurchaseService {
           purchaseOrder: true,
           items: {
             include: {
-              purchaseOrderItem: { include: { product: { select: { buyingPrice: true } } } },
+              purchaseOrderItem: {
+                include: { product: { select: { buyingPrice: true, name: true } } },
+              },
             },
           },
         },
       });
       if (!ret) throw new NotFoundException('Purchase return not found');
+      await assertLocationAccess(tx, businessId, userId, ret.purchaseOrder.locationId);
       if (ret.status !== 'DRAFT')
         throw new BadRequestException('Only DRAFT returns can be approved');
       await tx.$queryRaw`SELECT "id" FROM "PurchaseOrder" WHERE "id" = ${ret.purchaseOrderId} AND "businessId" = ${businessId} FOR UPDATE`;
@@ -2237,7 +2346,7 @@ export class PurchaseService {
         });
         if (!stock || stock.quantity < item.quantity) {
           throw new BadRequestException(
-            `Insufficient stock to approve return for ${item.purchaseOrderItem.productId}`,
+            `Insufficient stock to approve return for ${item.purchaseOrderItem.product.name}`,
           );
         }
         const unitCost = await this.inventory.outgoingUnitCost(
@@ -2259,7 +2368,7 @@ export class PurchaseService {
         });
         if (result.count !== 1) {
           throw new BadRequestException(
-            `Insufficient stock to approve return for ${item.purchaseOrderItem.productId}`,
+            `Insufficient stock to approve return for ${item.purchaseOrderItem.product.name}`,
           );
         }
         await tx.inventoryMovement.create({
@@ -2278,16 +2387,22 @@ export class PurchaseService {
           },
         });
       }
+      await this._createAuditLog(
+        tx,
+        businessId,
+        userId,
+        'PurchaseReturn',
+        returnId,
+        'APPROVE',
+        { action: 'Purchase return approved', status: 'APPROVED' },
+        { status: ret.status },
+      );
       return ret;
-    });
-
-    await this._createAuditLog(businessId, userId, 'PurchaseReturn', returnId, 'APPROVE', {
-      action: 'Purchase return approved',
     });
 
     this.logger.log(`[PURCHASES] Purchase return approved: ${returnId}`);
 
-    return this.getPurchaseReturnById(businessId, returnId);
+    return this.getPurchaseReturnById(businessId, returnId, userId);
   }
 
   /**
@@ -2300,37 +2415,56 @@ export class PurchaseService {
     reason: string,
   ): Promise<PurchaseReturnResponseDto> {
     this.logger.log(`[PURCHASES] Rejecting purchase return: ${returnId}`);
+    const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
+    if (!trimmedReason) throw new BadRequestException('A rejection reason is required');
+    if (trimmedReason.length > 500)
+      throw new BadRequestException('Rejection reason must be 500 characters or fewer');
 
     const purchaseReturn = await this.prisma.purchaseReturn.findFirst({
       where: { id: returnId, businessId },
+      include: { purchaseOrder: { select: { locationId: true } } },
     });
 
     if (!purchaseReturn) {
       throw new NotFoundException('Purchase return not found');
     }
 
+    await assertLocationAccess(
+      this.prisma,
+      businessId,
+      userId,
+      purchaseReturn.purchaseOrder.locationId,
+    );
+
     if (purchaseReturn.status !== 'DRAFT') {
       throw new BadRequestException('Only DRAFT returns can be rejected');
     }
 
-    const rejected = await this.prisma.purchaseReturn.updateMany({
-      where: { id: returnId, businessId, status: 'DRAFT' },
-      data: {
-        status: 'REJECTED',
-        notes: `${purchaseReturn.notes || ''}\n[REJECTED: ${reason || 'No reason provided'}]`,
-      },
-    });
-    if (rejected.count !== 1)
-      throw new BadRequestException('Purchase return has already been processed');
-
-    await this._createAuditLog(businessId, userId, 'PurchaseReturn', returnId, 'REJECT', {
-      action: 'Purchase return rejected',
-      reason,
+    await this.prisma.$transaction(async (tx) => {
+      const rejected = await tx.purchaseReturn.updateMany({
+        where: { id: returnId, businessId, status: 'DRAFT' },
+        data: {
+          status: 'REJECTED',
+          notes: `${purchaseReturn.notes || ''}\n[REJECTED: ${trimmedReason}]`,
+        },
+      });
+      if (rejected.count !== 1)
+        throw new BadRequestException('Purchase return has already been processed');
+      await this._createAuditLog(
+        tx,
+        businessId,
+        userId,
+        'PurchaseReturn',
+        returnId,
+        'REJECT',
+        { action: 'Purchase return rejected', status: 'REJECTED', reason: trimmedReason },
+        { status: purchaseReturn.status },
+      );
     });
 
     this.logger.log(`[PURCHASES] Purchase return rejected: ${returnId}`);
 
-    return this.getPurchaseReturnById(businessId, returnId);
+    return this.getPurchaseReturnById(businessId, returnId, userId);
   }
 
   // ============================================================
@@ -2384,11 +2518,31 @@ export class PurchaseService {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0)) IS NULL AS acquired`;
   }
 
+  /** True when the user holds the business's system Owner role. */
+  private async _isBusinessOwner(businessId: string, userId: string): Promise<boolean> {
+    const owner = await this.prisma.userRole.findFirst({
+      where: { userId, role: { businessId, name: 'Owner', isSystem: true } },
+      select: { userId: true },
+    });
+    return !!owner;
+  }
+
+  private async _businessYearMonth(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+  ): Promise<string> {
+    const business = await tx.business.findUnique({
+      where: { id: businessId },
+      select: { timezone: true },
+    });
+    return businessYearMonth(new Date(), business?.timezone || 'Africa/Dar_es_Salaam');
+  }
+
   private async _generatePONumber(
     businessId: string,
     tx: Prisma.TransactionClient,
   ): Promise<string> {
-    const month = new Date().toISOString().slice(0, 7).replace('-', '');
+    const month = await this._businessYearMonth(tx, businessId);
     const settings = await tx.businessSettings.findUnique({
       where: { businessId },
       select: { poPrefix: true },
@@ -2406,7 +2560,90 @@ export class PurchaseService {
     return `${prefix}${String(next).padStart(5, '0')}`;
   }
 
-  private _createPurchaseOrderFingerprint(dto: CreatePurchaseOrderDto): string {
+  private async _matchesPurchaseOrderRequest(
+    businessId: string,
+    dto: CreatePurchaseOrderDto,
+    prior: {
+      requestFingerprint: string | null;
+      items: PurchaseOrderItemFingerprint[];
+    },
+    requestFingerprint: string | undefined,
+    legacyRequestFingerprint: string | undefined,
+  ): Promise<boolean> {
+    if (requestFingerprint && prior.requestFingerprint === requestFingerprint) return true;
+    if (!legacyRequestFingerprint || prior.requestFingerprint !== legacyRequestFingerprint) {
+      return false;
+    }
+
+    const productIds = [...new Set(dto.items.map((item) => item.productId))];
+    const products = await this.prisma.product.findMany({
+      where: { businessId, id: { in: productIds } },
+      include: {
+        units: {
+          include: {
+            unit: { select: { isActive: true, businessId: true } },
+          },
+        },
+      },
+    });
+    const productMap = new Map(products.map((product) => [product.id, product]));
+    const expectedItems: PurchaseOrderItemFingerprint[] = [];
+
+    for (const item of dto.items) {
+      const product = productMap.get(item.productId);
+      if (!product) return false;
+      const selectedUnit = item.unitId
+        ? product.units.find(
+            (unit) =>
+              unit.unitId === item.unitId &&
+              unit.unit.isActive &&
+              (!unit.unit.businessId || unit.unit.businessId === businessId),
+          )
+        : product.units.find((unit) => unit.isDefault);
+      if (!selectedUnit) return false;
+
+      const factor = Number(selectedUnit.conversionFactor);
+      const quantity = Number(item.quantity) * factor;
+      const unitPrice = Number(item.unitPrice) / factor;
+      const discount = Number(item.discount || 0);
+      const lineTotal = roundMoney(Number(item.quantity) * Number(item.unitPrice) - discount);
+      if (
+        ![factor, quantity, unitPrice, discount, lineTotal].every(Number.isFinite) ||
+        factor <= 0
+      ) {
+        return false;
+      }
+      expectedItems.push({ productId: item.productId, quantity, unitPrice, discount, lineTotal });
+    }
+
+    const sortItems = (items: PurchaseOrderItemFingerprint[]) =>
+      [...items].sort(
+        (left, right) =>
+          left.productId.localeCompare(right.productId) ||
+          left.quantity - right.quantity ||
+          left.unitPrice - right.unitPrice ||
+          left.discount - right.discount ||
+          left.lineTotal - right.lineTotal,
+      );
+    const storedItems = sortItems(prior.items);
+    const requestedItems = sortItems(expectedItems);
+    return (
+      storedItems.length === requestedItems.length &&
+      storedItems.every(
+        (item, index) =>
+          item.productId === requestedItems[index].productId &&
+          item.quantity === requestedItems[index].quantity &&
+          item.unitPrice === requestedItems[index].unitPrice &&
+          item.discount === requestedItems[index].discount &&
+          item.lineTotal === requestedItems[index].lineTotal,
+      )
+    );
+  }
+
+  private _createPurchaseOrderFingerprint(
+    dto: CreatePurchaseOrderDto,
+    includeUnitId = true,
+  ): string {
     const canonicalRequest = {
       supplierId: dto.supplierId,
       locationId: dto.locationId,
@@ -2415,6 +2652,7 @@ export class PurchaseService {
       expectedDeliveryDate: dto.expectedDeliveryDate?.toISOString() ?? null,
       items: dto.items.map((item) => ({
         productId: item.productId,
+        ...(includeUnitId ? { unitId: item.unitId ?? null } : {}),
         quantity: Number(item.quantity),
         unitPrice: Number(item.unitPrice),
         discount: Number(item.discount || 0),
@@ -2434,7 +2672,7 @@ export class PurchaseService {
     businessId: string,
     tx: Prisma.TransactionClient,
   ): Promise<string> {
-    const month = new Date().toISOString().slice(0, 7).replace('-', '');
+    const month = await this._businessYearMonth(tx, businessId);
     const settings = await tx.businessSettings.findUnique({
       where: { businessId },
       select: { grnPrefix: true },
@@ -2456,7 +2694,7 @@ export class PurchaseService {
     businessId: string,
     tx: Prisma.TransactionClient,
   ): Promise<string> {
-    const month = new Date().toISOString().slice(0, 7).replace('-', '');
+    const month = await this._businessYearMonth(tx, businessId);
     const prefix = `RET-${month}-`;
     const numbers = await tx.purchaseReturn.findMany({
       where: { businessId, returnNumber: { startsWith: prefix } },
@@ -2470,30 +2708,33 @@ export class PurchaseService {
     return `${prefix}${String(next).padStart(5, '0')}`;
   }
 
+  /**
+   * Written inside the same transaction as the change it records, so a change is never saved
+   * without its audit row (and a failed audit rolls the change back) instead of being lost
+   * silently after the fact.
+   */
   private async _createAuditLog(
+    client: Prisma.TransactionClient,
     businessId: string,
     userId: string,
     entityType: string,
     entityId: string,
     action: string,
-    data: any,
+    data: unknown,
+    before: unknown = {},
   ) {
-    try {
-      await this.prisma.auditLog.create({
-        data: {
-          id: uuid(),
-          businessId,
-          userId,
-          entityType,
-          entityId,
-          action,
-          beforeData: JSON.stringify({}),
-          afterData: JSON.stringify(data),
-          ipAddress: 'unknown',
-        },
-      });
-    } catch (error) {
-      this.logger.error('[PURCHASES] Failed to create audit log');
-    }
+    await client.auditLog.create({
+      data: {
+        id: uuid(),
+        businessId,
+        userId,
+        entityType,
+        entityId,
+        action,
+        beforeData: JSON.stringify(before ?? {}),
+        afterData: JSON.stringify(data),
+        ipAddress: 'unknown',
+      },
+    });
   }
 }

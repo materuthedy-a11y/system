@@ -135,9 +135,7 @@ describe('Exchange rate API validation', () => {
   ])('does not accept a transaction currency on %s', async (_recordType, dtoType) => {
     await expect(validateDto({ currencyCode: 'USD' }, dtoType)).rejects.toMatchObject({
       response: expect.objectContaining({
-        message: expect.arrayContaining([
-          expect.stringContaining('property currencyCode should not exist'),
-        ]),
+        message: expect.arrayContaining([expect.stringContaining('Unknown field: currencyCode')]),
       }),
     });
   });

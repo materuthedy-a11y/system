@@ -50,6 +50,8 @@ export interface ReportMetric {
   changePercent: number | null;
   trend: 'UP' | 'DOWN' | 'FLAT';
   status: 'GOOD' | 'WARNING' | 'CRITICAL';
+  /** False for costs and money owed: a rise is bad news. */
+  higherIsBetter?: boolean;
   formula?: string;
 }
 

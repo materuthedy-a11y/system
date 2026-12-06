@@ -1,34 +1,35 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Download, FileSpreadsheet, FileText, Loader2, RefreshCw, TrendingUp } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertCircle, Download, Eye, FileSpreadsheet, FileText, Loader2, RefreshCw, TrendingUp } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { useReportsStore, type ReportTab, type ReportsData } from '@/store/reportsStore';
 import { reportsAPI, type ReportFormat, type ReportMetric, type ReportRange, type ReportSettingsContext, type ReportType } from '@/lib/api/reports';
 import { getApiError } from '@/lib/api';
 import { cacheBusinessDateSettings, formatBusinessCalendarDate, formatBusinessDate } from '@/lib/format/businessDate';
 import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
+import { ExportPreviewModal, type ExportPreview } from '@/components/reports/ExportPreviewModal';
 import { notify } from '@/components/ui/AppToaster';
 import { Input } from '@/components/ui/forms/input';
 import { Select } from '@/components/ui/forms/select';
 import { formatSignedChange, signedChangeClass } from '@/lib/ui/signed-change';
 
-const tabs: Array<{ id: ReportTab; label: string }> = [
-  { id: 'overview', label: 'Overview' }, { id: 'sales', label: 'Sales' },
-  { id: 'products', label: 'Products' }, { id: 'customers', label: 'Customers' },
-  { id: 'suppliers', label: 'Suppliers' }, { id: 'finance', label: 'Finance' },
-  { id: 'inventory', label: 'Inventory' }, { id: 'trends', label: 'Trends & forecast' },
+const tabs: Array<{ id: ReportTab; label: string; short: string }> = [
+  { id: 'overview', label: 'Overview', short: 'Overview' }, { id: 'sales', label: 'Sales', short: 'Sales' },
+  { id: 'products', label: 'Products', short: 'Products' }, { id: 'customers', label: 'Customers', short: 'Customers' },
+  { id: 'suppliers', label: 'Suppliers', short: 'Suppliers' }, { id: 'finance', label: 'Finance', short: 'Finance' },
+  { id: 'inventory', label: 'Inventory', short: 'Stock' }, { id: 'trends', label: 'Trends & forecast', short: 'Trends' },
 ];
 
-const panels: Record<ReportTab, { title: string; description: string; exportType: ReportType }> = {
-  overview: { title: 'Business overview', description: 'Business-wide view across all locations: sales, finance, purchasing and current stock. Use inventory detail reports to filter stock by location.', exportType: 'DASHBOARD' },
-  sales: { title: 'Sales performance', description: 'Issued invoices, accepted returns, collections and sales channels.', exportType: 'SALES_DASHBOARD' },
-  products: { title: 'Product performance', description: 'Units, net sales, cost of goods sold and margin from recorded stock movements.', exportType: 'PRODUCT_PERFORMANCE' },
-  customers: { title: 'Customer analytics', description: 'Customer sales, buying frequency, recency and segment for active accounts.', exportType: 'CUSTOMER_ANALYTICS' },
-  suppliers: { title: 'Supplier performance', description: 'Accepted deliveries, inspected quality and delivery timing from purchase orders and GRNs.', exportType: 'SUPPLIER_ANALYTICS' },
-  finance: { title: 'Financial reports', description: 'Income, cash movement, receivable/payable ageing and approved expense categories.', exportType: 'INCOME_STATEMENT' },
-  inventory: { title: 'Inventory summary', description: 'Current valuation, stock coverage and low-stock signals from the inventory service.', exportType: 'INVENTORY_DASHBOARD' },
-  trends: { title: 'Trends and forecast', description: 'Historical revenue trend and a short model-based projection. Forecasts are estimates.', exportType: 'KPI' },
+const panels: Record<ReportTab, { title: string; description: string }> = {
+  overview: { title: 'Business overview', description: 'Business-wide view across all locations: sales, finance, purchasing and current stock. Use inventory detail reports to filter stock by location.' },
+  sales: { title: 'Sales performance', description: 'Issued invoices, accepted returns, collections and sales channels.' },
+  products: { title: 'Product performance', description: 'Units, net sales, cost of goods sold and margin from recorded stock movements.' },
+  customers: { title: 'Customer analytics', description: 'Customer sales, buying frequency, recency and segment for active accounts.' },
+  suppliers: { title: 'Supplier performance', description: 'Accepted deliveries, inspected quality and delivery timing from purchase orders and GRNs.' },
+  finance: { title: 'Financial reports', description: 'Income, cash movement, receivable/payable ageing and approved expense categories.' },
+  inventory: { title: 'Inventory summary', description: 'Current valuation, stock coverage and low-stock signals from the inventory service.' },
+  trends: { title: 'Trends and forecast', description: 'Historical revenue trend and a short model-based projection. Forecasts are estimates.' },
 };
 
 const exportChoices: Record<ReportTab, Array<{ type: ReportType; label: string }>> = {
@@ -102,7 +103,7 @@ function ReportPager({ page, limit, total, onPage }: { page: number; limit: numb
 function MetricCards({ entries, code }: { entries: Array<[string, unknown, string?]>; code: string }) {
   const tones = ['border-emerald-200 bg-emerald-50/75 dark:border-emerald-900/40 dark:bg-emerald-950/10', 'border-blue-200 bg-blue-50/75 dark:border-blue-900/40 dark:bg-blue-950/10', 'border-amber-200 bg-amber-50/75 dark:border-amber-900/40 dark:bg-amber-950/10', 'border-violet-200 bg-violet-50/75 dark:border-violet-900/40 dark:bg-violet-950/10'];
   const accents = ['text-emerald-700 dark:text-emerald-300/85', 'text-blue-700 dark:text-blue-300/85', 'text-amber-700 dark:text-amber-300/85', 'text-violet-700 dark:text-violet-300/85'];
-  return <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">{entries.map(([label, value, unit], index) => { const numberValue = typeof value === 'number' && Number.isFinite(value) ? value : null; const format = (number: number) => unit === '%' ? `${number.toLocaleString(undefined, { maximumFractionDigits: 1 })}%` : unit === 'count' ? Math.round(number).toLocaleString() : currency(number, code); return <article key={label} className={`min-w-0 rounded-2xl border p-4 ${tones[index % tones.length]}`}><p className={`truncate text-xs font-bold ${accents[index % accents.length]}`}>{label}</p><p className={`mt-2 break-words text-xl font-extrabold tracking-tight tabular-nums ${accents[index % accents.length]}`}>{numberValue !== null ? <AnimatedNumber value={numberValue} format={format}/> : value == null ? '—' : `${value}${unit === 'count' ? '' : unit || ''}`}</p></article>; })}</div>;
+  return <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">{entries.map(([label, value, unit], index) => { const numberValue = typeof value === 'number' && Number.isFinite(value) ? value : null; const format = (number: number) => unit === '%' ? `${number.toLocaleString(undefined, { maximumFractionDigits: 1 })}%` : unit === 'count' ? Math.round(number).toLocaleString() : currency(number, code); return <article key={label} className={`min-w-0 rounded-2xl border p-4 ${tones[index % tones.length]}`}><p className={`truncate text-xs font-bold ${accents[index % accents.length]}`}>{label}</p><p className={`mt-2 break-words text-xl font-extrabold tracking-tight tabular-nums ${numberValue !== null && numberValue < 0 ? 'text-rose-700 dark:text-rose-300' : 'text-[var(--text-1)]'}`}>{numberValue !== null ? <AnimatedNumber value={numberValue} format={format}/> : value == null ? '—' : `${value}${unit === 'count' ? '' : unit || ''}`}</p></article>; })}</div>;
 }
 
 function TrendBars({ labels, values, code, valueFormat = 'currency' }: { labels: string[]; values: number[]; code: string; valueFormat?: 'currency' | 'number' }) {
@@ -166,13 +167,14 @@ function MetricDefinition({ metric, code, index }: { metric: ReportMetric; code:
   const m = metric;
   const format = (number: number) => m.unit === '%' ? `${number.toLocaleString(undefined, { maximumFractionDigits: 1 })}%` : /invoice/i.test(m.unit) ? `${Math.round(number).toLocaleString()} ${m.unit}` : currency(number, code);
   const accents = [
-    { text: 'text-emerald-700 dark:text-emerald-300/85', icon: 'bg-emerald-600 text-white dark:bg-emerald-400/15 dark:text-emerald-300' },
-    { text: 'text-blue-700 dark:text-blue-300/85', icon: 'bg-blue-600 text-white dark:bg-blue-400/15 dark:text-blue-300' },
-    { text: 'text-amber-700 dark:text-amber-300/85', icon: 'bg-amber-400 text-[#352500] dark:bg-amber-400/15 dark:text-amber-300' },
-    { text: 'text-violet-700 dark:text-violet-300/85', icon: 'bg-violet-600 text-white dark:bg-violet-400/15 dark:text-violet-300' },
+    // Decorative icon colours only; values use neutral text (red only when negative).
+    { icon: 'bg-emerald-600 text-white dark:bg-emerald-400/15 dark:text-emerald-300' },
+    { icon: 'bg-blue-600 text-white dark:bg-blue-400/15 dark:text-blue-300' },
+    { icon: 'bg-amber-400 text-[#352500] dark:bg-amber-400/15 dark:text-amber-300' },
+    { icon: 'bg-violet-600 text-white dark:bg-violet-400/15 dark:text-violet-300' },
   ];
   const accent = accents[index % accents.length];
-  return <article className={panelClass}><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-xs font-bold text-[var(--text-3)]">{m.label || m.name}</p><p className={`mt-2 break-words text-xl font-extrabold tabular-nums ${accent.text}`}>{m.value == null || !Number.isFinite(Number(m.value)) ? '—' : <AnimatedNumber value={m.value} format={format}/>}</p></div><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl shadow-sm ${accent.icon}`}><TrendingUp size={17}/></span></div><p className="mt-3 text-xs">{m.changePercent === null || m.changePercent === undefined ? <span className="text-[var(--text-3)]">No prior-period baseline</span> : <><span className={signedChangeClass(m.changePercent)}>{formatSignedChange(m.changePercent, 1)}%</span><span className="ml-1 text-[var(--text-3)]">vs previous period</span></>}</p>{m.formula ? <p className="mt-2 text-xs leading-5 text-[var(--text-3)]">{m.formula}</p> : null}</article>;
+  return <article className={panelClass}><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-xs font-bold text-[var(--text-3)]">{m.label || m.name}</p><p className={`mt-2 break-words text-xl font-extrabold tabular-nums ${Number(m.value) < 0 ? 'text-rose-700 dark:text-rose-300' : 'text-[var(--text-1)]'}`}>{m.value == null || !Number.isFinite(Number(m.value)) ? '—' : <AnimatedNumber value={m.value} format={format}/>}</p></div><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl shadow-sm ${accent.icon}`}><TrendingUp size={17}/></span></div><p className="mt-3 text-xs">{m.changePercent === null || m.changePercent === undefined ? <span className="text-[var(--text-3)]">No prior-period baseline</span> : <><span className={signedChangeClass(m.changePercent, m.higherIsBetter !== false)}>{formatSignedChange(m.changePercent, 1)}%</span><span className="ml-1 text-[var(--text-3)]">vs previous period</span></>}</p>{m.formula ? <p className="mt-2 text-xs leading-5 text-[var(--text-3)]">{m.formula}</p> : null}</article>;
 }
 
 function asRows(value: unknown): Array<Record<string, unknown>> {
@@ -198,6 +200,8 @@ export default function ReportsPage() {
   const [exportFormat, setExportFormat] = useState<ReportFormat>('PDF');
   const [exportType, setExportType] = useState<ReportType>(() => exportChoices[tab][0]?.type || 'DASHBOARD');
   const [exporting, setExporting] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const [preview, setPreview] = useState<ExportPreview | null>(null);
   const [exportError, setExportError] = useState('');
   const [currencyCode, setCurrencyCode] = useState('TZS');
   const [reportSettings, setReportSettings] = useState<ReportSettingsContext | null>(null);
@@ -274,6 +278,17 @@ export default function ReportsPage() {
   }, [data]);
 
   const refresh = () => { if (canView) void load(tab, range); };
+  // Keep the open tab visible in the horizontally scrolling tab bar (phones), without moving the page.
+  const tabBarRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = tabBarRef.current;
+    const active = bar?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!bar || !active) return;
+    const left = active.offsetLeft - bar.offsetLeft;
+    if (left < bar.scrollLeft || left + active.offsetWidth > bar.scrollLeft + bar.clientWidth)
+      bar.scrollTo({ left: Math.max(0, left - 12), behavior: 'smooth' });
+  }, [tab]);
+
   const chooseTab = (id: ReportTab) => {
     if (id === tab) return;
     const url = new URL(window.location.href);
@@ -282,7 +297,8 @@ export default function ReportsPage() {
     window.history.pushState({}, '', `${url.pathname}${url.search}${url.hash}`);
     useReportsStore.setState({ tab: id, page: 1, data: null });
     if (id === 'finance') setRange((current) => current.groupBy === 'QUARTERLY' || current.groupBy === 'YEARLY' ? { ...current, groupBy: 'MONTHLY' } : current);
-    setExportType(panels[id].exportType);
+    // One source of truth: the first export the tab's dropdown offers.
+    setExportType(exportChoices[id][0]?.type || 'DASHBOARD');
   };
   const changeDate = (key: 'dateFrom' | 'dateTo', value: string) => {
     setPage(1);
@@ -291,23 +307,42 @@ export default function ReportsPage() {
     if (next.dateFrom && next.dateTo && next.dateFrom > next.dateTo) notify.error('Start date must be on or before end date.');
     setRange(next);
   };
+  const exportOptions = () => ({
+    channelBy: exportType === 'SALES_BY_CHANNEL' || exportType === 'SALES_DASHBOARD' ? channelBy : undefined,
+    sortBy: exportType === 'PRODUCT_PERFORMANCE' ? productSortBy : undefined,
+    segmentBy: exportType === 'CUSTOMER_ANALYTICS' ? customerSegmentBy : undefined,
+    metric: exportType === 'TREND_ANALYSIS' || exportType === 'FORECAST' ? forecastMetric : undefined,
+    method: exportType === 'FORECAST' ? forecastMethod : undefined,
+    periods: exportType === 'FORECAST' ? 3 : exportType === 'TREND_ANALYSIS' ? 12 : undefined,
+  });
+  const exportReady = canExport && !exporting && !previewing && Boolean(range.dateFrom && range.dateTo) && range.dateFrom <= range.dateTo;
   const doExport = async () => {
-    if (!canExport || exporting || !range.dateFrom || !range.dateTo || range.dateFrom > range.dateTo) return;
+    if (!exportReady) return;
     setExporting(true); setExportError('');
     try {
-      const result = await reportsAPI.export(exportType, exportFormat, range, {
-        channelBy: exportType === 'SALES_BY_CHANNEL' || exportType === 'SALES_DASHBOARD' ? channelBy : undefined,
-        sortBy: exportType === 'PRODUCT_PERFORMANCE' ? productSortBy : undefined,
-        segmentBy: exportType === 'CUSTOMER_ANALYTICS' ? customerSegmentBy : undefined,
-        metric: exportType === 'TREND_ANALYSIS' || exportType === 'FORECAST' ? forecastMetric : undefined,
-        method: exportType === 'FORECAST' ? forecastMethod : undefined,
-        periods: exportType === 'FORECAST' ? 3 : exportType === 'TREND_ANALYSIS' ? 12 : undefined,
-      });
+      const result = await reportsAPI.export(exportType, exportFormat, range, exportOptions());
       const url = URL.createObjectURL(result.blob);
       const anchor = document.createElement('a'); anchor.href = url; anchor.download = result.fileName; document.body.appendChild(anchor); anchor.click(); anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (cause) { setExportError(getApiError(cause, 'Could not export this report.')); }
     finally { setExporting(false); }
+  };
+  // Look before saving: the previewed file is the one that gets downloaded (no second request).
+  const doPreview = async () => {
+    if (!exportReady) return;
+    setPreviewing(true); setExportError('');
+    try {
+      const options = exportOptions();
+      const [result, display] = await Promise.all([
+        reportsAPI.export(exportType, exportFormat, range, options),
+        // Excel always, PDF on phones without a PDF viewer: show the same data from the CSV export.
+        exportFormat === 'EXCEL' || (exportFormat === 'PDF' && navigator.pdfViewerEnabled === false)
+          ? reportsAPI.export(exportType, 'CSV', range, options)
+          : Promise.resolve(null),
+      ]);
+      setPreview({ blob: result.blob, fileName: result.fileName, format: exportFormat, displayBlob: display?.blob });
+    } catch (cause) { setExportError(getApiError(cause, 'Could not prepare the preview.')); }
+    finally { setPreviewing(false); }
   };
 
   const rangeInvalid = Boolean(range.dateFrom && range.dateTo && range.dateFrom > range.dateTo);
@@ -316,6 +351,7 @@ export default function ReportsPage() {
   if (!canView) return <section className={`${panelClass} mx-auto mt-8 max-w-2xl`}><div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#dc2626] text-white dark:bg-[#b91c1c] dark:text-white"><AlertCircle size={19}/></span><div><h1 className="text-lg font-bold text-[var(--text-1)] dark:text-white">Reports access required</h1><p className="mt-1 text-sm leading-6 text-[var(--text-3)]">Your account does not have permission to view business reports. Contact your business administrator.</p></div></div></section>;
 
   return <div className="min-w-0 space-y-5 sm:space-y-6">
+    <ExportPreviewModal preview={preview} title={`${panel.title} · ${reportLabel}`} onClose={() => setPreview(null)} />
     <section className="flex min-w-0 flex-col gap-4 rounded-2xl border border-[#dec98b] bg-[var(--warning-soft)] p-4 shadow-sm shadow-amber-950/[0.04] dark:border-[#6b531b] dark:bg-[#282317] sm:flex-row sm:items-end sm:justify-between sm:p-6">
       <div className="min-w-0"><p className="text-[11px] font-extrabold uppercase tracking-[0.17em] text-[#846211] dark:text-[var(--warning)]">Mizania · Business intelligence</p><h1 className="ui-page-title mt-1">Reports & analytics</h1><p className="mt-1 text-sm text-[var(--text-3)]">One reliable view across your business records.</p></div>
       <div className="flex flex-wrap items-end gap-2">
@@ -326,9 +362,9 @@ export default function ReportsPage() {
       </div>
     </section>
 
-    <section className={`${panelClass} !p-2`} aria-label="Report sections"><div className="flex min-w-0 gap-1 overflow-x-auto">{tabs.map((item) => <button key={item.id} type="button" onClick={() => chooseTab(item.id)} aria-current={tab === item.id ? 'page' : undefined} data-theme-tab-active={tab === item.id ? 'true' : undefined} className={`min-h-10 shrink-0 rounded-xl px-3 text-xs font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-500 sm:px-4 sm:text-sm ${tab === item.id ? 'bg-[#f5d788] text-[#5f4300] shadow-sm dark:bg-[#4b3716] dark:text-[var(--warning)]' : 'text-[var(--text-3)] hover:bg-[var(--surface-2)] dark:hover:bg-white/[0.06]'}`}>{item.label}</button>)}</div></section>
+    <section className={`${panelClass} !p-2`} aria-label="Report sections"><div ref={tabBarRef} className="grid min-w-0 grid-cols-4 gap-1 sm:flex sm:overflow-x-auto sm:[scrollbar-width:none] sm:[&::-webkit-scrollbar]:hidden">{tabs.map((item) => <button key={item.id} type="button" onClick={() => chooseTab(item.id)} aria-current={tab === item.id ? 'page' : undefined} data-theme-tab-active={tab === item.id ? 'true' : undefined} className={`min-h-10 min-w-0 shrink-0 truncate rounded-xl px-1 text-xs font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-500 sm:px-4 sm:text-sm ${tab === item.id ? 'bg-[#f5d788] text-[#5f4300] shadow-sm dark:bg-[#4b3716] dark:text-[var(--warning)]' : 'text-[var(--text-3)] hover:bg-[var(--surface-2)] dark:hover:bg-white/[0.06]'}`}><span className="sm:hidden">{item.short}</span><span className="hidden sm:inline">{item.label}</span></button>)}</div></section>
 
-    <section className="flex min-w-0 flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-300">{reportLabel}</p><h2 className="mt-1 text-xl font-bold text-[var(--text-1)]">{panel.title}</h2><p className="mt-1 max-w-3xl text-sm leading-6 text-[var(--text-3)]">{panel.description}</p></div><div className="flex min-w-0 flex-wrap items-center gap-2">{tab === 'products' ? <label className="grid gap-1 text-[11px] font-bold uppercase tracking-wide text-[var(--text-3)]">Rank products by<Select aria-label="Product report ranking" className={`${inputClass} !min-h-9 !w-auto !py-1 text-xs`} value={productSortBy} onChange={(event) => setProductSortBy(event.target.value)}><option value="REVENUE">Revenue</option><option value="QUANTITY">Quantity</option><option value="PROFIT">Profit</option><option value="MARGIN">Margin</option></Select></label> : null}{tab === 'customers' ? <label className="grid gap-1 text-[11px] font-bold uppercase tracking-wide text-[var(--text-3)]">Rank customers by<Select aria-label="Customer report ranking" className={`${inputClass} !min-h-9 !w-auto !py-1 text-xs`} value={customerSegmentBy} onChange={(event) => setCustomerSegmentBy(event.target.value)}><option value="REVENUE">Revenue</option><option value="FREQUENCY">Purchase frequency</option><option value="LOYALTY">Loyalty</option><option value="RECENCY">Recency</option></Select></label> : null}{tab === 'sales' ? <label className="grid gap-1 text-[11px] font-bold uppercase tracking-wide text-[var(--text-3)]">Group sales by<Select aria-label="Sales channel grouping" className={`${inputClass} !min-h-9 !w-auto !py-1 text-xs`} value={channelBy} onChange={(event) => setChannelBy(event.target.value)}><option value="LOCATION">Location</option><option value="SALESPERSON">Salesperson</option><option value="CUSTOMER_TYPE">Customer type</option></Select></label> : null}{tab === 'trends' ? <><label className="grid gap-1 text-[11px] font-bold uppercase tracking-wide text-[var(--text-3)]">Metric<Select aria-label="Forecast metric" className={`${inputClass} !min-h-9 !w-auto !py-1 text-xs`} value={forecastMetric} onChange={(event) => setForecastMetric(event.target.value)}><option value="REVENUE">Revenue</option><option value="EXPENSES">Expenses</option><option value="PROFIT">Profit</option><option value="SALES_QUANTITY">Units sold</option><option value="CUSTOMER_COUNT">Customer count</option></Select></label><label className="grid gap-1 text-[11px] font-bold uppercase tracking-wide text-[var(--text-3)]">Forecast method<Select aria-label="Forecast method" className={`${inputClass} !min-h-9 !w-auto !py-1 text-xs`} value={forecastMethod} onChange={(event) => setForecastMethod(event.target.value)}><option value="MOVING_AVERAGE">Moving average</option><option value="SIMPLE_LINEAR">Linear trend</option><option value="EXPONENTIAL_SMOOTHING">Exponential smoothing</option></Select></label></> : null}<label className="sr-only" htmlFor="report-export-type">Report to export</label><Select id="report-export-type" aria-label="Report to export" className={`${inputClass} !min-h-9 !w-auto !py-1 text-xs`} value={exportType} onChange={(event) => setExportType(event.target.value as ReportType)}>{exportChoices[tab].map((choice) => <option key={choice.type} value={choice.type}>{choice.label}</option>)}</Select><label className="sr-only" htmlFor="report-export-format">Export format</label><Select id="report-export-format" className={`${inputClass} !min-h-9 !w-auto !py-1 text-xs`} value={exportFormat} onChange={(event) => setExportFormat(event.target.value as ReportFormat)}><option value="PDF">PDF</option><option value="EXCEL">Excel</option><option value="CSV">CSV</option><option value="JSON">JSON</option></Select><button type="button" onClick={() => void doExport()} disabled={!canExport || exporting || loading || rangeInvalid} title={!canExport ? 'Your account does not have report export permission.' : undefined} className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-[#d9c88f] bg-white px-3 text-xs font-bold text-[#69500e] transition hover:bg-[#fff8e7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#705a25] dark:bg-[var(--surface-1)] dark:text-[var(--warning)] dark:hover:bg-[#282317]"><span className="hidden sm:inline">{exporting ? 'Preparing' : 'Export'}</span>{exporting ? <Loader2 className="animate-spin" size={15}/> : exportFormat === 'EXCEL' ? <FileSpreadsheet size={15}/> : exportFormat === 'PDF' ? <FileText size={15}/> : <Download size={15}/>}</button></div></section>
+    <section className="flex min-w-0 flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-300">{reportLabel}</p><h2 className="mt-1 text-xl font-bold text-[var(--text-1)]">{panel.title}</h2><p className="mt-1 max-w-3xl text-sm leading-6 text-[var(--text-3)]">{panel.description}</p></div><div className="flex min-w-0 flex-wrap items-center gap-2">{tab === 'products' ? <label className="grid gap-1 text-[11px] font-bold uppercase tracking-wide text-[var(--text-3)]">Rank products by<Select aria-label="Product report ranking" className={`${inputClass} !min-h-9 !w-auto !py-1 text-xs`} value={productSortBy} onChange={(event) => setProductSortBy(event.target.value)}><option value="REVENUE">Revenue</option><option value="QUANTITY">Quantity</option><option value="PROFIT">Profit</option><option value="MARGIN">Margin</option></Select></label> : null}{tab === 'customers' ? <label className="grid gap-1 text-[11px] font-bold uppercase tracking-wide text-[var(--text-3)]">Rank customers by<Select aria-label="Customer report ranking" className={`${inputClass} !min-h-9 !w-auto !py-1 text-xs`} value={customerSegmentBy} onChange={(event) => setCustomerSegmentBy(event.target.value)}><option value="REVENUE">Revenue</option><option value="FREQUENCY">Purchase frequency</option><option value="LOYALTY">Loyalty</option><option value="RECENCY">Recency</option></Select></label> : null}{tab === 'sales' ? <label className="grid gap-1 text-[11px] font-bold uppercase tracking-wide text-[var(--text-3)]">Group sales by<Select aria-label="Sales channel grouping" className={`${inputClass} !min-h-9 !w-auto !py-1 text-xs`} value={channelBy} onChange={(event) => setChannelBy(event.target.value)}><option value="LOCATION">Location</option><option value="SALESPERSON">Salesperson</option><option value="CUSTOMER_TYPE">Customer type</option></Select></label> : null}{tab === 'trends' ? <><label className="grid gap-1 text-[11px] font-bold uppercase tracking-wide text-[var(--text-3)]">Metric<Select aria-label="Forecast metric" className={`${inputClass} !min-h-9 !w-auto !py-1 text-xs`} value={forecastMetric} onChange={(event) => setForecastMetric(event.target.value)}><option value="REVENUE">Revenue</option><option value="EXPENSES">Expenses</option><option value="PROFIT">Profit</option><option value="SALES_QUANTITY">Units sold</option><option value="CUSTOMER_COUNT">Customer count</option></Select></label><label className="grid gap-1 text-[11px] font-bold uppercase tracking-wide text-[var(--text-3)]">Forecast method<Select aria-label="Forecast method" className={`${inputClass} !min-h-9 !w-auto !py-1 text-xs`} value={forecastMethod} onChange={(event) => setForecastMethod(event.target.value)}><option value="MOVING_AVERAGE">Moving average</option><option value="SIMPLE_LINEAR">Linear trend</option><option value="EXPONENTIAL_SMOOTHING">Exponential smoothing</option></Select></label></> : null}<label className="sr-only" htmlFor="report-export-type">Report to export</label><Select id="report-export-type" aria-label="Report to export" className={`${inputClass} !min-h-9 !w-auto !py-1 text-xs`} value={exportType} onChange={(event) => setExportType(event.target.value as ReportType)}>{exportChoices[tab].map((choice) => <option key={choice.type} value={choice.type}>{choice.label}</option>)}</Select><label className="sr-only" htmlFor="report-export-format">Export format</label><Select id="report-export-format" className={`${inputClass} !min-h-9 !w-auto !py-1 text-xs`} value={exportFormat} onChange={(event) => setExportFormat(event.target.value as ReportFormat)}><option value="PDF">PDF</option><option value="EXCEL">Excel</option><option value="CSV">CSV</option><option value="JSON">JSON</option></Select><button type="button" onClick={() => void doPreview()} disabled={!exportReady || loading} title={!canExport ? 'Your account does not have report export permission.' : undefined} className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--border-1)] bg-white px-3 text-xs font-bold text-[var(--text-2)] transition hover:bg-[var(--surface-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-[var(--surface-1)] dark:text-[var(--text-1)]">{previewing ? <Loader2 size={14} className="animate-spin" /> : <Eye size={14} />}Preview</button><button type="button" onClick={() => void doExport()} disabled={!canExport || exporting || loading || rangeInvalid} title={!canExport ? 'Your account does not have report export permission.' : undefined} className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-[#d9c88f] bg-white px-3 text-xs font-bold text-[#69500e] transition hover:bg-[#fff8e7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#705a25] dark:bg-[var(--surface-1)] dark:text-[var(--warning)] dark:hover:bg-[#282317]"><span className="hidden sm:inline">{exporting ? 'Preparing' : 'Export'}</span>{exporting ? <Loader2 className="animate-spin" size={15}/> : exportFormat === 'EXCEL' ? <FileSpreadsheet size={15}/> : exportFormat === 'PDF' ? <FileText size={15}/> : <Download size={15}/>}</button></div></section>
     {rangeInvalid ? <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-200">Start date must be on or before end date.</p> : null}
     {exportError ? <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-200">{exportError}</p> : null}
     {error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-200"><span className="flex min-w-0 items-start gap-2"><AlertCircle size={17} className="mt-0.5 shrink-0"/><span><strong className="block">Report unavailable</strong>{error}</span></span><button type="button" onClick={refresh} disabled={loading} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-red-300 px-3 font-semibold hover:bg-red-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500 disabled:opacity-60 dark:border-red-800 dark:hover:bg-red-950/50"><RefreshCw size={14} className={loading ? 'animate-spin' : ''}/>Retry</button></div> : null}

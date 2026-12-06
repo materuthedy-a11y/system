@@ -7,7 +7,8 @@ import {
 import { Prisma } from '@prisma/client';
 import { v4 as uuid } from 'uuid';
 import { plainToInstance } from 'class-transformer';
-import { validate, ValidationError } from 'class-validator';
+import { validate } from 'class-validator';
+import { readableValidationMessages } from '../common/pipes/validation.pipe';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../common/logger/logger.service';
 import {
@@ -415,7 +416,8 @@ export class SupplierService {
         results.push({
           name,
           success: false,
-          error: this._firstValidationError(validationErrors),
+          // Same readable wording as API validation errors (shown in the import report).
+          error: readableValidationMessages(validationErrors)[0] ?? 'Invalid row',
         });
         continue;
       }
@@ -782,18 +784,6 @@ export class SupplierService {
   // ============================================================
   // PRIVATE HELPERS
   // ============================================================
-
-  private _firstValidationError(errors: ValidationError[]): string {
-    for (const error of errors) {
-      const constraints = error.constraints ? Object.values(error.constraints) : [];
-      if (constraints.length) return `${error.property}: ${constraints[0]}`;
-      if (error.children?.length) {
-        const nested = this._firstValidationError(error.children);
-        if (nested) return nested;
-      }
-    }
-    return 'Invalid row';
-  }
 
   private _supplierWhere(businessId: string, filter: SupplierFilterDto): Prisma.SupplierWhereInput {
     const where: Prisma.SupplierWhereInput = {

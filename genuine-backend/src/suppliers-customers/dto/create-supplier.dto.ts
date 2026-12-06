@@ -1,7 +1,6 @@
 import {
   IsString,
   IsEmail,
-  IsPhoneNumber,
   IsOptional,
   IsNumber,
   IsEnum,
@@ -9,6 +8,7 @@ import {
   ValidateNested,
   IsBoolean,
 } from 'class-validator';
+import { ContactPhone } from '../../common/validators/phone';
 import { Type } from 'class-transformer';
 
 export class SupplierContactDto {
@@ -21,7 +21,7 @@ export class SupplierContactDto {
   @IsEmail()
   email: string;
 
-  @IsPhoneNumber()
+  @ContactPhone()
   phone: string;
 
   @IsOptional()
@@ -62,11 +62,11 @@ export class CreateSupplierDto {
   @IsEmail()
   email: string;
 
-  @IsPhoneNumber()
+  @ContactPhone()
   phone: string;
 
   @IsOptional()
-  @IsPhoneNumber()
+  @ContactPhone()
   secondaryPhone?: string;
 
   @IsOptional()

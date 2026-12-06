@@ -43,7 +43,17 @@ export function AnimatedNumber({ value, format, duration = 1700, className }: An
     };
 
     frame = window.requestAnimationFrame(animate);
-    return () => window.cancelAnimationFrame(frame);
+    // Browsers pause animation frames in hidden/background tabs and some embedded views; never
+    // leave a KPI stuck on its start value — show the real number once the animation time is up.
+    const settle = window.setTimeout(() => {
+      window.cancelAnimationFrame(frame);
+      previousValue.current = target;
+      setDisplayValue(target);
+    }, duration + 150);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(settle);
+    };
   }, [value, duration]);
 
   return <span className={className} aria-label={formatRef.current(value)}>{formatRef.current(displayValue)}</span>;

@@ -47,7 +47,8 @@ const nextConfig = {
       "worker-src 'self'",
       "manifest-src 'self'",
       "frame-ancestors 'none'",
-      "frame-src 'none'",
+      // Only blob: — the export preview shows a PDF our own page downloaded from our API.
+      "frame-src blob:",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",

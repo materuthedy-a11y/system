@@ -11,15 +11,16 @@ describe('CustomerService customer code generation', () => {
     const findMany = jest
       .fn()
       .mockResolvedValue(existingCodes.map((customerCode) => ({ customerCode })));
+    // Name check (no customer has this name) and code check (taken only if the code exists).
     const findFirst = jest
       .fn()
-      .mockImplementation(
-        (args: { where: { OR: Array<{ name?: string; customerCode?: string }> } }) =>
-          existingCodes.some((code) =>
-            args.where.OR.some((condition) => condition.customerCode === code),
-          )
-            ? Promise.resolve({ id: 'existing-customer-id' })
-            : Promise.resolve(null),
+      .mockImplementation((args: { where: { customerCode?: { equals: string } } }) =>
+        args.where.customerCode &&
+        existingCodes.some(
+          (code) => code.toLowerCase() === args.where.customerCode!.equals.toLowerCase(),
+        )
+          ? Promise.resolve({ id: 'existing-customer-id' })
+          : Promise.resolve(null),
       );
     const transactionClient = {
       customer: { create },
@@ -77,10 +78,15 @@ describe('CustomerService customer code generation', () => {
       select: { customerCode: true },
     });
     expect(findFirst).toHaveBeenCalledWith({
+      where: { businessId: 'business-a', name: { equals: input.name, mode: 'insensitive' } },
+      select: { customerCode: true },
+    });
+    expect(findFirst).toHaveBeenCalledWith({
       where: {
         businessId: 'business-a',
-        OR: [{ name: input.name }, { customerCode: 'CUST-00016' }],
+        customerCode: { equals: 'CUST-00016', mode: 'insensitive' },
       },
+      select: { id: true },
     });
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({

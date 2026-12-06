@@ -1,28 +1,48 @@
 import {
   IsString,
   IsEmail,
-  IsPhoneNumber,
   IsOptional,
   IsNumber,
   IsEnum,
   Min,
   ValidateNested,
   IsBoolean,
+  IsNotEmpty,
   MaxLength,
+  MinLength,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { ContactPhone } from '../../common/validators/phone';
+import { Transform, Type } from 'class-transformer';
+
+/** Trim text so " Juma " and "Juma" are the same value everywhere (checks, storage, search). */
+export const trimText = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim() : value;
+
+/** Customer name rules, shared by create, edit and CSV import. */
+export function CustomerName(): PropertyDecorator {
+  return (target, key) => {
+    Transform(trimText)(target, key);
+    IsString({ message: 'Customer name is required' })(target, key);
+    MinLength(2, { message: 'Customer name must be at least 2 characters' })(target, key);
+    MaxLength(120, { message: 'Customer name must be at most 120 characters' })(target, key);
+  };
+}
 
 export class CustomerContactDto {
+  @Transform(trimText)
   @IsString()
+  @IsNotEmpty({ message: 'Contact first name is required' })
   firstName: string;
 
+  @Transform(trimText)
   @IsString()
+  @IsNotEmpty({ message: 'Contact last name is required' })
   lastName: string;
 
   @IsEmail()
   email: string;
 
-  @IsPhoneNumber()
+  @ContactPhone()
   phone: string;
 
   @IsOptional()
@@ -31,16 +51,24 @@ export class CustomerContactDto {
 }
 
 export class CustomerAddressDto {
+  @Transform(trimText)
   @IsString()
+  @IsNotEmpty({ message: 'Address street is required' })
   street: string;
 
+  @Transform(trimText)
   @IsString()
+  @IsNotEmpty({ message: 'Address city is required' })
   city: string;
 
+  @Transform(trimText)
   @IsString()
+  @IsNotEmpty({ message: 'Address region is required' })
   region: string;
 
+  @Transform(trimText)
   @IsString()
+  @IsNotEmpty({ message: 'Address postal code is required' })
   postalCode: string;
 
   @IsOptional()
@@ -49,11 +77,13 @@ export class CustomerAddressDto {
 }
 
 export class CreateCustomerDto {
-  @IsString()
+  @CustomerName()
   name: string;
 
   @IsOptional()
+  @Transform(trimText)
   @IsString()
+  @MaxLength(40, { message: 'Customer code must be at most 40 characters' })
   customerCode?: string;
 
   @IsEnum(['RETAIL', 'WHOLESALE', 'CORPORATE', 'DISTRIBUTOR'])
@@ -66,11 +96,11 @@ export class CreateCustomerDto {
   @IsEmail()
   email: string;
 
-  @IsPhoneNumber()
+  @ContactPhone()
   phone: string;
 
   @IsOptional()
-  @IsPhoneNumber()
+  @ContactPhone()
   secondaryPhone?: string;
 
   @IsOptional()

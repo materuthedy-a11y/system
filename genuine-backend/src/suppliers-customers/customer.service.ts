@@ -7,7 +7,8 @@ import {
 import { Prisma } from '@prisma/client';
 import { v4 as uuid } from 'uuid';
 import { plainToInstance } from 'class-transformer';
-import { validate, ValidationError } from 'class-validator';
+import { validate } from 'class-validator';
+import { readableValidationMessages } from '../common/pipes/validation.pipe';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../common/logger/logger.service';
 import {
@@ -19,6 +20,11 @@ import {
   BulkImportCustomersDto,
 } from './dto';
 import { toCsv } from './csv.util';
+import {
+  businessDayBounds,
+  businessLocalDay,
+  isRealCalendarDay,
+} from '../common/utils/accounting-period.util';
 
 @Injectable()
 export class CustomerService {
@@ -47,16 +53,12 @@ export class CustomerService {
     const customerCode = dto.customerCode || (await this._generateCustomerCode(businessId));
 
     // 2. Check unique name + code
-    const existing = await this.prisma.customer.findFirst({
-      where: {
-        businessId,
-        OR: [{ name: dto.name }, { customerCode }],
-      },
+    await this._assertNameAvailable(businessId, dto.name);
+    const codeTaken = await this.prisma.customer.findFirst({
+      where: { businessId, customerCode: { equals: customerCode, mode: 'insensitive' } },
+      select: { id: true },
     });
-
-    if (existing) {
-      throw new ConflictException('Customer name or code already exists');
-    }
+    if (codeTaken) throw new ConflictException(`Customer code ${customerCode} is already in use`);
 
     // Keep the parent, optional relations, and audit trail in one transaction.
     let customer: { id: string };
@@ -135,7 +137,7 @@ export class CustomerService {
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
-        throw new ConflictException('Customer name or code already exists');
+        throw new ConflictException(`Customer code ${customerCode} is already in use`);
       throw error;
     }
 
@@ -394,7 +396,8 @@ export class CustomerService {
         results.push({
           name,
           success: false,
-          error: this._firstValidationError(validationErrors),
+          // Same readable wording as API validation errors (shown in the import report).
+          error: readableValidationMessages(validationErrors)[0] ?? 'Invalid row',
         });
         continue;
       }
@@ -456,6 +459,7 @@ export class CustomerService {
     if (!customer) {
       throw new NotFoundException('Customer not found');
     }
+    if (dto.name !== undefined) await this._assertNameAvailable(businessId, dto.name, customerId);
 
     await this.prisma.$transaction(async (tx) => {
       const status =
@@ -487,10 +491,10 @@ export class CustomerService {
             data: dto.contacts.map((contact, index) => ({
               id: uuid(),
               customerId,
-              firstName: contact.firstName?.trim() || '',
-              lastName: contact.lastName?.trim() || '',
-              email: contact.email?.trim().toLowerCase() || '',
-              phone: contact.phone?.trim() || '',
+              firstName: contact.firstName.trim(),
+              lastName: contact.lastName.trim(),
+              email: contact.email.trim().toLowerCase(),
+              phone: contact.phone.trim(),
               position: contact.position?.trim() || null,
               isPrimary: index === 0,
             })),
@@ -500,10 +504,10 @@ export class CustomerService {
       if (dto.address === null) await tx.customerAddress.deleteMany({ where: { customerId } });
       else if (dto.address) {
         const addressData = {
-          street: dto.address.street?.trim() || '',
-          city: dto.address.city?.trim() || '',
-          region: dto.address.region?.trim() || '',
-          postalCode: dto.address.postalCode?.trim() || '',
+          street: dto.address.street.trim(),
+          city: dto.address.city.trim(),
+          region: dto.address.region.trim(),
+          postalCode: dto.address.postalCode.trim(),
           country: dto.address.country?.trim() || null,
         };
         await tx.customerAddress.upsert({
@@ -624,14 +628,22 @@ export class CustomerService {
       throw new BadRequestException('Provide both dateFrom and dateTo');
     if ((month && (dateFrom || dateTo)) || (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)))
       throw new BadRequestException('Provide a valid month or a dateFrom/dateTo range');
+    // Periods are business-calendar days/months (e.g. EAT), not UTC: a sale at 00:30 on the
+    // 1st belongs to that month's statement, as on every other report.
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { timezone: true },
+    });
+    const timeZone = business?.timezone || 'UTC';
+    const statementMonth = month || businessLocalDay(new Date(), timeZone).slice(0, 7);
+    const [year, monthIndex] = statementMonth.split('-').map(Number);
+    const nextMonth = `${monthIndex === 12 ? year + 1 : year}-${String((monthIndex % 12) + 1).padStart(2, '0')}-01`;
     const startDate = dateFrom
-      ? this.statementDate(dateFrom, false)
-      : month
-        ? new Date(`${month}-01T00:00:00.000Z`)
-        : new Date(`${new Date().toISOString().slice(0, 7)}-01T00:00:00.000Z`);
+      ? this.statementDay(dateFrom, timeZone).start
+      : businessDayBounds(`${statementMonth}-01`, timeZone).start;
     const endDate = dateTo
-      ? this.statementDate(dateTo, true)
-      : new Date(Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth() + 1, 1));
+      ? new Date(this.statementDay(dateTo, timeZone).end.getTime() + 1)
+      : businessDayBounds(nextMonth, timeZone).start;
     if (startDate >= endDate) throw new BadRequestException('dateFrom must be on or before dateTo');
     const invoiceFilter = {
       businessId,
@@ -742,10 +754,7 @@ export class CustomerService {
       (a, b) =>
         a.date.getTime() - b.date.getTime() || a.invoiceNumber.localeCompare(b.invoiceNumber),
     );
-    const period =
-      dateFrom && dateTo
-        ? `${dateFrom} to ${dateTo}`
-        : month || startDate.toISOString().slice(0, 7);
+    const period = dateFrom && dateTo ? `${dateFrom} to ${dateTo}` : statementMonth;
     return {
       customerId,
       customerName: customer.name,
@@ -818,16 +827,20 @@ export class CustomerService {
   // PRIVATE HELPERS
   // ============================================================
 
-  private _firstValidationError(errors: ValidationError[]): string {
-    for (const error of errors) {
-      const constraints = error.constraints ? Object.values(error.constraints) : [];
-      if (constraints.length) return `${error.property}: ${constraints[0]}`;
-      if (error.children?.length) {
-        const nested = this._firstValidationError(error.children);
-        if (nested) return nested;
-      }
-    }
-    return 'Invalid row';
+  /** One customer per name in a business, ignoring case and surrounding spaces. */
+  private async _assertNameAvailable(businessId: string, name: string, exceptId?: string) {
+    const taken = await this.prisma.customer.findFirst({
+      where: {
+        businessId,
+        name: { equals: name.trim(), mode: 'insensitive' },
+        ...(exceptId ? { NOT: { id: exceptId } } : {}),
+      },
+      select: { customerCode: true },
+    });
+    if (taken)
+      throw new ConflictException(
+        `A customer named "${name.trim()}" already exists (${taken.customerCode})`,
+      );
   }
 
   private _customerWhere(businessId: string, filter: CustomerFilterDto): Prisma.CustomerWhereInput {
@@ -860,14 +873,11 @@ export class CustomerService {
     return where;
   }
 
-  private statementDate(value: string, exclusiveEnd: boolean): Date {
+  private statementDay(value: string, timeZone: string) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value))
       throw new BadRequestException('Dates must use YYYY-MM-DD');
-    const date = new Date(`${value}T00:00:00.000Z`);
-    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value)
-      throw new BadRequestException('Invalid calendar date');
-    if (exclusiveEnd) date.setUTCDate(date.getUTCDate() + 1);
-    return date;
+    if (!isRealCalendarDay(value)) throw new BadRequestException('Invalid calendar date');
+    return businessDayBounds(value, timeZone);
   }
 
   /**

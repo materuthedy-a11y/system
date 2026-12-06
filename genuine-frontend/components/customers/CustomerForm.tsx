@@ -8,7 +8,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { getApiError } from '@/lib/api';
 import { customersAPI, type Customer, type CustomerInput, type CustomerType } from '@/lib/api/customers';
 import { CustomerPhotoField } from '@/components/customers/CustomerPhoto';
-import { notify } from '@/components/ui/AppToaster';
+import { notify, toastInvalidField, useToastedError } from '@/components/ui/AppToaster';
 import { useAuthStore } from '@/store/authStore';
 import { Input } from '@/components/ui/forms/input';
 import { Select } from '@/components/ui/forms/select';
@@ -69,7 +69,8 @@ export function CustomerForm({ customerId }: { customerId?: string }) {
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [loading, setLoading] = useState(editing);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  // Every form problem is also a toast, not only the inline line at the top.
+  const [error, setError] = useToastedError();
   const [name, setName] = useState('');
   const [customerCode, setCustomerCode] = useState('');
   const [customerType, setCustomerType] = useState<CustomerType>('RETAIL');
@@ -119,7 +120,7 @@ export function CustomerForm({ customerId }: { customerId?: string }) {
     }).catch((cause) => { if (active) setError(getApiError(cause, 'Could not load customer details.')); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [customerId]);
+  }, [customerId, setError]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError('');
@@ -184,7 +185,7 @@ export function CustomerForm({ customerId }: { customerId?: string }) {
   if (loading) return <section role="status" className="rounded-xl border border-[var(--border-2)] bg-emerald-50/70 p-5 text-sm text-[var(--text-2)] dark:border-white/10 dark:bg-[var(--surface-1)] dark:text-white/70">Loading customer…</section>;
   if (editing && error && !customer) return <section role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200">{error}</section>;
 
-  return <form onSubmit={submit} className="space-y-5">
+  return <form onSubmit={submit} onInvalidCapture={toastInvalidField} className="space-y-5">
     {error ? <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200">{error}</div> : null}
     <CustomerPhotoField customerId={customer?.id} photoId={customer?.photoId} value={photo} onChange={setPhoto} disabled={saving} />
     <section className="ui-form-mint rounded-xl border border-[#cde9d9] bg-emerald-50/75 p-4 sm:p-5 dark:border-emerald-900/60 dark:bg-[var(--surface-1)]">

@@ -1,7 +1,6 @@
 import {
   IsString,
   IsEmail,
-  IsPhoneNumber,
   IsOptional,
   IsNumber,
   IsEnum,
@@ -10,55 +9,14 @@ import {
   IsBoolean,
   MaxLength,
 } from 'class-validator';
+import { ContactPhone } from '../../common/validators/phone';
 import { Type } from 'class-transformer';
-
-export class CustomerContactUpdateDto {
-  @IsOptional()
-  @IsString()
-  firstName?: string;
-
-  @IsOptional()
-  @IsString()
-  lastName?: string;
-
-  @IsOptional()
-  @IsEmail()
-  email?: string;
-
-  @IsOptional()
-  @IsPhoneNumber()
-  phone?: string;
-
-  @IsOptional()
-  @IsString()
-  position?: string;
-}
-
-export class CustomerAddressUpdateDto {
-  @IsOptional()
-  @IsString()
-  street?: string;
-
-  @IsOptional()
-  @IsString()
-  city?: string;
-
-  @IsOptional()
-  @IsString()
-  region?: string;
-
-  @IsOptional()
-  @IsString()
-  postalCode?: string;
-
-  @IsOptional()
-  @IsString()
-  country?: string;
-}
+// Edits replace the whole address and contact list, so they follow the same rules as create.
+import { CustomerAddressDto, CustomerContactDto, CustomerName } from './create-customer.dto';
 
 export class UpdateCustomerDto {
   @IsOptional()
-  @IsString()
+  @CustomerName()
   name?: string;
 
   @IsOptional()
@@ -74,22 +32,22 @@ export class UpdateCustomerDto {
   email?: string;
 
   @IsOptional()
-  @IsPhoneNumber()
+  @ContactPhone()
   phone?: string;
 
   @IsOptional()
-  @IsPhoneNumber()
+  @ContactPhone()
   secondaryPhone?: string;
 
   @IsOptional()
   @ValidateNested()
-  @Type(() => CustomerAddressUpdateDto)
-  address?: CustomerAddressUpdateDto;
+  @Type(() => CustomerAddressDto)
+  address?: CustomerAddressDto | null;
 
   @IsOptional()
   @ValidateNested({ each: true })
-  @Type(() => CustomerContactUpdateDto)
-  contacts?: CustomerContactUpdateDto[];
+  @Type(() => CustomerContactDto)
+  contacts?: CustomerContactDto[];
 
   @IsOptional()
   @IsString()

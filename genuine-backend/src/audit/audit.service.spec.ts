@@ -28,6 +28,12 @@ describe('AuditService PDF export', () => {
         count: jest.fn().mockResolvedValue(total),
       },
       $transaction: jest.fn((queries: Promise<unknown>[]) => Promise.all(queries)),
+      business: {
+        findUnique: jest.fn().mockResolvedValue({
+          timezone: 'Africa/Dar_es_Salaam',
+          settings: { dateFormat: 'DD/MM/YYYY' },
+        }),
+      },
     };
     return { service: new AuditService(prisma as any), prisma };
   }
@@ -39,11 +45,17 @@ describe('AuditService PDF export', () => {
       dateTo: '2026-11-15',
     });
     const content = pdf.toString('ascii');
+    const visible = [...content.matchAll(/\((.*?)\) Tj/g)].map((match) => match[1]).join(' ');
 
     expect(content.startsWith('%PDF-1.4')).toBe(true);
+    // House style: Times New Roman (Times-Roman) 12pt; times in the business time zone.
     expect(content).toContain('/BaseFont /Times-Roman');
+    expect(content).toContain('/F1 12 Tf');
+    expect(content).not.toMatch(/\/F1 (8|8\.5|9|10|11) Tf/);
+    expect(visible).toContain('15/11/2026 12:30');
+    expect(visible).not.toContain('UTC');
     expect(content).toContain('Audit log');
-    expect(content).toContain('Changed the business contact details.');
+    expect(visible).toContain('Changed the business contact details.');
     expect(content).toContain('[REDACTED]');
     expect(content).not.toContain('do-not-export');
     expect(content).not.toContain('do-not-export-private');
@@ -54,8 +66,9 @@ describe('AuditService PDF export', () => {
     const { service } = createService(10_001);
     const pdf = await service.exportPdf('business-a', {});
     const content = pdf.toString('ascii');
-    expect(content).toContain('newest 1 of 10,001 matching events');
-    expect(content).toContain('Narrow the date range to export the rest.');
+    const visible = [...content.matchAll(/\((.*?)\) Tj/g)].map((match) => match[1]).join(' ');
+    expect(visible).toContain('newest 1 of 10,001 matching events');
+    expect(visible).toContain('Narrow the date range to export the rest.');
   });
 
   it('puts the date range and truncation count in the CSV so capped exports are not silent', async () => {

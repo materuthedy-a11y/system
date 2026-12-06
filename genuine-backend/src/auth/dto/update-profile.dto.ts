@@ -1,4 +1,5 @@
 import { Transform } from 'class-transformer';
+import { PHONE_MESSAGE, PHONE_PATTERN } from '../../common/validators/phone';
 import { IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -28,8 +29,6 @@ export class UpdateProfileDto {
   @Transform(trim)
   @IsString()
   @MaxLength(30, { message: 'Phone number must be at most 30 characters' })
-  @Matches(/^$|^\+?[0-9][0-9 ()-]{5,28}[0-9]$/, {
-    message: 'Enter a valid phone number, e.g. +255 712 345 678',
-  })
+  @Matches(new RegExp(`^$|${PHONE_PATTERN.source}`), { message: PHONE_MESSAGE })
   phone?: string;
 }

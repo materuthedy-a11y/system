@@ -1819,7 +1819,14 @@ export class BusinessService {
   }
 
   async getLocationOptions(businessId: string, userId: string) {
-    const allowedLocationIds = await accessibleLocationIds(this.prisma, businessId, userId);
+    let allowedLocationIds: string[] | null;
+    try {
+      allowedLocationIds = await accessibleLocationIds(this.prisma, businessId, userId);
+    } catch (error) {
+      // A staff member with no assigned location simply has nothing to switch between.
+      if (error instanceof ForbiddenException) return [];
+      throw error;
+    }
     return this.prisma.location.findMany({
       where: {
         businessId,

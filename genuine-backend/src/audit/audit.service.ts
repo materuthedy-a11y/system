@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
+import { formatBusinessDateTime } from '../common/utils/business-date-format.util';
+import { wrapByWidth } from '../common/utils/pdf-text.util';
 
 export interface AuditQuery {
   page?: string;
@@ -241,6 +243,18 @@ export class AuditService {
     const width = 595.28;
     const height = 841.89;
     const margin = 42;
+    // House style for every PDF: Times New Roman (PDF Times-Roman) 12pt, 1.5 line spacing.
+    const FONT_SIZE = 12;
+    const LINE = FONT_SIZE * 1.5;
+    // Times shown in the business time zone and date format, like everywhere else in the app.
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { timezone: true, settings: { select: { dateFormat: true } } },
+    });
+    const timeZone = business?.timezone || 'Africa/Dar_es_Salaam';
+    const dateFormat = business?.settings?.dateFormat || 'DD/MM/YYYY';
+    const when = (date: Date) =>
+      formatBusinessDateTime(date, timeZone, dateFormat, { alwaysTime: true });
     const contentWidth = width - margin * 2;
     const pages: string[][] = [[]];
     let commands = pages[0];
@@ -257,7 +271,7 @@ export class AuditService {
       value: string,
       x: number,
       baseline: number,
-      size = 10,
+      size = FONT_SIZE,
       color = '0.15 0.18 0.15',
     ) => {
       commands.push(
@@ -269,21 +283,9 @@ export class AuditService {
         `${color} rg ${x.toFixed(1)} ${(top - h).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f`,
       );
     };
-    const wrap = (value: unknown, maxChars: number) => {
-      const output: string[] = [];
-      let line = '';
-      for (const word of safe(value).split(/\s+/)) {
-        const chunks = word.match(new RegExp(`.{1,${Math.max(4, maxChars)}}`, 'g')) || [''];
-        for (const chunk of chunks) {
-          if (line && `${line} ${chunk}`.length > maxChars) {
-            output.push(line);
-            line = chunk;
-          } else line = line ? `${line} ${chunk}` : chunk;
-        }
-      }
-      if (line || output.length === 0) output.push(line);
-      return output;
-    };
+    // Wrap by real Times-Roman glyph widths (same as report PDFs) so lines never overflow.
+    const wrap = (value: unknown, maxWidth = contentWidth - 16) =>
+      wrapByWidth(safe(value), maxWidth, FONT_SIZE);
     const newPage = () => {
       pages.push([]);
       commands = pages[pages.length - 1];
@@ -295,37 +297,36 @@ export class AuditService {
         'MIZANIA  |  SECURITY AND BUSINESS HISTORY',
         margin,
         height - 34,
-        8,
+        FONT_SIZE,
         '0.00 0.42 0.32',
       );
       drawText('Audit log', margin, height - 58, 22, '0.10 0.13 0.11');
       drawText(
-        `Generated ${new Date().toISOString().replace('T', ' ').slice(0, 16)} UTC`,
+        `Generated ${when(new Date())} (${timeZone})`,
         margin,
-        height - 76,
-        9,
+        height - 80,
+        FONT_SIZE,
         '0.38 0.42 0.38',
       );
       drawText(
         `${total.toLocaleString('en-US')} matching events${total > rows.length ? ` · showing newest ${rows.length.toLocaleString('en-US')}` : ''}`,
         margin,
-        height - 91,
-        9,
+        height - 80 - LINE,
+        FONT_SIZE,
         '0.38 0.42 0.38',
       );
-      y = height - 112;
+      y = height - 80 - LINE * 2 - 6;
     };
     drawBanner();
     if (total > rows.length) {
-      drawRect(margin, y + 9, contentWidth, 27, '0.99 0.95 0.86');
-      drawText(
+      const notice = wrap(
         `This PDF contains the newest ${rows.length.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} matching events. Narrow the date range to export the rest.`,
-        margin + 8,
-        y - 8,
-        9,
-        '0.42 0.29 0.05',
       );
-      y -= 37;
+      drawRect(margin, y + 12, contentWidth, notice.length * LINE + 10, '0.99 0.95 0.86');
+      notice.forEach((line, index) =>
+        drawText(line, margin + 8, y - 2 - index * LINE, FONT_SIZE, '0.42 0.29 0.05'),
+      );
+      y -= notice.length * LINE + 16;
     }
     const filterSummary = [
       query.dateFrom ? `From ${query.dateFrom}` : '',
@@ -338,23 +339,22 @@ export class AuditService {
       .filter(Boolean)
       .join('  |  ');
     if (filterSummary) {
-      drawText(`Filters: ${wrap(filterSummary, 95).join(' ')}`, margin, y, 9, '0.28 0.32 0.28');
-      y -= 18;
+      for (const line of wrap(`Filters: ${filterSummary}`)) {
+        drawText(line, margin, y, FONT_SIZE, '0.28 0.32 0.28');
+        y -= LINE;
+      }
     }
-    if (rows.length === 0) drawText('No audit events match these filters.', margin, y - 8, 11);
+    if (rows.length === 0)
+      drawText('No audit events match these filters.', margin, y - 8, FONT_SIZE);
     rows.forEach((row, index) => {
       const actor = row.user
         ? `${row.user.firstName} ${row.user.lastName}`.trim()
         : row.actorName || 'Former user';
       const email = row.user?.email || row.actorEmail || '';
-      const titleLines = wrap(`${row.action}  |  ${row.entityType}`, 74);
-      const metaLines = wrap(
-        `${row.createdAt.toISOString()} UTC  |  ${actor}${email ? ` · ${email}` : ''}`,
-        94,
-      );
+      const titleLines = wrap(`${row.action}  |  ${row.entityType}`);
+      const metaLines = wrap(`${when(row.createdAt)}  |  ${actor}${email ? ` · ${email}` : ''}`);
       const recordLines = wrap(
         `Record: ${row.entityId || '—'}${row.ipAddress ? `  |  IP: ${row.ipAddress}` : ''}`,
-        94,
       );
       const before = safe(safeJson(row.beforeData));
       const after = safe(safeJson(row.afterData));
@@ -366,42 +366,40 @@ export class AuditService {
           : text;
       };
       const details = [
-        ...wrap(clipped(row.description || 'No description recorded.', 1200), 88).map(
+        ...wrap(clipped(row.description || 'No description recorded.', 1200)).map(
           (line) => `Details: ${line}`,
         ),
         ...wrap(
           `Before: ${before.length > maxDetail ? `${before.slice(0, maxDetail)} [PDF text shortened; see CSV for full value]` : before}`,
-          88,
         ),
         ...wrap(
           `After: ${after.length > maxDetail ? `${after.slice(0, maxDetail)} [PDF text shortened; see CSV for full value]` : after}`,
-          88,
         ),
-        ...(row.userAgent ? wrap(`Device: ${clipped(row.userAgent, 300)}`, 88) : []),
+        ...(row.userAgent ? wrap(`Device: ${clipped(row.userAgent, 300)}`) : []),
       ];
-      const titleHeight = Math.max(20, titleLines.length * 13 + 8);
+      const titleHeight = Math.max(LINE + 6, titleLines.length * LINE + 6);
       const blockHeight =
-        titleHeight + metaLines.length * 11 + recordLines.length * 11 + details.length * 12 + 12;
+        titleHeight + (metaLines.length + recordLines.length + details.length) * LINE + 12;
       if (y - blockHeight < 38) {
         newPage();
         drawBanner();
       }
       drawRect(margin, y + 8, contentWidth, titleHeight, '0.90 0.96 0.93');
       titleLines.forEach((line, lineIndex) =>
-        drawText(line, margin + 8, y - 5 - lineIndex * 13, 11, '0.00 0.38 0.29'),
+        drawText(line, margin + 8, y - 6 - lineIndex * LINE, FONT_SIZE, '0.00 0.38 0.29'),
       );
       y -= titleHeight + 2;
       metaLines.forEach((line) => {
-        drawText(line, margin + 6, y, 8.5, '0.34 0.37 0.34');
-        y -= 11;
+        drawText(line, margin + 6, y, FONT_SIZE, '0.34 0.37 0.34');
+        y -= LINE;
       });
       recordLines.forEach((line) => {
-        drawText(line, margin + 6, y, 8.5, '0.34 0.37 0.34');
-        y -= 11;
+        drawText(line, margin + 6, y, FONT_SIZE, '0.34 0.37 0.34');
+        y -= LINE;
       });
       details.forEach((line) => {
-        drawText(line, margin + 6, y, 8.5);
-        y -= 12;
+        drawText(line, margin + 6, y, FONT_SIZE);
+        y -= LINE;
       });
       y -= 8;
       if (index < rows.length - 1) {
@@ -421,7 +419,7 @@ export class AuditService {
     const pageIds: number[] = [];
     pages.forEach((pageCommands, index) => {
       pageCommands.push(
-        `0.42 0.45 0.40 rg BT /F1 8 Tf ${width - margin - 55} 20 Td (Page ${index + 1} of ${pages.length}) Tj ET`,
+        `0.42 0.45 0.40 rg BT /F1 12 Tf ${width - margin - 78} 20 Td (Page ${index + 1} of ${pages.length}) Tj ET`,
       );
       const stream = pageCommands.join('\n');
       const streamId = addObject(

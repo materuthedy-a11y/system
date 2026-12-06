@@ -284,6 +284,10 @@ export function getApiError(error: unknown, fallback: string): string {
     }
     const message = error.response?.data?.message;
     if (Array.isArray(message)) return message.join('. ');
+    // Framework route-not-found text ("Cannot GET /api/v1/…") is not for users: the app and the
+    // API are out of step (e.g. mid-deploy), so fall through to the page's own message.
+    if (typeof message === 'string' && /^Cannot (GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \//.test(message))
+      return fallback;
     if (typeof message === 'string' && message.trim()) return message;
     const saving = ['post', 'put', 'patch', 'delete'].includes((error.config?.method || '').toLowerCase());
     if (!error.response && typeof navigator !== 'undefined' && navigator.onLine === false)

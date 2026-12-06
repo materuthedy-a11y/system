@@ -1,6 +1,17 @@
 import { AnalyticsService } from './analytics.service';
 import { inflateRawSync } from 'node:zlib';
 
+/** Visible text of each PDF page, in page order (one content stream per page). */
+const pdfPages = (pdf: string) =>
+  [...pdf.matchAll(/stream\n([\s\S]*?)\nendstream/g)]
+    .map((match) => match[1])
+    .filter((stream) => stream.includes('(Page '))
+    .map((stream) => pdfVisibleText(stream));
+
+/** Text a reader sees in one of our PDFs: every drawn string, joined (wrapped lines rejoin). */
+const pdfVisibleText = (pdf: string) =>
+  [...pdf.matchAll(/\((.*?)\) Tj/g)].map((match) => match[1]).join(' ');
+
 describe('AnalyticsService product performance', () => {
   it('allocates invoice-level discounts before subtracting accepted product returns', async () => {
     const productA = {
@@ -605,6 +616,9 @@ describe('AnalyticsService inventory dashboard', () => {
       let exportedText: string;
       if (format === 'JSON' || format === 'CSV' || format === 'PDF') {
         exportedText = String(result.content);
+        if (format === 'PDF')
+          exportedText += `
+${pdfVisibleText(exportedText)}`;
       } else {
         const workbook = result.content as Buffer;
         const parts: string[] = [];
@@ -629,12 +643,13 @@ describe('AnalyticsService inventory dashboard', () => {
         const firstPage =
           exportedText.match(/4 0 obj[\s\S]*?stream\n([\s\S]*?)\nendstream/)?.[1] || '';
         expect(firstPage).toContain('(Low Stock Items) Tj');
-        expect(firstPage).toContain('Period 2026-11-01 to 2026-11-15');
-        expect(exportedText).toContain('(Qty) Tj');
-        expect(exportedText).toContain('(Below) Tj');
-        expect(exportedText).toContain('(At reorder) Tj');
-        expect(exportedText).toContain('(PH25-SKU-) Tj');
-        expect(exportedText).toContain('(012) Tj');
+        expect(firstPage).toContain('Period 01/11/2026 to 15/11/2026');
+        const visible = pdfVisibleText(exportedText);
+        expect(visible).toContain('Qty');
+        expect(visible).toContain('Below');
+        expect(visible).toContain('At reorder');
+        // Columns are sized to their longest word, so codes stay whole.
+        expect(exportedText).toContain('(PH25-SKU-012) Tj');
         expect(exportedText).not.toContain('(Quantit) Tj');
       }
       if (format === 'JSON') expect(JSON.parse(exportedText).lowStockItems).toHaveLength(12);
@@ -798,7 +813,7 @@ describe('AnalyticsService trends and forecast', () => {
           textContent = parts.join('\n');
         }
         expect(textContent).toContain('REVENUE');
-        expect(textContent).toContain(reportType === 'TREND_ANALYSIS' ? '2026-11-03' : '2026-12');
+        expect(textContent).toContain(reportType === 'TREND_ANALYSIS' ? '03/11/2026' : '2026-12');
         if (reportType === 'FORECAST') {
           expect(textContent).toContain(format === 'PDF' ? 'TZS 14,883.77' : '14883.77');
         }
@@ -883,12 +898,12 @@ describe('AnalyticsService PDF export', () => {
         } else if (format === 'PDF') {
           expect((result.content as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
           expect((result.content as Buffer).toString('ascii')).toContain(
-            '2026-11-01 to 2026-11-16',
+            '01/11/2026 to 16/11/2026',
           );
         } else if (format === 'EXCEL') {
           expect((result.content as Buffer).readUInt32LE(0)).toBe(0x04034b50);
         } else {
-          expect(String(result.content)).toContain('2026-11-01 to 2026-11-16');
+          expect(String(result.content)).toContain('01/11/2026 to 16/11/2026');
         }
       }
       expect(reportLabel).toBeTruthy();
@@ -946,7 +961,7 @@ describe('AnalyticsService PDF export', () => {
       .toString('ascii');
 
     expect(pdf).toContain('(2026-11-01 to 2026-11-15) Tj');
-    expect(pdf).toContain('(PH21 Stock and Returns) Tj');
+    expect(pdfVisibleText(pdf)).toContain('PH21 Stock and Returns Test Product');
     expect(pdf).toContain('(Test Product) Tj');
     expect(pdf).toContain('PH21-BEV');
     expect(pdf).toContain('(Sold) Tj');
@@ -993,10 +1008,10 @@ describe('AnalyticsService PDF export', () => {
     const csv = result.content.toString();
     getProductPerformance.mockRestore();
 
-    expect(csv).toContain('2026-11-01 to 2026-11-15');
+    expect(csv).toContain('01/11/2026 to 15/11/2026');
     expect(csv).toContain('Product A');
     expect(csv).toContain('Inventory As Of');
-    expect(csv).toContain('2026-11-15T18:00:00.000Z');
+    expect(csv).toContain('15/11/2026 21:00');
     expect(csv).toContain('Estimated Days Of Inventory');
     expect(csv).toContain('Uses unrounded turnover.');
     expect(csv).not.toContain('"Page"');
@@ -1049,8 +1064,13 @@ describe('AnalyticsService PDF export', () => {
       } else {
         exportedText = String(result.content);
       }
+      if (format === 'PDF')
+        exportedText += `
+${pdfVisibleText(exportedText)}`;
 
-      expect(exportedText).toContain('2026-11-15T18:00:00.000Z');
+      expect(exportedText).toContain(
+        format === 'JSON' ? '2026-11-15T18:00:00.000Z' : '15/11/2026 21:00',
+      );
       expect(exportedText).toContain('Live stock snapshot.');
       expect(exportedText).toContain('Uses unrounded turnover.');
       if (format === 'JSON')
@@ -1134,28 +1154,31 @@ describe('AnalyticsService PDF export', () => {
       } else {
         exportedText = String(result.content);
       }
+      if (format === 'PDF')
+        exportedText += `
+${pdfVisibleText(exportedText)}`;
 
-      expect(exportedText).toContain('2026-11-01 to 2026-11-15');
+      expect(exportedText).toContain(
+        format === 'JSON' ? '2026-11-01 to 2026-11-15' : '01/11/2026 to 15/11/2026',
+      );
       expect(exportedText).toContain('PH21 Filter Customer Alpha');
       expect(exportedText).toContain('RECENCY');
       if (format === 'PDF') {
         expect(exportedText).toContain('(Metric guide) Tj');
         expect(exportedText).toContain('accepted returns dated in');
-        expect(exportedText).toContain('(the period.) Tj');
+        expect(pdfVisibleText(exportedText)).toContain('the period.');
         expect(exportedText).not.toContain('Definitions /');
-        expect(exportedText).toContain('(Last) Tj');
-        expect(exportedText).toContain('(Purchase) Tj');
-        expect(exportedText).toContain('(2026-11-15) Tj');
+        expect(pdfVisibleText(exportedText)).toContain('Last');
+        expect(pdfVisibleText(exportedText)).toContain('Purchase');
+        expect(exportedText).toContain('(15/11/2026) Tj');
         expect(exportedText).toContain('(Inv) Tj');
-        expect(exportedText).toContain('(PH22 Address Contacts Customer) Tj');
+        expect(pdfVisibleText(exportedText)).toContain('PH22 Address Contacts Customer');
         expect(exportedText).toContain('(CUST-00008) Tj');
         expect(exportedText).toContain('(95%) Tj');
         expect(exportedText).toContain('(0%) Tj');
         expect(exportedText.match(/\/Type \/Page /g)).toHaveLength(2);
         const customerX = Number(
-          exportedText.match(
-            /BT \/F1 12 Tf ([\d.]+) [\d.]+ Td \(PH21 Filter Customer Alpha\) Tj ET/,
-          )?.[1],
+          exportedText.match(/BT \/F1 12 Tf ([\d.]+) [\d.]+ Td \(PH21 Filter[^)]*\) Tj ET/)?.[1],
         );
         const codeX = Number(
           exportedText.match(/BT \/F1 12 Tf ([\d.]+) [\d.]+ Td \(PH21-CUST-A\) Tj ET/)?.[1],
@@ -1232,14 +1255,19 @@ describe('AnalyticsService PDF export', () => {
       } else {
         exportedText = String(result.content);
       }
-      expect(exportedText).toContain('2026-11-01 to 2026-11-16');
+      if (format === 'PDF')
+        exportedText += `
+${pdfVisibleText(exportedText)}`;
+      expect(exportedText).toContain(
+        format === 'JSON' ? '2026-11-01 to 2026-11-16' : '01/11/2026 to 16/11/2026',
+      );
       expect(exportedText).toContain('Test Supplier Ltd');
       expect(exportedText).not.toContain('totalPages');
       expect(exportedText).not.toContain('10000');
       if (format === 'PDF') {
         expect(exportedText).not.toContain('internal-supplier-id');
         expect(exportedText).toContain('(Metric guide) Tj');
-        expect(exportedText).toContain('(On time) Tj');
+        expect(pdfVisibleText(exportedText)).toContain('On time');
         expect(exportedText).toContain('below 70%');
         expect(exportedText).toContain('(Quality) Tj');
         expect(exportedText).toContain('(100%) Tj');
@@ -1267,10 +1295,13 @@ describe('AnalyticsService PDF export', () => {
     const pdf = (service as any)
       .toPdf(salesReport(['Customer Alpha', 'Customer Beta', 'Customer Gamma']), 'SALES_DASHBOARD')
       .toString('ascii');
-    expect(pdf.match(/\/Type \/Page /g)).toHaveLength(1);
-    expect(pdf).toContain('Customer Alpha');
-    expect(pdf).toContain('Customer Gamma');
-    expect(pdf).toContain('(Page 1 of 1)');
+    // 12pt / 1.5 house style: the table may start on a new page, but it is never split.
+    const pages = pdfPages(pdf);
+    const tablePages = pages.filter(
+      (page) => page.includes('Customer Alpha') || page.includes('Customer Gamma'),
+    );
+    expect(tablePages).toHaveLength(1);
+    expect(tablePages[0]).toContain('Customer Beta');
   });
 
   it('exports visible executive report data without internal duplicate KPI rows', () => {
@@ -1371,11 +1402,13 @@ describe('AnalyticsService PDF export', () => {
     };
     const pdf = (service as any).toPdf(dashboard, 'DASHBOARD').toString('ascii');
 
-    expect(pdf.match(/\/Type \/Page /g)).toHaveLength(3);
-    expect(pdf).toContain('Top Products');
-    expect(pdf).toContain('PH21 Stock and Returns Test Product');
-    expect(pdf).toContain('(Page 3 of 3)');
-    expect(pdf).not.toContain('(Page 4 of 4)');
+    const pages = pdfPages(pdf);
+    const topProductsPage = pages.find((page) => page.includes('Top Products'));
+    // The section heading and its single row stay together…
+    expect(topProductsPage).toContain('PH21 Stock and Returns Test Product');
+    // …and no page is left holding little more than its footer.
+    for (const page of pages)
+      expect(page.replace(/Page \d+ of \d+/, '').trim().length).toBeGreaterThan(80);
   });
 
   it('retains each nested executive chart series in export sections', () => {
@@ -1551,7 +1584,7 @@ describe('AnalyticsService PDF export', () => {
     expect(workbookText).toContain('Sales By Channel');
     expect(workbookText).toContain('Main Warehouse');
     expect(workbookText).toContain('Revenue Trend');
-    expect(workbookText).toContain('2026-11-03');
+    expect(workbookText).toContain('03/11/2026');
     expect(workbookText).toContain('—');
     expect(workbookText).toContain('customWidth="1"');
     expect(workbookText).not.toContain('state="frozen"');

@@ -151,10 +151,7 @@ export class SalesService {
       }
     }
     this.exclusiveDiscount(dto.discountAmount, dto.discountPercentage);
-    const customer = await this.prisma.customer.findFirst({
-      where: { id: dto.customerId, businessId, isActive: true, status: 'ACTIVE' },
-    });
-    if (!customer) throw new NotFoundException('Active customer not found');
+    const customer = await this.invoiceableCustomer(this.prisma, businessId, dto.customerId);
     const location = await this.prisma.location.findFirst({
       where: { id: dto.locationId, businessId, isActive: true },
     });
@@ -490,10 +487,7 @@ export class SalesService {
       const customerId = dto.customerId || before.customerId;
       const locationId = dto.locationId || before.locationId;
       await assertLocationAccess(this.prisma, businessId, userId, locationId);
-      const customer = await tx.customer.findFirst({
-        where: { id: customerId, businessId, isActive: true, status: 'ACTIVE' },
-      });
-      if (!customer) throw new NotFoundException('Active customer not found');
+      const customer = await this.invoiceableCustomer(tx, businessId, customerId);
       if (!(await tx.location.findFirst({ where: { id: locationId, businessId, isActive: true } })))
         throw new NotFoundException('Active location not found');
       const terms = dto.paymentTerms || before.paymentTerms;
@@ -663,10 +657,7 @@ export class SalesService {
       await assertAccountingPeriodOpen(tx, businessId, new Date());
       if (!invoice.items.length)
         throw new BadRequestException('Invoice must have at least one item');
-      const customer = await tx.customer.findFirst({
-        where: { id: invoice.customerId, businessId, isActive: true, status: 'ACTIVE' },
-      });
-      if (!customer) throw new BadRequestException('Customer is inactive or unavailable');
+      const customer = await this.invoiceableCustomer(tx, businessId, invoice.customerId);
       if (!['COD', 'PREPAID'].includes(invoice.paymentTerms)) {
         await tx.$queryRaw`SELECT "id" FROM "Customer" WHERE "id" = ${customer.id} AND "businessId" = ${businessId} FOR UPDATE`;
         const outstanding = await this.customerOutstanding(
@@ -1693,6 +1684,24 @@ export class SalesService {
       });
     });
     return this.getSalesReturnById(businessId, returnId);
+  }
+
+  /**
+   * Only ACTIVE customers can be invoiced (create, edit, issue). Says why when the customer
+   * exists but is suspended, blacklisted or archived, instead of "not found".
+   */
+  private async invoiceableCustomer(
+    db: Prisma.TransactionClient | PrismaService,
+    businessId: string,
+    customerId: string,
+  ) {
+    const customer = await db.customer.findFirst({ where: { id: customerId, businessId } });
+    if (!customer) throw new NotFoundException('Customer not found');
+    if (customer.status !== 'ACTIVE' || !customer.isActive)
+      throw new BadRequestException(
+        `${customer.name} is ${customer.status.toLowerCase()}. Reactivate the customer before invoicing.`,
+      );
+    return customer;
   }
 
   private mapInvoice(invoice: InvoiceDetails, refunds = 0): SalesInvoiceResponseDto {

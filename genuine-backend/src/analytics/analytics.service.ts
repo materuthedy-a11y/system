@@ -23,8 +23,15 @@ import {
   businessLocalDay,
   isRealCalendarDay,
 } from '../common/utils/accounting-period.util';
+import {
+  formatBusinessDateTime,
+  withBusinessDates,
+} from '../common/utils/business-date-format.util';
+import { textWidth, wrapByWidth } from '../common/utils/pdf-text.util';
 
 const MONEY_EPSILON = 1e-8;
+/** KPIs where a fall is good news (spending, cost and money still owed). */
+const LOWER_IS_BETTER = /expense|cost of goods|cogs|payable|receivable/i;
 const RECOGNIZED_INVOICE_STATUSES = ['ISSUED', 'PARTIALLY_PAID', 'PAID', 'OVERDUE'];
 const RECOGNIZED_RETURN_STATUSES = ['RECEIVED', 'COMPLETED'];
 const RECOGNIZED_EXPENSE_STATUSES = ['APPROVED', 'PAID'];
@@ -1668,14 +1675,22 @@ export class AnalyticsService {
     const fileName = baseName.toLowerCase().endsWith(`.${extension}`)
       ? baseName
       : `${baseName}.${extension}`;
+    // People read CSV/Excel/PDF: dates in the business time zone and date format. JSON is for
+    // machines and keeps exact ISO instants.
+    const settings = await this.getReportSettings(businessId).catch(() => null);
+    const timeZone = settings?.timezone || 'Africa/Dar_es_Salaam';
+    const dateFormat = settings?.dateFormat || 'DD/MM/YYYY';
+    const readable =
+      filter.format === 'JSON' ? report : withBusinessDates(report, timeZone, dateFormat);
+    const generated = `Generated ${formatBusinessDateTime(new Date(), timeZone, dateFormat, { alwaysTime: true })} (${timeZone})`;
     const content =
       filter.format === 'JSON'
         ? JSON.stringify(report, null, 2)
         : filter.format === 'EXCEL'
-          ? this.toXlsx(report)
+          ? this.toXlsx(readable)
           : filter.format === 'PDF'
-            ? this.toPdf(report, filter.reportType)
-            : this.toCsv(report);
+            ? this.toPdf(readable, filter.reportType, generated)
+            : this.toCsv(readable);
     return {
       fileName,
       contentType,
@@ -1891,6 +1906,8 @@ export class AnalyticsService {
       changePercent,
       trend: direction,
       status,
+      // Costs and amounts still owed are better when they go down; the UI colours changes by this.
+      higherIsBetter: !LOWER_IS_BETTER.test(name),
       ...(formula ? { formula } : {}),
     };
   }
@@ -2598,12 +2615,18 @@ export class AnalyticsService {
   }
 
   private exportLabel(value: string) {
-    return value
-      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-      .replace(/[._-]+/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .replace(/^./, (letter) => letter.toUpperCase());
+    return (
+      value
+        .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+        .replace(/[._-]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/^./, (letter) => letter.toUpperCase())
+        // Whole words only ("Po" must not change "Position").
+        .replace(/\b(Kpis?|Cogs|Sku|Aov|Grn|Po|Id|Vat)\b/g, (word) =>
+          word.toLowerCase() === 'kpis' ? 'KPIs' : word.toUpperCase(),
+        )
+    );
   }
 
   private exportValue(value: unknown): string {
@@ -2866,10 +2889,13 @@ export class AnalyticsService {
     return this.zipFiles(files);
   }
 
-  private toPdf(report: unknown, title: string): Buffer {
+  private toPdf(report: unknown, title: string, generated?: string): Buffer {
     const width = 842;
     const height = 595;
     const margin = 36;
+    // House style for every PDF: Times New Roman (PDF Times-Roman) 12pt, 1.5 line spacing.
+    const FONT_SIZE = 12;
+    const LINE = FONT_SIZE * 1.5;
     const contentWidth = width - margin * 2;
     const pages: string[][] = [[]];
     let commands = pages[0];
@@ -2891,7 +2917,7 @@ export class AnalyticsService {
       value: string,
       x: number,
       baseline: number,
-      size = 8,
+      size = FONT_SIZE,
       color = '0.16 0.18 0.15',
     ) =>
       commands.push(
@@ -2906,24 +2932,12 @@ export class AnalyticsService {
       commands = pages[pages.length - 1];
       y = height - 38;
     };
-    const wrap = (value: unknown, maxChars: number) => {
-      const result: string[] = [];
-      let line = '';
-      for (const word of safe(value).split(/\s+/)) {
-        const parts = word.match(new RegExp(`.{1,${Math.max(maxChars, 4)}}`, 'g')) || [''];
-        for (const part of parts) {
-          if (line && `${line} ${part}`.length > maxChars) {
-            result.push(line);
-            line = part;
-          } else line = line ? `${line} ${part}` : part;
-        }
-      }
-      if (line || !result.length) result.push(line);
-      return result;
-    };
+    // Wrap by real Times-Roman glyph widths so text always stays inside its cell.
+    const wrap = (value: unknown, maxWidth: number) =>
+      wrapByWidth(safe(value), maxWidth, FONT_SIZE);
     drawRect(0, height, width, 7, '0.98 0.58 0.04');
-    drawText('MIZANIA  |  BUSINESS REPORT', margin, y, 8, '0.35 0.38 0.33');
-    y -= 22;
+    drawText('MIZANIA  |  BUSINESS REPORT', margin, y, FONT_SIZE, '0.35 0.38 0.33');
+    y -= 26;
     drawText(
       title === 'DASHBOARD' ? 'Executive Overview' : this.exportLabel(title),
       margin,
@@ -2932,14 +2946,10 @@ export class AnalyticsService {
       '0.10 0.12 0.10',
     );
     y -= 20;
-    drawText(
-      `Generated ${new Date().toISOString().replace('T', ' ').slice(0, 16)} UTC`,
-      margin,
-      y,
-      12,
-      '0.40 0.43 0.38',
-    );
-    y -= 15;
+    if (generated) {
+      drawText(generated, margin, y, FONT_SIZE, '0.40 0.43 0.38');
+      y -= LINE;
+    }
     if (
       title === 'CUSTOMER_ANALYTICS' &&
       report &&
@@ -2951,18 +2961,18 @@ export class AnalyticsService {
         `Period ${safe(customerReport.period)}  |  Currency ${safe(customerReport.currency)}  |  Rank by ${safe(customerReport.segmentBy)}`,
         margin,
         y,
-        10,
+        FONT_SIZE,
         '0.24 0.27 0.23',
       );
-      y -= 15;
+      y -= LINE;
       drawText(
         `As of ${safe(customerReport.asOf).slice(0, 10)}  |  Active customers ${safe(customerReport.total)}`,
         margin,
         y,
-        10,
+        FONT_SIZE,
         '0.24 0.27 0.23',
       );
-      y -= 20;
+      y -= LINE + 4;
     } else if (
       title === 'SUPPLIER_ANALYTICS' &&
       report &&
@@ -2974,18 +2984,18 @@ export class AnalyticsService {
         `Period ${safe(supplierReport.period)}  |  Currency ${safe(supplierReport.currency)}`,
         margin,
         y,
-        10,
+        FONT_SIZE,
         '0.24 0.27 0.23',
       );
-      y -= 15;
+      y -= LINE;
       drawText(
         `As of ${safe(supplierReport.asOf).slice(0, 10)}  |  Suppliers ${safe(supplierReport.total)}`,
         margin,
         y,
-        10,
+        FONT_SIZE,
         '0.24 0.27 0.23',
       );
-      y -= 20;
+      y -= LINE + 4;
     } else if (
       title === 'INVENTORY_DASHBOARD' &&
       report &&
@@ -2998,26 +3008,26 @@ export class AnalyticsService {
         `Period ${safe(inventoryReport.period)}  |  Currency ${safe(inventoryReport.currency)}  |  As of ${safe(inventoryReport.asOf).slice(0, 10)}`,
         margin,
         y,
-        10,
+        FONT_SIZE,
         '0.24 0.27 0.23',
       );
-      y -= 14;
+      y -= LINE;
       drawText(
         `Costing ${safe(inventoryReport.costingMethod)}  |  Active products ${safe(metrics.activeProducts)}  |  SKUs with stock ${safe(metrics.stockKeepingUnitsWithStock)}`,
         margin,
         y,
-        10,
+        FONT_SIZE,
         '0.24 0.27 0.23',
       );
-      y -= 14;
+      y -= LINE;
       drawText(
         `On hand ${safe(metrics.totalQuantity)}  |  Stock value ${safe(inventoryReport.currency)} ${safe(metrics.inventoryValue)}  |  Low-stock pairs ${safe(metrics.lowStockCount)}  |  Locations with stock ${safe(metrics.locationCount)}`,
         margin,
         y,
-        10,
+        FONT_SIZE,
         '0.24 0.27 0.23',
       );
-      y -= 14;
+      y -= LINE;
       const definitions = inventoryReport.definitions || {};
       const notes = [
         definitions.inventoryValue,
@@ -3025,9 +3035,9 @@ export class AnalyticsService {
         definitions.topMovingProducts,
       ].filter(Boolean);
       for (const note of notes) {
-        for (const line of wrap(note, 145)) {
-          drawText(line, margin, y, 9, '0.35 0.38 0.33');
-          y -= 11;
+        for (const line of wrap(note, contentWidth)) {
+          drawText(line, margin, y, FONT_SIZE, '0.35 0.38 0.33');
+          y -= LINE;
         }
       }
       y -= 7;
@@ -3419,32 +3429,45 @@ export class AnalyticsService {
         0,
         tableContentWidth - columnGap * Math.max(0, columnWeights.length - 1),
       );
-      const columnWidths = columnWeights.map(
-        (weight) => (weightedColumnWidth * weight) / totalColumnWeight,
-      );
       const rows = section.rows.length
         ? section.rows
         : [{ Status: 'No data for the selected period' }];
-      // Product PDFs have many compact columns. Use a conservative character
-      // estimate so numeric values such as 12,000 and 242.5 stay on one line.
-      const charsPerWidthUnit =
-        title === 'PRODUCT_PERFORMANCE' && section.title === 'Products'
-          ? 4.5
-          : title === 'CUSTOMER_ANALYTICS' && section.title === 'Customers'
-            ? 6.2
-            : title === 'SUPPLIER_ANALYTICS' && section.title === 'Suppliers'
-              ? 4.0
-              : title === 'INVENTORY_DASHBOARD' && section.title === 'Low Stock Items'
-                ? 7.5
-                : 7;
+      // Every column is at least as wide as its longest word (header included, measured in real
+      // Times-Roman widths) so codes, statuses and amounts never break mid-word; the remaining
+      // space is shared by weight. Very wide content falls back to the weighted split.
+      const longestWord = (value: unknown) =>
+        Math.max(
+          0,
+          ...safe(value)
+            .split(/\s+/)
+            .map((word) => textWidth(word, FONT_SIZE)),
+        );
+      const minimumWidths = section.headers.map((header) =>
+        Math.min(
+          weightedColumnWidth * 0.4,
+          Math.max(
+            longestWord(this.exportLabel(header)),
+            ...rows.map((row) => longestWord(row[header])),
+          ) + 12,
+        ),
+      );
+      const minimumTotal = minimumWidths.reduce((sum, width) => sum + width, 0);
+      const columnWidths =
+        minimumTotal <= weightedColumnWidth
+          ? minimumWidths.map(
+              (width, index) =>
+                width +
+                ((weightedColumnWidth - minimumTotal) * columnWeights[index]) / totalColumnWeight,
+            )
+          : columnWeights.map((weight) => (weightedColumnWidth * weight) / totalColumnWeight);
       const preparedRows = rows.map((row, rowIndex) => {
         const cells = section.headers.map((header, index) =>
-          wrap(row[header], Math.floor((columnWidths[index] - 10) / charsPerWidthUnit)),
+          wrap(row[header], columnWidths[index] - 10),
         );
         return {
           rowIndex,
           cells,
-          height: Math.max(22, Math.max(1, ...cells.map((cell) => cell.length)) * 14 + 8),
+          height: Math.max(LINE + 8, Math.max(1, ...cells.map((cell) => cell.length)) * LINE + 8),
         };
       });
       const completeSectionHeight =
@@ -3464,20 +3487,17 @@ export class AnalyticsService {
       const drawHeader = () => {
         if (y < 55) newPage();
         const headerCells = section.headers.map((header, index) =>
-          wrap(
-            this.exportLabel(header),
-            Math.floor((columnWidths[index] - 10) / charsPerWidthUnit),
-          ),
+          wrap(this.exportLabel(header), columnWidths[index] - 10),
         );
         const headerHeight = Math.max(
-          27,
-          Math.max(1, ...headerCells.map((cell) => cell.length)) * 14 + 10,
+          LINE + 10,
+          Math.max(1, ...headerCells.map((cell) => cell.length)) * LINE + 10,
         );
         drawRect(margin, y + 13, contentWidth, headerHeight, '0.17 0.18 0.16');
         let x = margin + 5;
         headerCells.forEach((headerLines, index) => {
           headerLines.forEach((line, lineIndex) =>
-            drawText(line, x, y - lineIndex * 14, 12, '1 1 1'),
+            drawText(line, x, y - lineIndex * LINE, FONT_SIZE, '1 1 1'),
           );
           x += columnWidths[index] + columnGap;
         });
@@ -3492,7 +3512,7 @@ export class AnalyticsService {
         if (rowIndex % 2) drawRect(margin, y + 10, contentWidth, rowHeight, '0.965 0.97 0.955');
         let x = margin + 5;
         cells.forEach((cell, index) => {
-          cell.forEach((line, lineIndex) => drawText(line, x, y - lineIndex * 14, 12));
+          cell.forEach((line, lineIndex) => drawText(line, x, y - lineIndex * LINE, FONT_SIZE));
           x += columnWidths[index] + columnGap;
         });
         y -= rowHeight;
@@ -3510,7 +3530,7 @@ export class AnalyticsService {
     const pageIds: number[] = [];
     pages.forEach((pageCommands, index) => {
       pageCommands.push(
-        `0.42 0.45 0.40 rg BT /F1 9 Tf ${width - margin - 58} 20 Td (Page ${index + 1} of ${pages.length}) Tj ET`,
+        `0.42 0.45 0.40 rg BT /F1 12 Tf ${width - margin - 78} 20 Td (Page ${index + 1} of ${pages.length}) Tj ET`,
       );
       const stream = pageCommands.join('\n');
       const streamId = addObject(

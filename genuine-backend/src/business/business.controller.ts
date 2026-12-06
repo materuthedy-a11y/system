@@ -332,20 +332,8 @@ export class BusinessController {
 
   @Get('location-options')
   @HttpCode(HttpStatus.OK)
-  @RequirePermission(
-    'sales.view',
-    'sales.create',
-    'sales.edit',
-    'purchases.view',
-    'purchases.create',
-    'inventory.view',
-    'products.view',
-    'settings.view',
-    'settings.edit',
-    'payments.view',
-    'expenses.view',
-    'expenses.create',
-  )
+  // Any signed-in user: the workspace location switcher is on every page, and this returns only
+  // the locations the user is already allowed into (name/code), never other business data.
   @ApiOperation({ summary: 'Get active locations for the current workspace' })
   @ApiResponse({ status: 200 })
   async getLocationOptions(@Business() businessId: string, @UserId() userId: string) {

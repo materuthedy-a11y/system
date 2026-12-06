@@ -115,7 +115,7 @@ export default function ProductDetailPage() {
             Products
           </Link>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <h1 className="break-words text-2xl font-bold tracking-tight text-[var(--text-1)] sm:text-3xl">
+            <h1 className="ui-page-title break-words">
               {product.name}
             </h1>
             <span
@@ -180,7 +180,7 @@ export default function ProductDetailPage() {
             Gross margin
           </p>
           <p className="mt-1 text-xl font-bold tabular-nums text-[#16734a]">{margin.toFixed(2)}%</p>
-          <p className="mt-1 text-[11px] text-[var(--text-3)]">Price spread before operating costs</p>
+          <p className="mt-1 text-xs text-[var(--text-3)]">Price spread before operating costs</p>
         </div>
         <div className="rounded-2xl border border-[var(--border-1)] bg-white p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-3)]">

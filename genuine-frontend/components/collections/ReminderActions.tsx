@@ -93,7 +93,7 @@ export function ReminderActions({
                 {r.sentAt ? new Date(r.sentAt).toLocaleString() : '—'} · {r.channel} · {stageLabel[r.stage] || r.stage}
                 {r.balanceAtSend != null ? ` · ${currency} ${money(r.balanceAtSend)}` : ''}
               </span>
-              <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${statusClass[r.status] || 'bg-slate-200 text-slate-700'}`}>{r.status}</span>
+              <span className={`rounded-md px-2 py-0.5 text-xs font-bold ${statusClass[r.status] || 'bg-slate-200 text-slate-700'}`}>{r.status}</span>
             </li>
           ))}
         </ul>

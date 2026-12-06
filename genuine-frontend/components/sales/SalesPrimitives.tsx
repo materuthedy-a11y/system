@@ -60,7 +60,7 @@ export function SalesHeading({ title, description, action }: {
   title: string; description: string; action?: { href: string; label: string };
 }) {
   return <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-    <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--accent-strong)]">Sales</p><h1 className="mt-1 text-2xl font-semibold text-[var(--text-1)]">{title}</h1><p className="mt-1 text-sm text-[var(--text-3)]">{description}</p></div>
+    <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--accent-strong)]">Sales</p><h1 className="ui-page-title mt-1">{title}</h1><p className="mt-1 text-sm text-[var(--text-3)]">{description}</p></div>
     {action ? <Link href={action.href} className="inline-flex min-h-10 items-center rounded-lg bg-[#ff7600] px-4 text-sm font-semibold text-white transition hover:bg-[#e96d00] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff7600]">{action.label}</Link> : null}
   </div>;
 }

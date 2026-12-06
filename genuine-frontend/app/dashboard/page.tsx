@@ -138,7 +138,7 @@ export default function DashboardPage() {
       : permissions.includes('payments.view') ? '/dashboard/finance'
       : permissions.includes('settings.view') || permissions.includes('settings.edit') ? '/dashboard/settings'
       : permissions.some((permission) => permission.startsWith('users.') || permission === 'roles.manage') ? '/dashboard/settings/users'
-      : '/dashboard/security';
+      : '/dashboard/account/security';
     router.replace(destination);
   }, [user, canViewReports, permissions, router]);
   const [period, setPeriod] = useState<PeriodKey>('month');
@@ -332,7 +332,7 @@ export default function DashboardPage() {
   return (
     <div className="min-w-0 space-y-6 sm:space-y-8">
       <section className="flex flex-col gap-5 rounded-2xl border border-amber-200/80 bg-amber-50/80 p-5 shadow-sm shadow-amber-950/[0.03] sm:flex-row sm:items-end sm:justify-between sm:p-7 dark:border-amber-900/60 dark:bg-[#282317] dark:shadow-black/20">
-        <div className="min-w-0"><p className="text-xs font-bold uppercase tracking-[0.15em] text-[var(--accent-strong)]">Mizania · {definitionsLanguage === 'sw' ? 'muhtasari wa biashara' : 'business pulse'}</p><h1 className="mt-1.5 flex flex-wrap items-center gap-x-2.5 text-2xl font-semibold tracking-tight text-[var(--text-1)] sm:text-3xl">{greeting ? <greeting.Icon aria-hidden="true" size={25} className="shrink-0 text-amber-600 dark:text-amber-300" /> : null}<span>{typedGreeting}<span className="ml-0.5 inline-block h-[1em] w-[2px] animate-pulse bg-amber-600 align-[-0.15em] dark:bg-amber-300" aria-hidden="true" /></span></h1><p className="mt-2 text-sm font-medium text-[var(--text-3)]">{typedBusiness}<span className="ml-0.5 inline-block h-[1em] w-[2px] bg-[var(--text-3)]/40 align-[-0.15em]" aria-hidden="true" /></p><p className="mt-1 text-xs text-[var(--text-3)]">{typedLocation}<span className="ml-0.5 inline-block h-[1em] w-[2px] bg-[var(--text-3)]/40 align-[-0.15em]" aria-hidden="true" /></p></div>
+        <div className="min-w-0"><p className="text-xs font-bold uppercase tracking-[0.15em] text-[var(--accent-strong)]">Mizania · {definitionsLanguage === 'sw' ? 'muhtasari wa biashara' : 'business pulse'}</p><h1 className="ui-page-title mt-1.5 flex flex-wrap items-center gap-x-2.5">{greeting ? <greeting.Icon aria-hidden="true" size={25} className="shrink-0 text-amber-600 dark:text-amber-300" /> : null}<span>{typedGreeting}<span className="ml-0.5 inline-block h-[1em] w-[2px] animate-pulse bg-amber-600 align-[-0.15em] dark:bg-amber-300" aria-hidden="true" /></span></h1><p className="mt-2 text-sm font-medium text-[var(--text-3)]">{typedBusiness}<span className="ml-0.5 inline-block h-[1em] w-[2px] bg-[var(--text-3)]/40 align-[-0.15em]" aria-hidden="true" /></p><p className="mt-1 text-xs text-[var(--text-3)]">{typedLocation}<span className="ml-0.5 inline-block h-[1em] w-[2px] bg-[var(--text-3)]/40 align-[-0.15em]" aria-hidden="true" /></p></div>
         <div className="flex flex-wrap items-center gap-2.5">
           <label htmlFor="dashboard-period" className="sr-only">Dashboard date range</label>
           <Select id="dashboard-period" value={period} onChange={(event) => setPeriod(event.target.value as PeriodKey)} disabled={isRefreshing} className="h-10 rounded-xl border border-[#e1e4dc] bg-white px-3 text-sm font-medium text-[var(--text-2)] outline-none transition focus:border-[#315c45] focus:ring-2 focus:ring-[#315c45]/10 disabled:opacity-60">
@@ -351,7 +351,7 @@ export default function DashboardPage() {
         <section aria-label="Needs attention" className="rounded-2xl border border-amber-200/80 bg-amber-50/70 p-4 shadow-sm sm:p-5 dark:border-amber-900/50 dark:bg-amber-950/20">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-bold uppercase tracking-[0.14em] text-amber-800 dark:text-amber-300">Needs attention</p>
-            <p className="text-[11px] text-[var(--text-3)]">Before moving on to other work</p>
+            <p className="text-xs text-[var(--text-3)]">Before moving on to other work</p>
           </div>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {attention && (attention.overdueDebt > 0 || attention.debtorCount > 0) ? (
@@ -388,7 +388,7 @@ export default function DashboardPage() {
             <div><p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)]">To pay <span className="normal-case tracking-normal">(suppliers + expenses)</span></p><p className="mt-1 text-lg font-bold tabular-nums text-rose-700 dark:text-rose-300">{cashFlow.currency} {cashFlow.payables.committedUnpaid.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p></div>
             <div><p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)]">Net next 30 days</p><p className={`mt-1 text-lg font-bold tabular-nums ${cashFlow.netNext30 >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>{cashFlow.currency} {cashFlow.netNext30.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p></div>
           </div>
-          <p className="mt-3 text-[11px] text-[var(--text-3)]">Receivables: {cashFlow.currency} {cashFlow.receivables.total.toLocaleString(undefined, { maximumFractionDigits: 0 })} in total ({cashFlow.receivables.count} open invoice{cashFlow.receivables.count === 1 ? '' : 's'} {cashFlow.currency} {(cashFlow.receivables.invoiceBalances ?? cashFlow.receivables.total).toLocaleString(undefined, { maximumFractionDigits: 0 })}; opening balances and credits without a due date are not counted as expected within 30 days). Payables: {cashFlow.currency} {(cashFlow.payables.supplierPayables ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} owed to suppliers + {cashFlow.currency} {(cashFlow.payables.unpaidExpenses ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} unpaid on {cashFlow.payables.count} approved expense{cashFlow.payables.count === 1 ? '' : 's'}.</p>
+          <p className="mt-3 text-xs text-[var(--text-3)]">Receivables: {cashFlow.currency} {cashFlow.receivables.total.toLocaleString(undefined, { maximumFractionDigits: 0 })} in total ({cashFlow.receivables.count} open invoice{cashFlow.receivables.count === 1 ? '' : 's'} {cashFlow.currency} {(cashFlow.receivables.invoiceBalances ?? cashFlow.receivables.total).toLocaleString(undefined, { maximumFractionDigits: 0 })}; opening balances and credits without a due date are not counted as expected within 30 days). Payables: {cashFlow.currency} {(cashFlow.payables.supplierPayables ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} owed to suppliers + {cashFlow.currency} {(cashFlow.payables.unpaidExpenses ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} unpaid on {cashFlow.payables.count} approved expense{cashFlow.payables.count === 1 ? '' : 's'}.</p>
         </section>
       ) : null}
 
@@ -413,9 +413,9 @@ export default function DashboardPage() {
         </Link>
 
         <section aria-labelledby="kpi-heading">
-          <div className="mb-4 flex flex-wrap items-end justify-between gap-2"><div><p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--accent-strong)]">Key indicators</p><h2 id="kpi-heading" className="mt-1 text-lg font-semibold text-[var(--text-1)]">Financial and stock position</h2></div><p className="text-[11px] text-[var(--text-3)]">Based on {executive.period}</p></div>
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-2"><div><p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--accent-strong)]">Key indicators</p><h2 id="kpi-heading" className="mt-1 text-lg font-semibold text-[var(--text-1)]">Financial and stock position</h2></div><p className="text-xs text-[var(--text-3)]">Based on {executive.period}</p></div>
         <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{metricCards.map(({ metric, href, invertTrend }) => <MetricCard key={metric.name} metric={metric} currency={executive.currency} href={href} invertTrend={invertTrend} />)}</div>
-          <p className="mt-3 text-[11px] leading-5 text-[var(--text-3)]">Revenue, expenses and profit use the selected period. Inventory value is a current snapshot as of {formatBusinessDateTime(executive.inventoryAsOf)}; it is not a historical comparison.</p>
+          <p className="mt-3 text-xs leading-5 text-[var(--text-3)]">Revenue, expenses and profit use the selected period. Inventory value is a current snapshot as of {formatBusinessDateTime(executive.inventoryAsOf)}; it is not a historical comparison.</p>
         </section>
 
         <section className="grid min-w-0 gap-5 xl:grid-cols-[1.4fr_1fr]">
@@ -449,7 +449,7 @@ export default function DashboardPage() {
               <div className="rounded-xl border border-[var(--border-1)] bg-white/80 p-3.5 dark:border-white/[0.07] dark:bg-white/[0.03]"><dt className="text-xs font-bold text-emerald-800 dark:text-emerald-300">{definitionsLanguage === 'sw' ? 'Thamani ya stock' : 'Stock value'}</dt><dd className="mt-1.5 text-xs leading-5 text-[var(--text-2)] dark:text-[var(--text-3)]">{definitionsLanguage === 'sw' ? 'Thamani ya bidhaa zilizopo sasa. Kipindi ulichochagua hakionyeshi stock ya tarehe za zamani.' : 'The value of stock currently on hand. The selected date range does not show historical stock value.'}</dd></div>
             </dl>
             <p className="mt-3 rounded-xl bg-emerald-50 px-3.5 py-3 text-xs leading-5 text-emerald-950 dark:bg-emerald-950/30 dark:text-emerald-100"><span className="font-bold">{definitionsLanguage === 'sw' ? 'Namna ya kukokotoa stock: ' : 'Stock costing: '}</span>{costingMethodExplanation}</p>
-            <p className="mt-4 flex items-center gap-1.5 border-t border-violet-200 pt-4 text-[11px] text-[var(--text-3)] dark:border-violet-900/60"><Clock3 size={13} />{definitionsLanguage === 'sw' ? 'Takwimu zimekokotolewa hadi' : 'Figures calculated as of'} {formatBusinessDateTime(executive.asOf)}</p>
+            <p className="mt-4 flex items-center gap-1.5 border-t border-violet-200 pt-4 text-xs text-[var(--text-3)] dark:border-violet-900/60"><Clock3 size={13} />{definitionsLanguage === 'sw' ? 'Takwimu zimekokotolewa hadi' : 'Figures calculated as of'} {formatBusinessDateTime(executive.asOf)}</p>
           </section>
         </section>
       </> : !error ? <AuthLoadingOverlay message="Loading your dashboard…" /> : null}

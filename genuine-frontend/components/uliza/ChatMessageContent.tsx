@@ -336,7 +336,7 @@ export function AssistantResponse({
               key={fact.label}
               className="min-w-0 rounded-xl border border-emerald-100 bg-white/80 px-3 py-2 dark:border-emerald-900/40 dark:bg-white/[0.04]"
             >
-              <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-[var(--text-3)] dark:text-white/55">
+              <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)] dark:text-white/55">
                 {fact.label}
               </p>
               <p className="mt-1 break-words text-base font-bold tabular-nums text-emerald-900 dark:text-emerald-200">
@@ -350,7 +350,7 @@ export function AssistantResponse({
       <ChatMessageContent content={answer} />
 
       {(sourceLabels.length > 0 || dataPeriod) && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-[var(--border-1)] pt-2 text-[10px] text-[var(--text-3)] dark:border-white/10 dark:text-white/55">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-[var(--border-1)] pt-2 text-xs text-[var(--text-3)] dark:border-white/10 dark:text-white/55">
           {sourceLabels.length > 0 && (
             <span className="inline-flex min-w-0 items-center gap-1">
               <Database size={12} className="shrink-0 text-emerald-700 dark:text-emerald-300" />
@@ -368,7 +368,7 @@ export function AssistantResponse({
 
       {followUps.length > 0 && (
         <div className="space-y-1.5">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-3)] dark:text-white/55">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)] dark:text-white/55">
             Continue with
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -377,7 +377,7 @@ export function AssistantResponse({
                 key={question}
                 type="button"
                 onClick={() => onFollowUp(question)}
-                className="rounded-full border border-emerald-200 bg-white px-2.5 py-1.5 text-left text-[10px] font-semibold leading-snug text-emerald-900 transition hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 dark:border-white/15 dark:bg-white/[0.04] dark:text-emerald-200 dark:hover:bg-white/10"
+                className="rounded-full border border-emerald-200 bg-white px-2.5 py-1.5 text-left text-xs font-semibold leading-snug text-emerald-900 transition hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 dark:border-white/15 dark:bg-white/[0.04] dark:text-emerald-200 dark:hover:bg-white/10"
               >
                 {question}
               </button>

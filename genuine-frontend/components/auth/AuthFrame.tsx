@@ -62,7 +62,7 @@ export function AuthFrame({
             </div>
           </div>
         </div>
-        <div className="mx-auto flex w-full max-w-sm items-center justify-between gap-3 border-t border-white/25 pt-4 text-[10px] text-white/75 sm:pt-5 sm:text-[11px]">
+        <div className="mx-auto flex w-full max-w-sm items-center justify-between gap-3 border-t border-white/25 pt-4 text-xs text-white/75 sm:pt-5 sm:text-xs">
           <span>© 2026 Mizania</span>
           <span>Secure business access</span>
         </div>

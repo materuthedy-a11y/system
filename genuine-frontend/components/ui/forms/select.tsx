@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { fieldClasses, type FieldControlProps, type FieldSize, type FieldVariant } from './field';
+import { fieldClasses, sizeClass, type FieldControlProps, type FieldSize, type FieldVariant } from './field';
 
 export interface SelectProps
   extends Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'size'>,
@@ -23,7 +23,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(function 
   // absolutely-positioned chevron anchors to the full-width wrapper edge.
   const fitWidth = typeof className === 'string' && /(?:^|\s)!?w-auto(?:\s|$)/.test(className);
   return (
-    <span className={clsx('ui-select-wrap', `ui-field--${size}`, fitWidth && 'ui-select-wrap--fit')}>
+    <span className={clsx('ui-select-wrap', sizeClass[size], fitWidth && 'ui-select-wrap--fit')}>
       <select
         ref={ref}
         data-slot="select"

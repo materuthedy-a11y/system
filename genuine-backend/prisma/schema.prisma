@@ -102,6 +102,7 @@ model User {
   lastName                String
   phone                   String?
   avatar                  String?
+  coverPhoto              String?
   isActive                Boolean                  @default(true)
   isVerified              Boolean                  @default(false)
   verificationToken       String?

@@ -57,7 +57,7 @@ export default function OfflinePage() {
           </a>
         </div>
 
-        <p className="mt-5 text-center text-[11px] font-medium tracking-wide text-[#8b8a82] dark:text-[#85867f]">Your records stay protected while you reconnect.</p>
+        <p className="mt-5 text-center text-xs font-medium tracking-wide text-[#8b8a82] dark:text-[#85867f]">Your records stay protected while you reconnect.</p>
       </section>
     </main>
   );

@@ -123,11 +123,11 @@ export function AuthPhotoStoryCard({
           <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 border-t border-white/10 bg-[#111713]/75 px-4 py-3 backdrop-blur-md sm:px-5">
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-white">{slide.title}</p>
-              <p className="mt-1 text-[11px] text-white/65">Sales · Stock · Finance · More</p>
+              <p className="mt-1 text-xs text-white/65">Sales · Stock · Finance · More</p>
             </div>
             <div className="shrink-0 text-right">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#ffad66]">Mizania</p>
-              <p className="mt-1 text-[10px] text-white/65">{String(active + 1).padStart(2, '0')} / {String(slides.length).padStart(2, '0')}</p>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#ffad66]">Mizania</p>
+              <p className="mt-1 text-xs text-white/65">{String(active + 1).padStart(2, '0')} / {String(slides.length).padStart(2, '0')}</p>
             </div>
           </div>
           <span className="absolute left-3 top-3 grid h-9 w-9 place-items-center rounded-xl border border-white/20 bg-black/20 text-[#ffad66] backdrop-blur-sm" aria-hidden="true"><Icon size={18} /></span>

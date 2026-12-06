@@ -5,6 +5,7 @@ import {
   UnauthorizedException,
   ConflictException,
   NotFoundException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -17,6 +18,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { durationSeconds } from './session-lifetime';
 import { tokenDigest, tokenMatches } from './token-digest';
 import { isStrongPassword } from '../common/validators/password-policy';
+import { accessibleLocationIds } from '../common/utils/location-access.util';
 import {
   RegisterDto,
   LoginDto,
@@ -53,16 +55,17 @@ export class AuthService {
     return { avatar: user.avatar };
   }
 
-  async getAvatar(userId: string): Promise<{ bytes: Buffer; mimeType: string }> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { avatar: true },
-    });
-    if (!user?.avatar) throw new NotFoundException('Profile photo not found');
-    const encoded = user.avatar.match(
-      /^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/]+={0,2})$/,
-    );
-    if (!encoded) throw new BadRequestException('Profile photo is invalid');
+  /** Profile photo (round avatar) or cover photo (Account banner): same rules and storage. */
+  private static readonly PROFILE_IMAGES = {
+    avatar: { label: 'Profile photo', path: 'avatar', auditKey: 'hasAvatar' },
+    coverPhoto: { label: 'Cover photo', path: 'cover', auditKey: 'hasCover' },
+  } as const;
+
+  /** Decode a stored data URL, checking the bytes really are the image type they claim. */
+  private decodeProfileImage(value: string, label: string): { bytes: Buffer; mimeType: string } {
+    const encoded = value.match(/^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/]+={0,2})$/);
+    if (!encoded)
+      throw new BadRequestException(`Use a valid JPG, PNG or WebP ${label.toLowerCase()}`);
     const bytes = Buffer.from(encoded[2], 'base64');
     const validSignature =
       encoded[1] === 'image/webp'
@@ -72,50 +75,53 @@ export class AuthService {
           : bytes
               .subarray(0, 8)
               .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-    if (
-      bytes.length === 0 ||
-      bytes.length > MAX_AVATAR_BYTES ||
-      bytes.length < 12 ||
-      !validSignature
-    ) {
-      throw new BadRequestException('Profile photo is invalid');
+    if (bytes.length < 12 || bytes.length > MAX_AVATAR_BYTES || !validSignature) {
+      throw new BadRequestException(`${label} must be a valid image under 5 MB`);
     }
     return { bytes, mimeType: encoded[1] };
   }
 
-  async updateAvatar(userId: string, businessId: string, avatar: string) {
-    const normalizedAvatar = avatar || null;
-    if (normalizedAvatar) {
-      const encoded = normalizedAvatar.match(
-        /^data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+/]+={0,2})$/,
-      );
-      if (!encoded) throw new BadRequestException('Use a valid JPG, PNG or WebP profile photo');
-      const bytes = Buffer.from(encoded[2], 'base64');
-      const validSignature =
-        encoded[1] === 'webp'
-          ? bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP'
-          : encoded[1] === 'jpeg'
-            ? bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
-            : bytes
-                .subarray(0, 8)
-                .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-      if (
-        bytes.length === 0 ||
-        bytes.length > MAX_AVATAR_BYTES ||
-        bytes.length < 12 ||
-        !validSignature
-      ) {
-        throw new BadRequestException('Profile photo must be a valid image under 5 MB');
-      }
+  async getProfileImage(
+    userId: string,
+    field: 'avatar' | 'coverPhoto',
+  ): Promise<{ bytes: Buffer; mimeType: string }> {
+    const { label } = AuthService.PROFILE_IMAGES[field];
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { [field]: true } as { avatar: true } | { coverPhoto: true },
+    });
+    const value = (user as Record<string, string | null> | null)?.[field];
+    if (!value) throw new NotFoundException(`${label} not found`);
+    try {
+      return this.decodeProfileImage(value, label);
+    } catch {
+      throw new BadRequestException(`${label} is invalid`);
     }
+  }
+
+  async getAvatar(userId: string) {
+    return this.getProfileImage(userId, 'avatar');
+  }
+
+  async updateProfileImage(
+    userId: string,
+    businessId: string,
+    field: 'avatar' | 'coverPhoto',
+    value: string,
+  ) {
+    const { label, path, auditKey } = AuthService.PROFILE_IMAGES[field];
+    const normalized = value || null;
+    if (normalized) this.decodeProfileImage(normalized, label);
 
     return this.prisma.$transaction(async (tx) => {
       const user = await tx.user.findFirst({
         where: { id: userId, businessId },
-        select: { id: true, avatar: true },
+        select: { id: true, [field]: true } as
+          { id: true; avatar: true } | { id: true; coverPhoto: true },
       });
       if (!user) throw new UnauthorizedException('User not found');
-      await tx.user.update({ where: { id: userId }, data: { avatar: normalizedAvatar } });
+      const hadImage = Boolean((user as Record<string, unknown>)[field]);
+      await tx.user.update({ where: { id: userId }, data: { [field]: normalized } });
       await tx.auditLog.create({
         data: {
           businessId,
@@ -123,12 +129,95 @@ export class AuthService {
           action: 'UPDATE',
           entityType: 'UserProfile',
           entityId: userId,
-          description: normalizedAvatar ? 'Updated profile photo' : 'Removed profile photo',
-          beforeData: JSON.stringify({ hasAvatar: Boolean(user.avatar) }),
-          afterData: JSON.stringify({ hasAvatar: Boolean(normalizedAvatar) }),
+          description: `${normalized ? 'Updated' : 'Removed'} ${label.toLowerCase()}`,
+          beforeData: JSON.stringify({ [auditKey]: hadImage }),
+          afterData: JSON.stringify({ [auditKey]: Boolean(normalized) }),
         },
       });
-      return { avatar: normalizedAvatar ? `/api/v1/auth/profile/avatar?v=${Date.now()}` : null };
+      const url = normalized ? `/api/v1/auth/profile/${path}?v=${Date.now()}` : null;
+      return field === 'avatar' ? { avatar: url } : { coverPhoto: url };
+    });
+  }
+
+  async updateAvatar(userId: string, businessId: string, avatar: string) {
+    return this.updateProfileImage(userId, businessId, 'avatar', avatar);
+  }
+
+  /** Read-only account facts shown on the Account page (who you are in this business). */
+  async getAccountDetails(userId: string, businessId: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, businessId },
+      select: {
+        phone: true,
+        createdAt: true,
+        lastLogin: true,
+      },
+    });
+    if (!user) throw new UnauthorizedException('User not found');
+    // Existence only: the image itself is served by GET profile/cover.
+    const hasCover =
+      (await this.prisma.user.count({ where: { id: userId, coverPhoto: { not: null } } })) > 0;
+    // Same rule the rest of the API enforces: null = every location (Owner/Admin).
+    let allowedIds: string[] | null = [];
+    try {
+      allowedIds = await accessibleLocationIds(this.prisma, businessId, userId);
+    } catch (error) {
+      if (!(error instanceof ForbiddenException)) throw error;
+    }
+    const locations = allowedIds
+      ? (
+          await this.prisma.location.findMany({
+            where: { businessId, id: { in: allowedIds } },
+            select: { name: true },
+            orderBy: { name: 'asc' },
+          })
+        ).map((location) => location.name)
+      : [];
+    return {
+      phone: user.phone || null,
+      memberSince: user.createdAt,
+      lastSignIn: user.lastLogin,
+      coverPhoto: hasCover ? `/api/v1/auth/profile/cover?v=${Date.now()}` : null,
+      allLocations: allowedIds === null,
+      locations,
+    };
+  }
+
+  /** The signed-in user changes their own name/phone; audited with before/after. */
+  async updateProfile(
+    userId: string,
+    businessId: string,
+    dto: { firstName?: string; lastName?: string; phone?: string },
+  ) {
+    const changes: { firstName?: string; lastName?: string; phone?: string | null } = {};
+    if (dto.firstName !== undefined) changes.firstName = dto.firstName;
+    if (dto.lastName !== undefined) changes.lastName = dto.lastName;
+    if (dto.phone !== undefined) changes.phone = dto.phone || null;
+    if (!Object.keys(changes).length) throw new BadRequestException('Nothing to update');
+    return this.prisma.$transaction(async (tx) => {
+      const before = await tx.user.findFirst({
+        where: { id: userId, businessId },
+        select: { firstName: true, lastName: true, phone: true },
+      });
+      if (!before) throw new UnauthorizedException('User not found');
+      const after = await tx.user.update({
+        where: { id: userId },
+        data: changes,
+        select: { firstName: true, lastName: true, phone: true },
+      });
+      await tx.auditLog.create({
+        data: {
+          businessId,
+          userId,
+          action: 'UPDATE',
+          entityType: 'UserProfile',
+          entityId: userId,
+          description: 'Updated own profile details',
+          beforeData: JSON.stringify(before),
+          afterData: JSON.stringify(after),
+        },
+      });
+      return { ...after, name: `${after.firstName} ${after.lastName}`.trim() };
     });
   }
 

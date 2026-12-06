@@ -127,7 +127,7 @@ export default function EditPurchaseOrderPage() {
   if (loading) return <div className="flex items-center gap-2 rounded-2xl border bg-white p-8 text-sm text-[var(--text-3)]"><Loader2 className="animate-spin" size={18}/>Loading draft purchase order…</div>;
   return <div className="mx-auto w-full max-w-4xl space-y-5">
     <Link href={`/dashboard/purchases/orders/${id}`} className="ui-back-link inline-flex items-center gap-2 text-sm font-medium text-[var(--text-2)] hover:text-[var(--text-1)]"><ArrowLeft size={16}/>Back to purchase order</Link>
-    <header><p className="text-xs font-bold uppercase tracking-[0.18em] text-[var(--accent-strong)]">Purchases · {order?.poNumber}</p><h1 className="mt-2 text-3xl font-semibold">Edit purchase order</h1><p className="mt-2 text-sm text-[var(--text-3)]">Changes are allowed while the order is DRAFT. Order date and PO number stay unchanged.</p></header>
+    <header><p className="text-xs font-bold uppercase tracking-[0.18em] text-[var(--accent-strong)]">Purchases · {order?.poNumber}</p><h1 className="ui-page-title mt-2">Edit purchase order</h1><p className="mt-2 text-sm text-[var(--text-3)]">Changes are allowed while the order is DRAFT. Order date and PO number stay unchanged.</p></header>
     {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-[#efd4cf] bg-[#fff7f5] p-4 text-sm text-[#9b3730]"><AlertCircle size={18} className="mt-0.5 shrink-0"/>{error}</div>}
     {order && <form onSubmit={submit} className="space-y-5">
       <section className="grid gap-4 rounded-2xl border border-[var(--border-1)] bg-white p-5 shadow-sm sm:grid-cols-2 sm:p-6">

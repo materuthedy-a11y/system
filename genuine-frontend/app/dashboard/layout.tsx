@@ -5,8 +5,9 @@ import Image from 'next/image';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bot, KeyRound, Activity, CalendarDays, Check, ChevronDown, CircleDollarSign, Eye, FileBarChart2, ImagePlus, LayoutDashboard, LifeBuoy, LineChart, Loader2, LogOut, MapPin, Menu, Package, Receipt, Settings2, ShieldCheck, ShoppingCart, Store, Trash2, Truck, UserRound, UsersRound, Warehouse, X, type LucideIcon , HandCoins } from 'lucide-react';
+import { Bot, Activity, CalendarDays, Check, ChevronDown, CircleDollarSign, FileBarChart2, LayoutDashboard, LifeBuoy, LineChart, Loader2, LogOut, MapPin, Menu, Package, Receipt, Settings2, ShieldCheck, ShoppingCart, Store, Truck, UserRound, UsersRound, Warehouse, X, type LucideIcon , HandCoins } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
+import { blobToDataUrl, canvasToBlob, encodeImageUnderLimit, isSupportedImageFile, MAX_PROFILE_IMAGE_BYTES, MAX_PROFILE_IMAGE_SOURCE_BYTES } from '@/lib/images/encode';
 import { authAPI, getApiError } from '@/lib/api';
 import { notify } from '@/components/ui/AppToaster';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
@@ -81,6 +82,23 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     if (avatarObjectUrl.current) URL.revokeObjectURL(avatarObjectUrl.current);
     avatarObjectUrl.current = nextUrl;
     setAvatarUrl(nextUrl);
+  }, []);
+  // The Account page reuses this one photo flow (picker, crop, upload, view, remove) via events,
+  // so there is a single implementation. Latest handlers are read through a ref.
+  const avatarActions = useRef<{ change: () => void; remove: () => void; view: () => void }>({ change: () => undefined, remove: () => undefined, view: () => undefined });
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('mizania:avatar-state', { detail: { url: avatarUrl, busy: avatarBusy } }));
+  }, [avatarUrl, avatarBusy]);
+  useEffect(() => {
+    const onAction = (event: Event) => {
+      const action = (event as CustomEvent<{ action?: string }>).detail?.action;
+      if (action === 'change') avatarActions.current.change();
+      else if (action === 'remove') avatarActions.current.remove();
+      else if (action === 'view') avatarActions.current.view();
+      else if (action === 'sync') window.dispatchEvent(new CustomEvent('mizania:avatar-state', { detail: { url: avatarObjectUrl.current, busy: false } }));
+    };
+    window.addEventListener('mizania:avatar-action', onAction);
+    return () => window.removeEventListener('mizania:avatar-action', onAction);
   }, []);
   const compactSidebar = isDesktop && sidebarCollapsed;
   const closeMobileMenu = useCallback(() => {
@@ -339,12 +357,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     if (!user) return;
     setAvatarBusy(true);
     try {
-      const avatar = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read this image.'));
-        reader.onerror = () => reject(new Error('Could not read this image.'));
-        reader.readAsDataURL(blob);
-      });
+      const avatar = await blobToDataUrl(blob);
       const result = await authAPI.updateAvatar(avatar);
       updateUser({ ...user, avatar: result.avatar });
       setAccountMenuOpen(false);
@@ -359,53 +372,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     }
   }
 
-  async function canvasToBlob(canvas: HTMLCanvasElement, mimeType: string, quality?: number) {
-    if (typeof canvas.toBlob === 'function') {
-      return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mimeType, quality));
-    }
-    try {
-      return await (await fetch(canvas.toDataURL(mimeType, quality))).blob();
-    } catch {
-      return null;
-    }
-  }
-
-  async function encodeAvatarSource(source: CanvasImageSource, sourceWidth: number, sourceHeight: number) {
-    const maxAvatarBytes = 5_000_000;
-    const canvas = document.createElement('canvas');
-    let width = sourceWidth;
-    let height = sourceHeight;
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('Your browser could not prepare this image.');
-    let blob: Blob | null = null;
-    for (let attempt = 0; attempt < 8; attempt += 1) {
-      canvas.width = width;
-      canvas.height = height;
-      context.drawImage(source, 0, 0, width, height);
-      for (let quality = 0.95; quality >= 0.82; quality -= 0.03) {
-        blob = await canvasToBlob(canvas, 'image/webp', quality);
-        if (!blob || blob.type !== 'image/webp') {
-          const jpeg = await canvasToBlob(canvas, 'image/jpeg', quality);
-          blob = jpeg?.type === 'image/jpeg' ? jpeg : await canvasToBlob(canvas, 'image/png');
-        }
-        if (blob && blob.size <= maxAvatarBytes) return blob;
-      }
-      width = Math.max(1, Math.round(width * 0.9));
-      height = Math.max(1, Math.round(height * 0.9));
-    }
-    if (!blob || blob.size > maxAvatarBytes) throw new Error('Could not fit this photo under 5 MB. Try cropping a smaller area.');
-    return blob;
-  }
-
   async function handleAvatarChange(file?: File) {
     if (!file || !user) return;
-    const supportedMime = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type);
-    const supportedExtension = /\.(jpe?g|png|webp)$/i.test(file.name);
-    if (!supportedMime && !supportedExtension) {
+    if (!isSupportedImageFile(file)) {
       notify.error('Choose a JPG, PNG or WebP image.');
       return;
     }
-    if (file.size > 10_000_000) {
+    if (file.size > MAX_PROFILE_IMAGE_SOURCE_BYTES) {
       notify.error('Profile photos must be 10 MB or smaller.');
       return;
     }
@@ -458,7 +431,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         blob = jpeg?.type === 'image/jpeg' ? jpeg : await canvasToBlob(canvas, 'image/png');
       }
       if (!blob) throw new Error('Could not create the cropped photo.');
-      const finalBlob = blob.size <= 5_000_000 ? blob : await encodeAvatarSource(canvas, outputSize, outputSize);
+      const finalBlob = blob.size <= MAX_PROFILE_IMAGE_BYTES ? blob : await encodeImageUnderLimit(canvas, outputSize, outputSize);
       await saveAvatarBlob(finalBlob);
     } catch (error) {
       notify.error(getApiError(error, error instanceof Error ? error.message : 'Could not crop this profile photo.'));
@@ -467,6 +440,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     }
   }
 
+  avatarActions.current = {
+    change: () => photoInput.current?.click(),
+    remove: () => void handleRemoveAvatar(),
+    view: () => { if (avatarObjectUrl.current) setAvatarPreviewOpen(true); },
+  };
   async function handleRemoveAvatar() {
     if (!user || !user.avatar) return;
     setAvatarBusy(true);
@@ -506,8 +484,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     ...(has('settings.view', 'settings.edit') ? [{ label: 'Settings', href: '/dashboard/settings', icon: Settings2, active: pathname.startsWith('/dashboard/settings') && !pathname.startsWith('/dashboard/settings/users') && !pathname.startsWith('/dashboard/settings/roles') }] : []),
     ...(has('users.view', 'users.create', 'users.edit', 'users.delete', 'roles.manage') ? [{ label: 'Team access', href: has('users.view', 'users.create', 'users.edit', 'users.delete') ? '/dashboard/settings/users' : '/dashboard/settings/roles', icon: UsersRound, active: pathname.startsWith('/dashboard/settings/users') || pathname.startsWith('/dashboard/settings/roles') }] : []),
     { label: 'Ask', href: '/dashboard/uliza', icon: Bot, active: pathname.startsWith('/dashboard/uliza') },
-    { label: 'My activity', href: '/dashboard/activity', icon: Activity, active: pathname.startsWith('/dashboard/activity') },
-    { label: 'Password & security', href: '/dashboard/security', icon: KeyRound, active: pathname.startsWith('/dashboard/security') },
+    { label: 'My account', href: '/dashboard/account', icon: UserRound, active: pathname.startsWith('/dashboard/account') },
     { label: 'Help & feedback', href: '/dashboard/help-feedback', icon: LifeBuoy, active: pathname.startsWith('/dashboard/help-feedback') },
   ];
   const navGroups = [
@@ -535,12 +512,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         </div>
         <div className="mt-9 shrink-0">
           <button ref={locationButtonRef} type="button" aria-haspopup="dialog" aria-expanded={locationMenuOpen} onClick={toggleLocationMenu} title={compactSidebar ? `${user.businessName || 'Workspace'} · ${activeLocation?.name || 'Choose location'}` : undefined} className={`w-full rounded-xl border border-blue-100 bg-white/75 text-left shadow-sm shadow-blue-950/[0.03] transition hover:border-blue-300 hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-blue-400/50 dark:hover:bg-white/[0.07] dark:focus-visible:outline-blue-400 ${compactSidebar ? 'flex justify-center p-2.5' : 'p-2.5'}`}>
-            {compactSidebar ? <span className="grid h-9 w-9 place-items-center overflow-hidden rounded-xl bg-emerald-600 text-white shadow-sm shadow-emerald-900/20 dark:bg-emerald-500/20 dark:text-emerald-300">{businessBrand?.logoUrl && !workspaceLogoFailed ? <Image src={businessBrand.logoUrl} alt={`${businessBrand.name} logo`} width={36} height={36} unoptimized onError={() => setWorkspaceLogoFailed(true)} className="h-full w-full object-contain" /> : <Store size={17} />}</span> : <div className="flex min-w-0 items-center gap-2.5"><span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-emerald-600 text-white shadow-sm shadow-emerald-900/20 dark:bg-emerald-500/20 dark:text-emerald-300">{businessBrand?.logoUrl && !workspaceLogoFailed ? <Image src={businessBrand.logoUrl} alt={`${businessBrand.name} logo`} width={40} height={40} unoptimized onError={() => setWorkspaceLogoFailed(true)} className="h-full w-full object-contain" /> : <Store size={18} strokeWidth={1.9} />}</span><div className="min-w-0 flex-1"><p className="text-[9px] font-bold uppercase tracking-[0.16em] text-blue-700 dark:text-blue-300">Workspace</p><p className="mt-0.5 truncate text-sm font-bold text-[#252b23] dark:text-white">{user.businessName || 'Your business'}</p><p className="mt-1 flex min-w-0 items-center gap-1 truncate text-[11px] font-semibold text-[#465363] dark:text-white/75"><MapPin size={12} className="shrink-0 text-blue-700 dark:text-blue-300" />{locationsLoading ? 'Loading locations…' : activeLocation?.name || 'Choose location'}</p></div><ChevronDown size={15} className={`shrink-0 text-blue-700 transition-transform dark:text-blue-300 ${locationMenuOpen ? 'rotate-180' : ''}`} /></div>}
+            {compactSidebar ? <span className="grid h-9 w-9 place-items-center overflow-hidden rounded-xl bg-emerald-600 text-white shadow-sm shadow-emerald-900/20 dark:bg-emerald-500/20 dark:text-emerald-300">{businessBrand?.logoUrl && !workspaceLogoFailed ? <Image src={businessBrand.logoUrl} alt={`${businessBrand.name} logo`} width={36} height={36} unoptimized onError={() => setWorkspaceLogoFailed(true)} className="h-full w-full object-contain" /> : <Store size={17} />}</span> : <div className="flex min-w-0 items-center gap-2.5"><span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-emerald-600 text-white shadow-sm shadow-emerald-900/20 dark:bg-emerald-500/20 dark:text-emerald-300">{businessBrand?.logoUrl && !workspaceLogoFailed ? <Image src={businessBrand.logoUrl} alt={`${businessBrand.name} logo`} width={40} height={40} unoptimized onError={() => setWorkspaceLogoFailed(true)} className="h-full w-full object-contain" /> : <Store size={18} strokeWidth={1.9} />}</span><div className="min-w-0 flex-1"><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-blue-700 dark:text-blue-300">Workspace</p><p className="mt-0.5 truncate text-sm font-bold text-[#252b23] dark:text-white">{user.businessName || 'Your business'}</p><p className="mt-1 flex min-w-0 items-center gap-1 truncate text-xs font-semibold text-[#465363] dark:text-white/75"><MapPin size={12} className="shrink-0 text-blue-700 dark:text-blue-300" />{locationsLoading ? 'Loading locations…' : activeLocation?.name || 'Choose location'}</p></div><ChevronDown size={15} className={`shrink-0 text-blue-700 transition-transform dark:text-blue-300 ${locationMenuOpen ? 'rotate-180' : ''}`} /></div>}
           </button>
           {locationMenuOpen && typeof document !== 'undefined' && createPortal(<div ref={locationMenuRef} role="dialog" aria-label="Workspace and location" style={{ left: locationMenuPosition.left, top: locationMenuPosition.top }} className="fixed z-[100] max-h-[min(360px,calc(100vh-24px))] w-[min(330px,calc(100vw-24px))] overflow-y-auto rounded-2xl border border-blue-100 bg-white p-3 text-[#252b23] shadow-2xl shadow-slate-950/25 dark:border-white/10 dark:bg-[var(--surface-1)] dark:text-[var(--text-1)]">
-            <div className="border-b border-slate-100 px-2 pb-3 dark:border-white/10"><p className="text-[10px] font-bold uppercase tracking-[0.14em] text-blue-700 dark:text-blue-300">WORKSPACE</p><p className="mt-1 truncate text-sm font-bold">{user.businessName || 'Your business'}</p><p className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-[#515b66] dark:text-white/70"><MapPin size={14} className="text-blue-700 dark:text-blue-300" />Active location</p><p className="mt-1 pl-[21px] text-[10px] leading-4 text-[#66717e] dark:text-white/55">Used for new activity. Dashboard and combined reports show all locations; detail reports have their own filters.</p></div>
+            <div className="border-b border-slate-100 px-2 pb-3 dark:border-white/10"><p className="text-[11px] font-bold uppercase tracking-[0.14em] text-blue-700 dark:text-blue-300">WORKSPACE</p><p className="mt-1 truncate text-sm font-bold">{user.businessName || 'Your business'}</p><p className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-[#515b66] dark:text-white/70"><MapPin size={14} className="text-blue-700 dark:text-blue-300" />Active location</p><p className="mt-1 pl-[21px] text-xs leading-4 text-[#66717e] dark:text-white/55">Used for new activity. Dashboard and combined reports show all locations; detail reports have their own filters.</p></div>
             <div className="mt-2 max-h-56 space-y-1 overflow-y-auto">
-              {locationsLoading ? <p className="flex items-center gap-2 px-2 py-3 text-xs text-[#59616b] dark:text-white/65"><Loader2 size={14} className="animate-spin" />Loading available locations…</p> : workspaceLocations.length ? workspaceLocations.map((location) => <button key={location.id} type="button" aria-pressed={activeLocation?.id === location.id} onClick={() => { if (location.id === activeLocation?.id) { setPendingLocation(null); setLocationMenuOpen(false); } else setPendingLocation(location); }} className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left transition ${activeLocation?.id === location.id ? 'bg-blue-50 text-blue-900 dark:bg-blue-950/50 dark:text-blue-100' : pendingLocation?.id === location.id ? 'bg-emerald-50 text-emerald-950 ring-1 ring-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-100 dark:ring-emerald-500' : 'hover:bg-slate-50 dark:hover:bg-white/[0.06]'}`}><MapPin size={15} className="shrink-0 text-blue-700 dark:text-blue-300" /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{location.name}</span><span className="block truncate text-[10px] text-[#66717e] dark:text-white/55">{location.code} · {location.type}</span></span>{activeLocation?.id === location.id && <Check size={16} className="text-green-700 dark:text-green-400" />}</button>) : <p className="px-2 py-3 text-xs leading-5 text-[#59616b] dark:text-white/65">No active locations are available for this account.</p>}
+              {locationsLoading ? <p className="flex items-center gap-2 px-2 py-3 text-xs text-[#59616b] dark:text-white/65"><Loader2 size={14} className="animate-spin" />Loading available locations…</p> : workspaceLocations.length ? workspaceLocations.map((location) => <button key={location.id} type="button" aria-pressed={activeLocation?.id === location.id} onClick={() => { if (location.id === activeLocation?.id) { setPendingLocation(null); setLocationMenuOpen(false); } else setPendingLocation(location); }} className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left transition ${activeLocation?.id === location.id ? 'bg-blue-50 text-blue-900 dark:bg-blue-950/50 dark:text-blue-100' : pendingLocation?.id === location.id ? 'bg-emerald-50 text-emerald-950 ring-1 ring-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-100 dark:ring-emerald-500' : 'hover:bg-slate-50 dark:hover:bg-white/[0.06]'}`}><MapPin size={15} className="shrink-0 text-blue-700 dark:text-blue-300" /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{location.name}</span><span className="block truncate text-xs text-[#66717e] dark:text-white/55">{location.code} · {location.type}</span></span>{activeLocation?.id === location.id && <Check size={16} className="text-green-700 dark:text-green-400" />}</button>) : <p className="px-2 py-3 text-xs leading-5 text-[#59616b] dark:text-white/65">No active locations are available for this account.</p>}
             </div>
             {pendingLocation ? <div className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-3 dark:border-emerald-900 dark:bg-emerald-950/30"><p className="text-xs leading-5 text-[#344139] dark:text-emerald-100">Switch active location to <span className="font-bold">{pendingLocation.name}</span>? New activity will use this location. Dashboard and combined reports will still show all locations; detail reports have their own filters.</p><div className="mt-2.5 flex justify-end gap-2"><button type="button" onClick={() => setPendingLocation(null)} className="min-h-9 rounded-full px-4 text-xs font-semibold text-[#58635a] transition hover:bg-black/5 dark:text-white/70 dark:hover:bg-white/10">Cancel</button><button type="button" onClick={() => { setActiveLocation(pendingLocation, user.businessId, user.id); setPendingLocation(null); setLocationMenuOpen(false); }} className="min-h-9 rounded-full bg-emerald-700 px-4 text-xs font-semibold text-white shadow-sm shadow-emerald-900/15 transition hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500">Switch location</button></div></div> : null}
           </div>, document.body)}
@@ -556,7 +533,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                   aria-expanded={!collapsedNavGroups[groupLabel]}
                   aria-controls={`sidebar-group-${groupLabel.toLowerCase().replace(/\s+/g, '-')}`}
                   onClick={() => setCollapsedNavGroups((groups) => ({ ...groups, [groupLabel]: !groups[groupLabel] }))}
-                  className={`mb-1.5 flex min-h-8 w-full items-center justify-between rounded-lg px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-blue-700 transition hover:bg-blue-50/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-600 dark:text-blue-300 dark:hover:bg-blue-950/30 dark:focus-visible:outline-blue-400 ${groupIndex === 0 ? 'mt-1' : ''}`}
+                  className={`mb-1.5 flex min-h-8 w-full items-center justify-between rounded-lg px-3 text-[11px] font-bold uppercase tracking-[0.16em] text-blue-700 transition hover:bg-blue-50/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-600 dark:text-blue-300 dark:hover:bg-blue-950/30 dark:focus-visible:outline-blue-400 ${groupIndex === 0 ? 'mt-1' : ''}`}
                 >
                   <span>{groupLabel}</span>
                   <ChevronDown size={13} aria-hidden="true" className={`transition-transform ${collapsedNavGroups[groupLabel] ? '-rotate-90' : ''}`} />
@@ -566,7 +543,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 {items.map(({ label, href, icon: Icon, active, comingSoon }) => (
                   comingSoon ? (
                     <button key={label} type="button" disabled aria-label={`${label} is not available yet`} title={`${label} is coming soon and is not available yet.`} className={`flex min-h-10 w-full cursor-not-allowed items-center rounded-xl py-2.5 text-left text-sm text-[#5f675d] dark:text-white/65 ${compactSidebar ? 'justify-center px-0' : 'gap-3 px-3'}`}>
-                      <Icon size={17} strokeWidth={1.8} />{!compactSidebar ? <>{label}<span className="ml-auto rounded-md border border-slate-200 bg-white/70 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[#62685f] dark:border-white/10 dark:bg-white/[0.04] dark:text-white/65">Soon</span></> : null}
+                      <Icon size={17} strokeWidth={1.8} />{!compactSidebar ? <>{label}<span className="ml-auto rounded-md border border-slate-200 bg-white/70 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-[#62685f] dark:border-white/10 dark:bg-white/[0.04] dark:text-white/65">Soon</span></> : null}
                     </button>
                   ) : (
                     <Link key={label} href={href} onClick={closeMobileMenu} aria-current={active ? 'page' : undefined} aria-label={compactSidebar ? label : undefined} title={compactSidebar ? label : undefined} className={`relative flex min-h-10 items-center rounded-xl py-2.5 text-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-400 ${compactSidebar ? 'justify-center px-0' : 'gap-3 px-3'} ${active ? "bg-blue-200 font-semibold text-blue-950 shadow-sm shadow-blue-900/[0.08] before:absolute before:bottom-2 before:left-0 before:top-2 before:w-[3px] before:rounded-full before:bg-blue-700 before:content-[''] dark:bg-[#263b69] dark:text-[#e1ebff] dark:shadow-white/[0.05] dark:before:bg-[#7da9ff]" : 'text-[#3f4940] hover:bg-black/[0.03] hover:text-[#20231f] dark:text-white/75 dark:hover:bg-white/[0.07] dark:hover:text-white'}`}>
@@ -593,18 +570,19 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             <div className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setAccountMenuOpen(false); }}>
               <button ref={avatarButton} type="button" aria-label="Open account menu" aria-haspopup="menu" aria-expanded={accountMenuOpen} onClick={() => setAccountMenuOpen((open) => !open)} className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition hover:bg-[#f4f6ef] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff7600]">
                 {avatarUrl ? <Image src={avatarUrl} alt="Profile" width={36} height={36} unoptimized className="h-9 w-9 shrink-0 rounded-full object-cover" /> : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#fff0e3] text-xs font-bold text-[#693100] dark:bg-[var(--accent-soft)] dark:text-[var(--accent-strong)]">{initials}</span>}
-                <span className="hidden min-w-0 sm:block"><span className="block max-w-40 truncate text-xs font-semibold text-[#30342e]">{user.name || `${user.firstName} ${user.lastName}`}</span><span className="mt-0.5 block max-w-40 truncate text-[10px] text-[#73766f]">{user.roles?.[0] || 'Team member'}</span></span>
+                <span className="hidden min-w-0 sm:block"><span className="block max-w-40 truncate text-xs font-semibold text-[#30342e]">{user.name || `${user.firstName} ${user.lastName}`}</span><span className="mt-0.5 block max-w-40 truncate text-xs text-[#73766f]">{user.roles?.[0] || 'Team member'}</span></span>
                 <ChevronDown size={14} className={`hidden text-[#c24e00] transition sm:block dark:text-[var(--accent-strong)] ${accountMenuOpen ? 'rotate-180' : ''}`} />
               </button>
               <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label="Choose profile photo" onChange={(event) => void handleAvatarChange(event.target.files?.[0])} />
-              {accountMenuOpen ? <div role="menu" aria-label="Account options" className="absolute right-0 top-full z-30 mt-2 w-56 rounded-xl border border-[#e2e7d3] bg-white p-1.5 shadow-xl shadow-black/10 dark:border-[var(--border-1)] dark:bg-[var(--surface-1)]">
-                {avatarUrl ? <button type="button" role="menuitem" onClick={() => { setAccountMenuOpen(false); setAvatarPreviewOpen(true); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-semibold text-[#30342e] transition hover:bg-[#fff2e6] hover:text-[#693100]"><Eye size={16} className="text-[#c24e00]" />View profile photo</button> : null}
-                <button type="button" role="menuitem" disabled={avatarBusy} onClick={() => photoInput.current?.click()} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-semibold text-[#30342e] transition hover:bg-[#fff2e6] hover:text-[#693100] disabled:opacity-60">{avatarBusy ? <Loader2 size={16} className="animate-spin text-[#c24e00]" /> : <ImagePlus size={16} className="text-[#c24e00]" />}{avatarBusy ? 'Saving photo…' : avatarUrl ? 'Change profile photo' : 'Add profile photo'}</button>
-                {avatarUrl ? <button type="button" role="menuitem" disabled={avatarBusy} onClick={() => void handleRemoveAvatar()} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-semibold text-[#a63832] transition hover:bg-[#fff0ed] disabled:opacity-60"><Trash2 size={16} />Remove profile photo</button> : null}
-                <Link href="/dashboard/security" role="menuitem" onClick={() => setAccountMenuOpen(false)} className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-semibold text-[#30342e] transition hover:bg-[#fff2e6] hover:text-[#693100]"><Settings2 size={16} className="text-[#c24e00]" />Change password</Link>
+              {accountMenuOpen ? <div role="menu" aria-label="Account options" className="absolute right-0 top-full z-30 mt-2 w-64 rounded-xl border border-[#e2e7d3] bg-white p-1.5 shadow-xl shadow-black/10 dark:border-[var(--border-1)] dark:bg-[var(--surface-1)]">
+                <div className="mb-1 border-b border-[#eef0e8] px-3 pb-2.5 pt-2 dark:border-white/10"><p className="truncate text-sm font-semibold text-[var(--text-1)]">{user.name || `${user.firstName} ${user.lastName}`}</p><p className="truncate text-xs text-[var(--text-3)]">{user.email}</p><p className="mt-1 truncate text-xs font-medium text-[#c24e00] dark:text-[var(--accent-strong)]">{user.roles?.[0] || 'Team member'}</p></div>
+                <Link href="/dashboard/account" role="menuitem" onClick={() => setAccountMenuOpen(false)} className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-semibold text-[#30342e] transition hover:bg-[#fff2e6] hover:text-[#693100] dark:text-[var(--text-1)] dark:hover:bg-white/[0.06]"><UserRound size={16} className="text-[#c24e00]" />My account</Link>
+                <Link href="/dashboard/account/security" role="menuitem" onClick={() => setAccountMenuOpen(false)} className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-semibold text-[#30342e] transition hover:bg-[#fff2e6] hover:text-[#693100]"><ShieldCheck size={16} className="text-[#c24e00]" />Password &amp; security</Link>
+                <Link href="/dashboard/account/activity" role="menuitem" onClick={() => setAccountMenuOpen(false)} className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-semibold text-[#30342e] transition hover:bg-[#fff2e6] hover:text-[#693100] dark:text-[var(--text-1)] dark:hover:bg-white/[0.06]"><Activity size={16} className="text-[#c24e00]" />My activity</Link>
+                <div className="my-1 border-t border-[#eef0e8] dark:border-white/10" role="separator" />
+                <button type="button" role="menuitem" disabled={isSigningOut} onClick={() => { setAccountMenuOpen(false); setLogoutConfirmOpen(true); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-semibold text-[#a63832] transition hover:bg-[#fff0ed] disabled:opacity-60 dark:hover:bg-white/[0.06]"><LogOut size={16} />{isSigningOut ? 'Signing out…' : 'Sign out'}</button>
               </div> : null}
             </div>
-            <button type="button" onClick={() => { setAccountMenuOpen(false); setLogoutConfirmOpen(true); }} disabled={isSigningOut} aria-label={isSigningOut ? 'Signing out' : 'Sign out'} className="flex items-center gap-2 rounded-full border border-[#e8e9e5] bg-[#fcfcfb] px-2.5 py-2 text-xs font-semibold text-[#545850] transition hover:border-[#cbd0c6] hover:bg-[#f8f9f6] disabled:opacity-60 sm:px-3 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/80 dark:hover:border-white/20 dark:hover:bg-white/[0.08]"><LogOut size={15} /><span className="hidden md:inline">{isSigningOut ? 'Signing out' : 'Sign out'}</span></button>
           </div>
         </header>
         <main id="dashboard-main" tabIndex={-1} className="w-full min-w-0 p-2 min-[390px]:p-3 sm:p-5 lg:p-10">{children}</main>
@@ -618,7 +596,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       }}>
         <section className="w-full max-w-md overflow-hidden rounded-[30px] border border-white/10 bg-[#111612] p-5 text-white shadow-[0_30px_90px_rgba(0,0,0,0.55)] sm:p-6">
           <div className="flex items-start justify-between gap-4">
-            <div><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#e6ce72]">Photo is over 5 MB</p><h2 id="avatar-crop-title" className="mt-1 text-lg font-semibold">Crop your profile photo</h2><p id="avatar-crop-description" className="mt-1 max-w-sm text-sm leading-5 text-white/65">Drag the photo to choose what appears in the round profile picture. Zoom in or out, then save.</p></div>
+            <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#e6ce72]">Photo is over 5 MB</p><h2 id="avatar-crop-title" className="mt-1 text-lg font-semibold">Crop your profile photo</h2><p id="avatar-crop-description" className="mt-1 max-w-sm text-sm leading-5 text-white/65">Drag the photo to choose what appears in the round profile picture. Zoom in or out, then save.</p></div>
             <button type="button" disabled={avatarBusy} aria-label="Cancel photo crop" onClick={() => {
               URL.revokeObjectURL(avatarCropSource.url);
               setAvatarCropSource(null);
@@ -664,7 +642,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             }} className="min-h-10 rounded-xl border border-white/15 px-4 text-sm font-semibold text-white/80 transition hover:bg-white/10 disabled:opacity-50">Cancel</button>
             <button type="button" disabled={avatarBusy} onClick={() => void confirmAvatarCrop()} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-[#f5c94e] via-[#fa7e1e] to-[#d62976] px-4 text-sm font-bold text-[#1a1711] transition hover:brightness-110 disabled:cursor-wait disabled:opacity-60">{avatarBusy ? <Loader2 size={16} className="animate-spin" /> : null}{avatarBusy ? 'Saving crop…' : 'Save cropped photo'}</button>
           </div>
-          <p className="mt-3 text-center text-[11px] text-white/45">Images larger than 5 MB open here. Maximum file size is 10 MB.</p>
+          <p className="mt-3 text-center text-xs text-white/45">Images larger than 5 MB open here. Maximum file size is 10 MB.</p>
         </section>
       </div>, document.body) : null}
       {avatarPreviewOpen && avatarUrl && typeof document !== 'undefined' ? createPortal(<div role="dialog" aria-modal="true" aria-labelledby="avatar-preview-title" aria-describedby="avatar-preview-description" className="avatar-viewer-backdrop ui-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center p-4 sm:p-6" onClick={(event) => { if (event.target === event.currentTarget) setAvatarPreviewOpen(false); }}>
@@ -680,7 +658,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                   <Image src={avatarUrl} alt="" width={48} height={48} unoptimized className="h-full w-full object-cover" />
                 </span>
               </span>
-              <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#e6ce72]">Profile photo</p><h2 id="avatar-preview-title" className="mt-0.5 truncate text-base font-semibold sm:text-lg">{user.name || `${user.firstName} ${user.lastName}`}</h2><p id="avatar-preview-description" className="mt-0.5 text-xs text-white/65">Account profile image · Full view</p></div>
+              <div className="min-w-0"><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#e6ce72]">Profile photo</p><h2 id="avatar-preview-title" className="mt-0.5 truncate text-base font-semibold sm:text-lg">{user.name || `${user.firstName} ${user.lastName}`}</h2><p id="avatar-preview-description" className="mt-0.5 text-xs text-white/65">Account profile image · Full view</p></div>
             </div>
             <button ref={avatarPreviewCloseButton} type="button" aria-label="Close profile photo preview" onClick={() => setAvatarPreviewOpen(false)} className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/15 bg-black/25 text-white/90 backdrop-blur-md transition hover:border-white/30 hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f2cd58]"><X size={18} /></button>
           </div>
@@ -699,7 +677,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             </div>
           </div>
           <div className="relative z-10 flex shrink-0 items-center justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-1 sm:pb-5">
-            <span className="rounded-full border border-white/10 bg-black/20 px-3 py-1.5 text-[11px] font-medium tracking-wide text-white/65 backdrop-blur">Mizania · Profile photo</span>
+            <span className="rounded-full border border-white/10 bg-black/20 px-3 py-1.5 text-xs font-medium tracking-wide text-white/65 backdrop-blur">Mizania · Profile photo</span>
           </div>
         </div>
       </div>, document.body) : null}

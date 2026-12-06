@@ -23,6 +23,8 @@ import { AllowAnonymous } from '../common/decorators';
 import { CurrentUser } from '../common/decorators/auth.decorator';
 import { UserId } from '../common/decorators/auth.decorator';
 import { UpdateAvatarDto } from './dto/update-avatar.dto';
+import { UpdateCoverPhotoDto } from './dto/update-cover-photo.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import {
   RegisterDto,
   LoginDto,
@@ -266,7 +268,20 @@ export class AuthController {
   @ApiOperation({ summary: 'Get current user profile' })
   @ApiResponse({ status: 200 })
   async getProfile(@CurrentUser() user: any) {
-    return this.getCurrentUser(user);
+    const [current, account] = await Promise.all([
+      this.getCurrentUser(user),
+      this.authService.getAccountDetails(user.id, user.businessId),
+    ]);
+    return { ...current, ...account };
+  }
+
+  @Patch('profile')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Update the current user name and phone' })
+  async updateProfile(@CurrentUser() user: any, @Body() dto: UpdateProfileDto) {
+    return this.authService.updateProfile(user.id, user.businessId, dto);
   }
 
   @Patch('profile/avatar')
@@ -287,6 +302,31 @@ export class AuthController {
     response.setHeader('Content-Type', avatar.mimeType);
     response.setHeader('Cache-Control', 'private, max-age=300');
     response.send(avatar.bytes);
+  }
+
+  @Patch('profile/cover')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Update the current user cover photo (Account page banner)' })
+  async updateCoverPhoto(@CurrentUser() user: any, @Body() dto: UpdateCoverPhotoDto) {
+    return this.authService.updateProfileImage(
+      user.id,
+      user.businessId,
+      'coverPhoto',
+      dto.coverPhoto,
+    );
+  }
+
+  @Get('profile/cover')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get the current user cover photo' })
+  async getCoverPhoto(@UserId() userId: string, @Res() response: Response) {
+    const cover = await this.authService.getProfileImage(userId, 'coverPhoto');
+    response.setHeader('Content-Type', cover.mimeType);
+    response.setHeader('Cache-Control', 'private, max-age=300');
+    response.send(cover.bytes);
   }
 
   private refreshCookieName(req: Request): string {

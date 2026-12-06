@@ -138,7 +138,7 @@ export default function LoginPage() {
           {showReopen ? 'Hide workspace recovery' : 'Closed workspace? Reopen it'}
         </button>
         {showReopen ? <div className="mt-3 space-y-3">
-          <p className="text-center text-[11px] leading-4 text-white/55">Enter the owner email and password. The workspace reopens only if it was closed within the retention period.</p>
+          <p className="text-center text-xs leading-4 text-white/55">Enter the owner email and password. The workspace reopens only if it was closed within the retention period.</p>
           {reopenMessage ? <div className="flex flex-col items-center gap-2 py-1">
             {reopenSuccess ? <svg className="auth-tick h-16 w-16" viewBox="0 0 52 52" fill="none" aria-hidden="true">
               <circle cx="26" cy="26" r="24" stroke="#34d399" strokeWidth="3" />

@@ -67,7 +67,34 @@ export interface AuthResponse {
   user: AuthUser;
 }
 
-type RetriableRequest = InternalAxiosRequestConfig & { _authRetry?: boolean };
+type RetriableRequest = InternalAxiosRequestConfig & {
+  _authRetry?: boolean;
+  /** Automatic retries already made for a transient network failure (reads only). */
+  _networkRetry?: number;
+  _slowTimer?: ReturnType<typeof setTimeout>;
+};
+
+/** A request still running after this long tells the UI the connection is slow. */
+const SLOW_REQUEST_MS = 6_000;
+const READ_METHODS = new Set(['get', 'head', 'options']);
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function clearSlowTimer(config?: RetriableRequest) {
+  if (config?._slowTimer) {
+    clearTimeout(config._slowTimer);
+    config._slowTimer = undefined;
+  }
+}
+
+/**
+ * Network problems worth retrying for a read: no answer at all, a timeout, or a gateway that
+ * briefly could not reach the API (deploys, cold starts, a flaky mobile connection).
+ */
+function isTransientFailure(error: AxiosError): boolean {
+  if (error.code === 'ERR_CANCELED') return false;
+  if (!error.response) return true;
+  return [502, 503, 504].includes(error.response.status);
+}
 
 export const tokenStorage = {
   readAccess: () => accessTokenInMemory,
@@ -126,13 +153,21 @@ export const tokenStorage = {
 export const apiClient = axios.create({
   baseURL: API_URL,
   headers: { 'Content-Type': 'application/json' },
-  timeout: 20_000,
+  // Slow mobile networks and cold-started servers can take a while; reads are also retried.
+  timeout: 60_000,
   withCredentials: true,
 });
 
 apiClient.interceptors.request.use((config) => {
   const token = tokenStorage.readAccess();
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (typeof window !== 'undefined') {
+    const request = config as RetriableRequest;
+    clearSlowTimer(request);
+    request._slowTimer = setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('mizania:slow-request'));
+    }, SLOW_REQUEST_MS);
+  }
   return config;
 });
 
@@ -170,9 +205,26 @@ async function rotateRefreshToken(): Promise<{ accessToken: string; expiresIn: n
 }
 
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    clearSlowTimer(response.config as RetriableRequest);
+    return response;
+  },
   async (error: AxiosError<ApiEnvelope<unknown>>) => {
     const original = error.config as RetriableRequest | undefined;
+    clearSlowTimer(original);
+    // Reads are safe to repeat: ride out a dropped connection or a slow server before telling
+    // the user anything. Writes are never repeated automatically (they could be saved twice).
+    const method = (original?.method || 'get').toLowerCase();
+    const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+    if (original && READ_METHODS.has(method) && online && isTransientFailure(error)) {
+      const attempt = original._networkRetry ?? 0;
+      const maxRetries = error.code === 'ECONNABORTED' ? 1 : 2;
+      if (attempt < maxRetries) {
+        original._networkRetry = attempt + 1;
+        await sleep(1_500 * 2 ** attempt);
+        return apiClient(original);
+      }
+    }
     const isAuthEntryRequest = /\/auth\/(login|register|refresh|forgot-password|reset-password|restore-workspace)(\?|$)/.test(
       original?.url || '',
     );
@@ -191,7 +243,7 @@ apiClient.interceptors.response.use(
           if (!isSessionRejected(refreshError)) {
             // Server unreachable or failing: keep the session and surface a connection error.
             window.dispatchEvent(new CustomEvent('mizania:api-error', {
-              detail: { message: getApiError(refreshError, 'Could not connect to the server. Please try again.') },
+              detail: { message: getApiError(refreshError, 'We could not reach Mizania. Check your internet connection and try again.') },
             }));
             return Promise.reject(refreshError);
           }
@@ -233,10 +285,17 @@ export function getApiError(error: unknown, fallback: string): string {
     const message = error.response?.data?.message;
     if (Array.isArray(message)) return message.join('. ');
     if (typeof message === 'string' && message.trim()) return message;
+    const saving = ['post', 'put', 'patch', 'delete'].includes((error.config?.method || '').toLowerCase());
+    if (!error.response && typeof navigator !== 'undefined' && navigator.onLine === false)
+      return 'You are offline. Check your internet connection and try again — nothing on this page has been lost.';
+    if (error.code === 'ECONNABORTED')
+      return saving
+        ? 'This is taking longer than usual, probably because the connection is slow. Check whether your change was saved before trying again.'
+        : 'This is taking longer than usual, probably because the connection is slow. Please try again.';
+    if (!error.response) return 'We could not reach Mizania. Check your internet connection and try again.';
     // A 5xx without an API message comes from the proxy: the API itself is not answering.
-    if ((error.response?.status ?? 0) >= 500) return 'The server is not responding right now. Please try again in a moment.';
-    if (error.code === 'ECONNABORTED') return 'The server took too long to respond. Please try again.';
-    if (!error.response) return 'Could not connect to the server. Check your connection and try again.';
+    if ((error.response?.status ?? 0) >= 500)
+      return 'Mizania is having a temporary problem on our side. Please try again in a moment.';
   }
   return fallback;
 }
@@ -253,6 +312,24 @@ export interface RegisterRequest {
 export interface UserProfile extends AuthUser {
   phone?: string;
   avatar?: string;
+}
+
+/** The signed-in user's own account (Account → Profile). */
+export interface AccountProfile extends AuthUser {
+  phone: string | null;
+  memberSince: string | null;
+  lastSignIn: string | null;
+  /** Set when the user has a cover photo; fetch it with authAPI.getCoverPhoto(). */
+  coverPhoto: string | null;
+  allLocations: boolean;
+  locations: string[];
+}
+
+export interface UpdateAccountProfileInput {
+  firstName?: string;
+  lastName?: string;
+  /** Empty string clears the number. */
+  phone?: string;
 }
 
 export const authAPI = {
@@ -279,6 +356,18 @@ export const authAPI = {
   },
   async getProfile() {
     return unwrap<UserProfile>(await apiClient.get('/auth/me'));
+  },
+  async getAccountProfile() {
+    return unwrap<AccountProfile>(await apiClient.get('/auth/profile'));
+  },
+  async updateAccountProfile(input: UpdateAccountProfileInput) {
+    return unwrap<{ firstName: string; lastName: string; phone: string | null; name: string }>(await apiClient.patch('/auth/profile', input));
+  },
+  async updateCoverPhoto(coverPhoto: string) {
+    return unwrap<{ coverPhoto: string | null }>(await apiClient.patch('/auth/profile/cover', { coverPhoto }));
+  },
+  async getCoverPhoto() {
+    return (await apiClient.get('/auth/profile/cover', { responseType: 'blob' })).data as Blob;
   },
   async updateAvatar(avatar: string) {
     return unwrap<{ avatar: string | null }>(await apiClient.patch('/auth/profile/avatar', { avatar }));

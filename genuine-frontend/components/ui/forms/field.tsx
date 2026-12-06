@@ -14,6 +14,19 @@ export interface FieldControlProps {
   disabled?: boolean;
 }
 
+// Literal class names: Tailwind only keeps `@layer components` rules whose class appears verbatim
+// in the source, so `ui-field--${size}` would silently drop the size/variant styles.
+const variantClass: Record<FieldVariant, string> = {
+  default: 'ui-field--default',
+  auth: 'ui-field--auth',
+  ghost: 'ui-field--ghost',
+};
+export const sizeClass: Record<FieldSize, string> = {
+  sm: 'ui-field--sm',
+  md: 'ui-field--md',
+  lg: 'ui-field--lg',
+};
+
 export function fieldClasses(
   variant: FieldVariant = 'default',
   size: FieldSize = 'md',
@@ -22,8 +35,8 @@ export function fieldClasses(
 ) {
   return twMerge(
     'ui-field',
-    `ui-field--${variant}`,
-    `ui-field--${size}`,
+    variantClass[variant],
+    sizeClass[size],
     invalid && 'ui-field--invalid',
     className,
   );

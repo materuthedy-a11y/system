@@ -1005,6 +1005,36 @@ html.dark:not([data-photo-theme="true"]) .ui-form-row {
 }
 
 /* Consistent, visible return/navigation links across dashboard pages. */
+/* Data tables: on desktop the column headings stay visible while a long list scrolls. */
+@media (min-width: 1024px) {
+  main .overflow-x-auto:has(> table > thead) {
+    max-height: min(72vh, 760px);
+    overflow-y: auto;
+  }
+  main .overflow-x-auto > table > thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background-color: var(--surface-2);
+    box-shadow: inset 0 -1px 0 var(--border-1);
+  }
+}
+
+/* One page-title style for every dashboard page (was a mix of 24/30px and 600/700 weights). */
+.ui-page-title {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text-1);
+}
+@media (min-width: 640px) {
+  .ui-page-title {
+    font-size: 1.75rem;
+    line-height: 2.25rem;
+  }
+}
+
 a.ui-back-link,
 a.ui-nav-link {
   display: inline-flex;

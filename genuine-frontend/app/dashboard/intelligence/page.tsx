@@ -125,7 +125,7 @@ const entityHref = (insight: Insight): string | null => {
 function SeverityBadge({ severity }: { severity: InsightSeverity }) {
   const meta = SEVERITY_META[severity] || SEVERITY_META.INFO;
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${meta.chip}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${meta.chip}`}>
       <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
       {meta.label}
     </span>
@@ -169,11 +169,11 @@ function InsightCard({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <SeverityBadge severity={insight.severity} />
-              <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-2)] dark:bg-white/10 dark:text-white/65">
+              <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-xs font-medium text-[var(--text-2)] dark:bg-white/10 dark:text-white/65">
                 {meta.label}
               </span>
               {insight.status !== 'ACTIVE' && (
-                <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-3)] dark:bg-white/10 dark:text-white/55">
+                <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-xs font-medium text-[var(--text-3)] dark:bg-white/10 dark:text-white/55">
                   {STATUS_LABEL[insight.status]}
                 </span>
               )}
@@ -236,7 +236,7 @@ function InsightCard({
               <p className="mt-0.5 text-sm text-[var(--text-2)] dark:text-white/80">{insight.recommendation}</p>
             </div>
           )}
-          <p className="break-words text-[11px] text-[var(--text-3)] dark:text-white/45">
+          <p className="break-words text-xs text-[var(--text-3)] dark:text-white/45">
             Detected {formatBusinessDateTime(insight.detectedAt)} · Last seen{' '}
             {formatBusinessDateTime(insight.lastSeenAt)}
             {insight.periodEnd ? ` · Period ends ${formatBusinessDateTime(insight.periodEnd)}` : ''}
@@ -388,7 +388,7 @@ function ReorderTable({
                   <td className="px-4 py-3 text-[var(--text-2)] dark:text-white/75">
                     {row.supplierName || <span className="text-[var(--text-3)] dark:text-white/45">No supplier</span>}
                     {row.leadTimeDays !== 7 && (
-                      <span className="ml-1 text-[11px] text-[var(--text-3)] dark:text-white/45">({row.leadTimeDays}d lead)</span>
+                      <span className="ml-1 text-xs text-[var(--text-3)] dark:text-white/45">({row.leadTimeDays}d lead)</span>
                     )}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums text-[var(--text-2)] dark:text-white/75">
@@ -396,7 +396,7 @@ function ReorderTable({
                   </td>
                   <td className="max-w-[220px] px-4 py-3 text-xs leading-relaxed text-[var(--text-3)] dark:text-white/55">
                     {row.reason}
-                    <span className="mt-0.5 block text-[10px] uppercase tracking-wide text-[var(--text-3)] dark:text-white/45">
+                    <span className="mt-0.5 block text-[11px] uppercase tracking-wide text-[var(--text-3)] dark:text-white/45">
                       Confidence: {row.confidence}
                     </span>
                   </td>
@@ -417,7 +417,7 @@ function RiskBadge({ risk }: { risk: string }) {
     MEDIUM: 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200',
     LOW: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200',
   };
-  return <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${styles[risk] ?? styles.LOW}`}>{risk}</span>;
+  return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-bold ${styles[risk] ?? styles.LOW}`}>{risk}</span>;
 }
 
 export default function IntelligencePage() {
@@ -606,7 +606,7 @@ export default function IntelligencePage() {
             </div>
             <div className="min-w-0">
               <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-emerald-800 dark:text-emerald-300">Business insights</p>
-              <h1 className="mt-1 text-2xl font-bold tracking-tight text-[var(--text-1)] dark:text-white sm:text-3xl">Business Insights</h1>
+              <h1 className="ui-page-title mt-1">Business Insights</h1>
               <p className="mt-1 max-w-3xl text-sm text-[var(--text-3)] dark:text-white/65">
                 What is happening in your business and what needs attention today.
               </p>
@@ -642,7 +642,7 @@ export default function IntelligencePage() {
             >
               <span className="flex min-w-0 items-center gap-1.5 sm:gap-2">
                 <span className={`h-2 w-2 shrink-0 rounded-full ${SEVERITY_META[sev].dot}`} />
-                <span className="truncate text-[10px] font-semibold uppercase tracking-wide text-[var(--text-3)] dark:text-white/55 sm:text-xs">
+                <span className="truncate text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)] dark:text-white/55 sm:text-xs">
                   {SEVERITY_META[sev].label}
                 </span>
               </span>
@@ -909,7 +909,7 @@ export default function IntelligencePage() {
                     </tr></thead>
                     <tbody>{forecastData.stockout.slice(0, 12).map((r) => (
                       <tr key={`${r.productId}:${r.locationId}`} className="border-t border-[var(--border-1)] dark:border-white/5">
-                        <td className="px-4 py-2.5"><div className="font-medium text-[var(--text-1)] dark:text-white">{r.productName}</div><div className="text-[11px] text-[var(--text-3)]">{r.sku}</div></td>
+                        <td className="px-4 py-2.5"><div className="font-medium text-[var(--text-1)] dark:text-white">{r.productName}</div><div className="text-xs text-[var(--text-3)]">{r.sku}</div></td>
                         <td className="px-2 py-2.5 text-[var(--text-2)] dark:text-white/70">{r.locationName}</td>
                         <td className="px-2 py-2.5 tabular-nums">{r.available}</td>
                         <td className="px-2 py-2.5 tabular-nums">{r.incoming}</td>
@@ -932,7 +932,7 @@ export default function IntelligencePage() {
                     </tr></thead>
                     <tbody>{forecastData.overstock.slice(0, 12).map((r) => (
                       <tr key={`${r.productId}:${r.locationId}`} className="border-t border-[var(--border-1)] dark:border-white/5">
-                        <td className="px-4 py-2.5"><div className="font-medium text-[var(--text-1)] dark:text-white">{r.productName}</div><div className="text-[11px] text-[var(--text-3)]">{r.sku}</div></td>
+                        <td className="px-4 py-2.5"><div className="font-medium text-[var(--text-1)] dark:text-white">{r.productName}</div><div className="text-xs text-[var(--text-3)]">{r.sku}</div></td>
                         <td className="px-2 py-2.5 text-[var(--text-2)] dark:text-white/70">{r.locationName}</td>
                         <td className="px-2 py-2.5 tabular-nums">{r.excessUnits}</td>
                         <td className="px-2 py-2.5 tabular-nums">{r.excessValue !== null ? money(r.excessValue) : '—'}</td>
@@ -954,7 +954,7 @@ export default function IntelligencePage() {
                     </tr></thead>
                     <tbody>{forecastData.churn.slice(0, 12).map((r) => (
                       <tr key={r.customerId} className="border-t border-[var(--border-1)] dark:border-white/5">
-                        <td className="px-4 py-2.5"><div className="font-medium text-[var(--text-1)] dark:text-white">{r.name}</div><div className="text-[11px] text-[var(--text-3)]">{r.customerCode} · {r.factors[0]}</div></td>
+                        <td className="px-4 py-2.5"><div className="font-medium text-[var(--text-1)] dark:text-white">{r.name}</div><div className="text-xs text-[var(--text-3)]">{r.customerCode} · {r.factors[0]}</div></td>
                         <td className="px-2 py-2.5 tabular-nums">{r.invoiceCount}</td>
                         <td className="px-2 py-2.5 tabular-nums">{r.daysSinceLastPurchase ?? '—'}</td>
                         <td className="px-4 py-2.5"><RiskBadge risk={r.risk} /></td>
@@ -969,11 +969,11 @@ export default function IntelligencePage() {
                 {forecastData.cashflow && (
                   <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
                     <div className="rounded-xl bg-emerald-50 p-3 dark:bg-emerald-950/30"><div className="text-[11px] font-semibold uppercase text-emerald-700 dark:text-emerald-300">Actual net (30d)</div><div className="mt-1 text-lg font-bold tabular-nums text-emerald-800 dark:text-emerald-200">{money(forecastData.cashflow.actuals.netLast30Days)}</div></div>
-                    <div className="rounded-xl bg-amber-50 p-3 dark:bg-amber-950/30"><div className="text-[11px] font-semibold uppercase text-amber-700 dark:text-amber-300">Overdue receivables</div><div className="mt-1 text-lg font-bold tabular-nums text-amber-800 dark:text-amber-200">{money(forecastData.cashflow.expected.overdueReceivables.amount)}</div><div className="text-[11px] text-amber-700/80 dark:text-amber-300/80">{forecastData.cashflow.expected.overdueReceivables.count} invoices — owed, not cash</div></div>
-                    <div className="rounded-xl bg-sky-50 p-3 dark:bg-sky-950/30"><div className="text-[11px] font-semibold uppercase text-sky-700 dark:text-sky-300">Due within {forecastDays}d</div><div className="mt-1 text-lg font-bold tabular-nums text-sky-800 dark:text-sky-200">{money(forecastData.cashflow.expected.dueWithinHorizon.amount)}</div><div className="text-[11px] text-sky-700/80 dark:text-sky-300/80">{forecastData.cashflow.expected.dueWithinHorizon.count} invoices expected</div></div>
+                    <div className="rounded-xl bg-amber-50 p-3 dark:bg-amber-950/30"><div className="text-[11px] font-semibold uppercase text-amber-700 dark:text-amber-300">Overdue receivables</div><div className="mt-1 text-lg font-bold tabular-nums text-amber-800 dark:text-amber-200">{money(forecastData.cashflow.expected.overdueReceivables.amount)}</div><div className="text-xs text-amber-700/80 dark:text-amber-300/80">{forecastData.cashflow.expected.overdueReceivables.count} invoices — owed, not cash</div></div>
+                    <div className="rounded-xl bg-sky-50 p-3 dark:bg-sky-950/30"><div className="text-[11px] font-semibold uppercase text-sky-700 dark:text-sky-300">Due within {forecastDays}d</div><div className="mt-1 text-lg font-bold tabular-nums text-sky-800 dark:text-sky-200">{money(forecastData.cashflow.expected.dueWithinHorizon.amount)}</div><div className="text-xs text-sky-700/80 dark:text-sky-300/80">{forecastData.cashflow.expected.dueWithinHorizon.count} invoices expected</div></div>
                   </div>
                 )}
-                <ul className="mt-3 space-y-1 text-[11px] leading-relaxed text-[var(--text-3)] dark:text-white/55">
+                <ul className="mt-3 space-y-1 text-xs leading-relaxed text-[var(--text-3)] dark:text-white/55">
                   {(forecastData.cashflow?.assumptions ?? []).map((a, i) => <li key={i}>• {a}</li>)}
                 </ul>
               </section>

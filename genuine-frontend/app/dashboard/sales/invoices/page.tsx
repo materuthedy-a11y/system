@@ -1,5 +1,6 @@
 'use client';
 
+import { TableSkeletonRows } from '@/components/ui/Skeleton';
 import Link from 'next/link';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { salesAPI, type InvoiceStatus, type SalesInvoiceFilters } from '@/lib/api/sales';
@@ -84,8 +85,8 @@ export default function SalesInvoicesPage() {
       <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm">
         <thead className="bg-[var(--surface-2)] text-xs uppercase tracking-wide text-[var(--text-3)]"><tr><th className="px-4 py-3">Invoice</th><th className="px-4 py-3">Customer</th><th className="px-4 py-3">{dateBasis === 'ISSUED' ? 'Issue date' : 'Invoice date'}</th><th className="px-4 py-3">Due</th><th className="px-4 py-3">Total</th><th className="px-4 py-3">Balance</th><th className="px-4 py-3">Status</th></tr></thead>
         <tbody className="divide-y divide-[var(--border-1)]">
-          {isLoading && invoices.length === 0 ? <tr><td colSpan={7} className="px-4 py-12 text-center text-[var(--text-3)]">Loading invoices…</td></tr> : null}
-          {!isLoading && invoices.length === 0 ? <tr><td colSpan={7} className="px-4 py-5"><EmptyState compact title="No invoices match these filters." description="Try another search or clear a filter." /></td></tr> : null}
+          {isLoading && invoices.length === 0 ? <TableSkeletonRows columns={7} label="Loading invoices" /> : null}
+          {!isLoading && invoices.length === 0 ? <tr><td colSpan={7} className="px-4 py-5">{(() => { const filtered = Object.entries(filters).some(([key, value]) => !["page", "limit", "sortBy", "sortOrder"].includes(key) && value !== undefined && value !== ""); return <EmptyState compact title={filtered ? "No invoices match these filters." : "No invoices yet."} description={filtered ? "Try another search or clear a filter." : "Create an invoice to record your first sale."} action={!filtered && permissions.canCreate ? <Link href="/dashboard/sales/invoices/new" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#ff7600] px-4 text-sm font-semibold text-white transition hover:bg-[#e96d00] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff7600]">Create your first invoice</Link> : undefined} />; })()}</td></tr> : null}
           {invoices.map((invoice) => <tr key={invoice.id} className="hover:bg-[var(--surface-2)]"><td className="px-4 py-3 font-semibold"><Link className="text-[#40580b] underline-offset-4 hover:underline" href={`/dashboard/sales/invoices/${encodeURIComponent(invoice.id)}`}>{invoice.invoiceNumber}</Link></td><td className="px-4 py-3">{invoice.customerName}</td><td className="px-4 py-3">{calendarDateLabel(dateBasis === 'ISSUED' ? invoice.issuedDate : invoice.invoiceDate)}</td><td className="px-4 py-3">{calendarDateLabel(invoice.dueDate)}</td><td className="px-4 py-3 tabular-nums">{money(invoice.totalAmount, invoice.currency)}</td><td className="px-4 py-3 tabular-nums">{money(invoice.balance, invoice.currency)}</td><td className="px-4 py-3"><StatusBadge status={invoiceDisplayStatus(invoice)} /></td></tr>)}
         </tbody>
       </table></div>

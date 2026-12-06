@@ -1,6 +1,8 @@
 'use client';
 
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import Link from 'next/link';
+import { RowActions } from '@/components/ui/RowActions';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -16,8 +18,7 @@ import {
   Plus,
   Search,
   Settings2,
-  Trash2,
-} from 'lucide-react';
+  Trash2, Archive } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { getApiError } from '@/lib/api';
 import {
@@ -262,7 +263,7 @@ export default function ProductsPage() {
       <header className="flex min-w-0 flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#c24e00]">Products</p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[var(--text-1)] sm:text-3xl">
+          <h1 className="ui-page-title mt-1">
             Product catalog
           </h1>
           <p className="mt-1 text-sm text-[var(--text-3)]">
@@ -567,12 +568,7 @@ export default function ProductsPage() {
         aria-label="Products"
       >
         {isLoading ? (
-          <div className="grid min-h-64 place-items-center text-sm text-[var(--text-3)]">
-            <span className="flex items-center gap-2">
-              <Loader2 className="animate-spin" size={18} />
-              Loading products…
-            </span>
-          </div>
+          <ListSkeleton rows={6} label="Loading products" />
         ) : products.length === 0 ? (
           <div className="p-5 sm:p-8">
             <EmptyState
@@ -669,7 +665,7 @@ export default function ProductsPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex justify-end gap-1">
+                        <div className="flex items-center justify-end gap-1">
                           <Link
                             aria-label={`View ${product.name}`}
                             title="View"
@@ -688,30 +684,17 @@ export default function ProductsPage() {
                               <Settings2 size={16} />
                             </Link>
                           ) : null}
-                          {canEdit && product.status === 'ACTIVE' ? (
-                            <button
-                              type="button"
-                              disabled={busyAction}
-                              onClick={() => void changeStatus(product, 'DISCONTINUED')}
-                              title="Discontinue"
-                              aria-label={`Discontinue ${product.name}`}
-                              className="rounded-lg p-2 text-red-600 transition hover:bg-red-50 hover:text-red-700"
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          ) : null}
-                          {canDelete ? (
-                            <button
-                              type="button"
-                              disabled={busyAction}
-                              onClick={() => setDeleting(product)}
-                              title="Delete"
-                              aria-label={`Delete ${product.name}`}
-                              className="rounded-lg p-2 text-red-600 transition hover:bg-red-50 hover:text-red-700"
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          ) : null}
+                          <RowActions
+                            label={`More actions for ${product.name}`}
+                            actions={[
+                              ...(canEdit && product.status === 'ACTIVE'
+                                ? [{ label: 'Discontinue', icon: <Archive size={15} />, disabled: busyAction, onSelect: () => void changeStatus(product, 'DISCONTINUED') }]
+                                : []),
+                              ...(canDelete
+                                ? [{ label: 'Delete product', icon: <Trash2 size={15} />, tone: 'danger' as const, disabled: busyAction, onSelect: () => setDeleting(product) }]
+                                : []),
+                            ]}
+                          />
                         </div>
                       </td>
                     </tr>
@@ -753,7 +736,7 @@ export default function ProductsPage() {
                           {product.name}
                         </Link>
                         <span
-                          className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${statusColors[product.status]}`}
+                          className={`rounded-md px-2 py-0.5 text-xs font-bold ${statusColors[product.status]}`}
                         >
                           {statusLabels[product.status]}
                         </span>

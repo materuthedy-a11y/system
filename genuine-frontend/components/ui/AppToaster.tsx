@@ -126,8 +126,17 @@ export function AppToaster() {
       timers.add(timer);
     };
     window.addEventListener('mizania:api-error', onApiError);
+    // A request still running after a few seconds: say so, once, instead of looking frozen.
+    const onSlowRequest = () => {
+      toast.custom((item) => <ToastCard item={item} kind="info" message="Your connection seems slow — still working on it…" />, {
+        id: 'slow-network',
+        duration: 6_000,
+      });
+    };
+    window.addEventListener('mizania:slow-request', onSlowRequest);
     return () => {
       window.removeEventListener('mizania:api-error', onApiError);
+      window.removeEventListener('mizania:slow-request', onSlowRequest);
       timers.forEach((timer) => window.clearTimeout(timer));
     };
   }, []);

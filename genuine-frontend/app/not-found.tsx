@@ -10,7 +10,7 @@ export default function NotFound() {
           <p className="text-xs font-bold uppercase tracking-[0.18em]">Mizania Business Suite</p>
         </div>
         <p className="mt-6 text-6xl font-black tracking-tight text-[#087f5b] dark:text-[var(--accent)]">404</p>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight">Ukurasa haujapatikana</h1>
+        <h1 className="ui-page-title mt-2">Ukurasa haujapatikana</h1>
         <p className="mt-2 text-sm leading-6 text-[var(--text-2)] dark:text-[var(--text-3)]">
           Kiungo hiki huenda kimebadilika au ukurasa umeondolewa. Rudi kwenye dashboard uendelee na kazi.
         </p>

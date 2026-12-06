@@ -683,7 +683,7 @@ export default function PurchaseOrderDetailPage() {
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-[var(--accent-strong)]">
             Purchase order
           </p>
-          <h1 className="mt-2 [overflow-wrap:anywhere] text-2xl font-semibold sm:text-3xl">{po.poNumber}</h1>
+          <h1 className="ui-page-title mt-2 [overflow-wrap:anywhere]">{po.poNumber}</h1>
           <p className="mt-2 text-sm text-[var(--text-3)]">
             {po.supplierName} · {po.locationName} · Ordered{' '}
             {formatBusinessDate(po.orderDate)}
@@ -902,7 +902,7 @@ export default function PurchaseOrderDetailPage() {
                           (receiptErrorTarget?.itemId === line.purchaseOrderItemId &&
                             receiptErrorTarget.field === field);
                         return (
-                          <label key={field} className="text-[11px] text-[var(--text-3)]">
+                          <label key={field} className="text-xs text-[var(--text-3)]">
                             {['Received', 'Accepted', 'Rejected', 'Damaged'][i]}
                             <Input
                               ref={(element) => {
@@ -934,7 +934,7 @@ export default function PurchaseOrderDetailPage() {
                     </div>
                     {item.requiresExpiry && (
                       <div className="grid grid-cols-2 gap-2">
-                        <label className="text-[11px] text-[var(--text-3)]">
+                        <label className="text-xs text-[var(--text-3)]">
                           Batch number
                           <Input
                             ref={(element) => {
@@ -964,7 +964,7 @@ export default function PurchaseOrderDetailPage() {
                             maxLength={120}
                           />
                         </label>
-                        <div className="min-w-0 text-[11px] text-[var(--text-3)]">
+                        <div className="min-w-0 text-xs text-[var(--text-3)]">
                           <div className="flex flex-wrap items-center justify-between gap-1">
                             <label htmlFor={`receipt-${line.purchaseOrderItemId}-expiry`}>
                               Expiry date{item.expiryDays ? ` · ${item.expiryDays}-day shelf life` : ''}
@@ -1010,7 +1010,7 @@ export default function PurchaseOrderDetailPage() {
                             className={`${input} mt-1 ${receiptErrorTarget?.itemId === line.purchaseOrderItemId && receiptErrorTarget.field === 'expiryDate' ? 'border-[#b64238] focus:border-[#b64238] focus:ring-[#b64238]/25' : ''}`}
                           />
                           {item.expiryDays ? (
-                            <span className="mt-1 block text-[10px] leading-4 text-[var(--text-3)]">
+                            <span className="mt-1 block text-xs leading-4 text-[var(--text-3)]">
                               {suggestedExpiryLabel
                                 ? `Suggested: ${suggestedExpiryLabel}. Confirm the printed batch date and change it if it differs.`
                                 : 'Choose the expiry date printed on this batch.'}
@@ -1216,7 +1216,7 @@ export default function PurchaseOrderDetailPage() {
                                   'damageQuantity',
                                 ] as const
                               ).map((field, i) => (
-                                <label key={field} className="text-[11px] text-[var(--text-3)]">
+                                <label key={field} className="text-xs text-[var(--text-3)]">
                                   {['Received', 'Accepted', 'Rejected', 'Damaged'][i]}
                                   <Input
                                     aria-label={`${g.grnNumber} ${['received', 'accepted', 'rejected', 'damaged'][i]} quantity`}
@@ -1258,7 +1258,7 @@ export default function PurchaseOrderDetailPage() {
                               po.items.find((row) => row.id === line.purchaseOrderItemId)
                                 ?.requiresExpiry && (
                                 <div className="grid grid-cols-2 gap-2">
-                                  <label className="text-[11px] text-[var(--text-3)]">
+                                  <label className="text-xs text-[var(--text-3)]">
                                     Batch number
                                     <Input
                                       aria-label={`${g.grnNumber} batch number`}
@@ -1293,7 +1293,7 @@ export default function PurchaseOrderDetailPage() {
                                       className={`${input} mt-1 ${invalidLine && grnEditErrorTarget?.field === 'batchNumber' ? 'border-[#b64238] focus:border-[#b64238] focus:ring-[#b64238]/25' : ''}`}
                                     />
                                   </label>
-                                  <label className="text-[11px] text-[var(--text-3)]">
+                                  <label className="text-xs text-[var(--text-3)]">
                                     Expiry date
                                     <Input
                                       aria-label={`${g.grnNumber} expiry date`}

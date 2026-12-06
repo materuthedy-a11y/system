@@ -18,7 +18,7 @@ export const statusTone: Record<string, string> = {
   REJECTED: 'bg-rose-600 text-white dark:bg-rose-500 dark:text-white',
   CANCELLED: 'bg-rose-600 text-white dark:bg-rose-500 dark:text-white',
 };
-export function Status({ value }: { value: string }) { return <span className={`inline-flex rounded-md px-2.5 py-1 text-[11px] font-bold ${statusTone[value] || 'bg-slate-100 text-slate-800 dark:bg-white/10 dark:text-slate-200'}`}>{value.replace(/_/g, ' ')}</span>; }
+export function Status({ value }: { value: string }) { return <span className={`inline-flex rounded-md px-2.5 py-1 text-xs font-bold ${statusTone[value] || 'bg-slate-100 text-slate-800 dark:bg-white/10 dark:text-slate-200'}`}>{value.replace(/_/g, ' ')}</span>; }
 
 export function useInventoryPermissions() {
   const permissions = useAuthStore((s) => s.user?.permissions ?? []);
@@ -27,7 +27,7 @@ export function useInventoryPermissions() {
 
 export function InventoryHeading({ title, description, actions }: { title: string; description: string; actions?: React.ReactNode }) {
   return <header className="flex min-w-0 flex-col gap-4 rounded-2xl border border-[var(--border-1)] bg-white p-5 shadow-sm sm:flex-row sm:items-end sm:justify-between sm:p-7 dark:border-white/[0.08] dark:bg-[var(--surface-1)]">
-    <div className="min-w-0"><p className="text-xs font-bold uppercase tracking-[0.18em] text-[#755700] dark:text-[var(--warning)]">Inventory</p><h1 className="mt-2 text-2xl font-semibold tracking-tight text-[var(--text-1)] sm:text-3xl">{title}</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--text-3)]">{description}</p></div>{actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+    <div className="min-w-0"><p className="text-xs font-bold uppercase tracking-[0.18em] text-[#755700] dark:text-[var(--warning)]">Inventory</p><h1 className="ui-page-title mt-2">{title}</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--text-3)]">{description}</p></div>{actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
   </header>;
 }
 export function PrimaryLink({ href, children }: { href: string; children: React.ReactNode }) { return <Link href={href} className="inline-flex min-h-10 items-center justify-center rounded-xl bg-[#20211f] px-4 text-sm font-semibold text-white transition hover:bg-[#3c3522] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 dark:border dark:border-[#8b702d] dark:bg-[#11120f] dark:hover:bg-[#2b2618]">{children}</Link>; }

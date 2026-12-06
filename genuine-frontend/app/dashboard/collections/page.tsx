@@ -44,7 +44,7 @@ export default function CollectionsPage() {
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-300">Finance</p>
-        <h1 className="mt-1 text-2xl font-semibold text-[var(--text-1)] dark:text-white">Collections</h1>
+        <h1 className="ui-page-title mt-1">Collections</h1>
         <p className="mt-1 text-sm text-[var(--text-3)] dark:text-white/60">Outstanding customer debt, reminders and recovery.</p>
       </div>
       <div className="flex gap-2">
@@ -127,8 +127,8 @@ function DebtorsTab({ canManage, onOpen }: { canManage: boolean; onOpen: (id: st
                 <td className="px-3 py-2.5 text-right tabular-nums">{row.invoiceCount}</td>
                 <td className="px-3 py-2.5 text-right text-xs">{row.oldestDueDate ? formatBusinessDate(row.oldestDueDate) : '—'}</td>
                 <td className={`px-3 py-2.5 text-right font-semibold tabular-nums ${row.maxDaysOverdue > 0 ? 'text-rose-700 dark:text-rose-300' : 'text-[var(--text-2)]'}`}>{row.maxDaysOverdue}</td>
-                <td className="px-3 py-2.5"><span className={`rounded-md px-2 py-1 text-[11px] font-bold ${riskClass[row.riskLevel] || riskClass.LOW}`} title={`Risk score ${row.riskScore}/100`}>{row.riskLevel} · {row.riskScore}</span></td>
-                <td className="px-3 py-2.5">{row.optedOut ? <span className="rounded-md bg-slate-200 px-2 py-1 text-[11px] font-bold text-slate-700 dark:bg-white/10 dark:text-white/70">Opted out</span> : !row.contactable ? <span className="rounded-md bg-amber-100 px-2 py-1 text-[11px] font-bold text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">No contact</span> : <span className="rounded-md bg-emerald-100 px-2 py-1 text-[11px] font-bold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">Contactable</span>}</td>
+                <td className="px-3 py-2.5"><span className={`rounded-md px-2 py-1 text-xs font-bold ${riskClass[row.riskLevel] || riskClass.LOW}`} title={`Risk score ${row.riskScore}/100`}>{row.riskLevel} · {row.riskScore}</span></td>
+                <td className="px-3 py-2.5">{row.optedOut ? <span className="rounded-md bg-slate-200 px-2 py-1 text-xs font-bold text-slate-700 dark:bg-white/10 dark:text-white/70">Opted out</span> : !row.contactable ? <span className="rounded-md bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">No contact</span> : <span className="rounded-md bg-emerald-100 px-2 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">Contactable</span>}</td>
                 <td className="px-3 py-2.5 text-right"><div className="flex justify-end gap-1">
                   <button title="View debt detail" onClick={() => onOpen(row.customerId)} className="rounded-md px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40">Detail</button>
                   {canManage ? <button title="Send reminder" onClick={() => setSendTarget(row)} className="rounded-md px-2 py-1 text-xs font-semibold text-[#ff7600] hover:bg-orange-50 dark:hover:bg-orange-950/30">Remind</button> : null}
@@ -298,10 +298,10 @@ function RecommendationsTab({ canManage }: { canManage: boolean; onSent: () => v
                   <td className="px-3 py-2.5 text-xs">{r.invoiceNumber}<div className="text-[var(--text-3)]">due {formatBusinessDate(r.dueDate)}</div></td>
                   <td className="px-3 py-2.5 text-right font-bold tabular-nums">{r.currency} {money(r.balance)}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{r.daysOverdue}</td>
-                  <td className="px-3 py-2.5"><span className={`rounded-md px-2 py-1 text-[11px] font-bold ${r.daysOverdue > 30 ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200' : r.daysOverdue > 0 ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200' : 'bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-200'}`}>{stageLabel[r.stage]}</span></td>
+                  <td className="px-3 py-2.5"><span className={`rounded-md px-2 py-1 text-xs font-bold ${r.daysOverdue > 30 ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200' : r.daysOverdue > 0 ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200' : 'bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-200'}`}>{stageLabel[r.stage]}</span></td>
                   <td className="px-3 py-2.5"><span className="inline-flex items-center gap-1 text-xs font-semibold">{r.channel === 'EMAIL' ? <Mail size={13} /> : <MessageSquare size={13} />}{r.channel}{r.language === 'sw' ? ' · SW' : ' · EN'}</span></td>
-                  <td className="max-w-72 px-3 py-2.5"><p className="truncate text-xs text-[var(--text-2)]" title={r.body}>{r.body}</p>{r.blockers.length ? <p className="mt-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">{r.blockers[0]}</p> : null}</td>
-                  <td className="px-3 py-2.5">{r.optedOut ? <span className="text-[11px] font-bold text-slate-500">Opted out</span> : r.eligible ? <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-300">Ready</span> : <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-600"><AlertTriangle size={11} />Blocked</span>}</td>
+                  <td className="max-w-72 px-3 py-2.5"><p className="truncate text-xs text-[var(--text-2)]" title={r.body}>{r.body}</p>{r.blockers.length ? <p className="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-300">{r.blockers[0]}</p> : null}</td>
+                  <td className="px-3 py-2.5">{r.optedOut ? <span className="text-xs font-bold text-slate-500">Opted out</span> : r.eligible ? <span className="text-xs font-bold text-emerald-600 dark:text-emerald-300">Ready</span> : <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-600"><AlertTriangle size={11} />Blocked</span>}</td>
                 </tr>;
               })}
           </tbody>
@@ -349,7 +349,7 @@ function HistoryTab() {
                 <td className="px-3 py-2.5 text-xs">{r.channel} · {r.language?.toUpperCase()}</td>
                 <td className="px-3 py-2.5 text-xs">{r.origin}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{r.balanceAtSend != null ? money(r.balanceAtSend) : '—'}</td>
-                <td className="px-3 py-2.5"><span className={`rounded-md px-2 py-1 text-[11px] font-bold ${statusClass[r.status] || 'bg-slate-200 text-slate-700'}`}>{r.status}</span>{r.failureReason ? <div className="mt-1 max-w-48 truncate text-[11px] text-rose-600" title={r.failureReason}>{r.failureReason}</div> : null}</td>
+                <td className="px-3 py-2.5"><span className={`rounded-md px-2 py-1 text-xs font-bold ${statusClass[r.status] || 'bg-slate-200 text-slate-700'}`}>{r.status}</span>{r.failureReason ? <div className="mt-1 max-w-48 truncate text-xs text-rose-600" title={r.failureReason}>{r.failureReason}</div> : null}</td>
                 <td className="px-3 py-2.5"><button className="text-xs font-semibold text-blue-700 hover:underline dark:text-blue-300" onClick={() => setOpen(r)}>View</button></td>
               </tr>)}
           </tbody>
@@ -499,7 +499,7 @@ function DebtorDetailModal({ detail, canManage, onClose, onChanged }: { detail: 
     <div className={`${surface} max-h-[90vh] w-full max-w-3xl overflow-y-auto`} onClick={(e) => e.stopPropagation()}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h2 className="text-lg font-bold">{detail.name}</h2><p className="text-sm text-[var(--text-3)]">{detail.customerCode} · {detail.phone} · {detail.email}</p>
-          {detail.riskLevel ? <p className="mt-1.5 flex items-center gap-2 text-xs"><span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${riskClass[detail.riskLevel]}`}>Risk: {detail.riskLevel} · {detail.riskScore}/100</span>{detail.creditLimit ? <span className="text-[var(--text-3)]">Credit limit: TZS {money(detail.creditLimit)}</span> : null}</p> : null}</div>
+          {detail.riskLevel ? <p className="mt-1.5 flex items-center gap-2 text-xs"><span className={`rounded-md px-2 py-0.5 text-xs font-bold ${riskClass[detail.riskLevel]}`}>Risk: {detail.riskLevel} · {detail.riskScore}/100</span>{detail.creditLimit ? <span className="text-[var(--text-3)]">Credit limit: TZS {money(detail.creditLimit)}</span> : null}</p> : null}</div>
         <div className="flex gap-2">
           {canManage ? <button className={btnGhost} disabled={busy} onClick={() => void opt()}>{detail.preference?.optedOut ? 'Opt back in' : 'Opt out'}</button> : null}
           <Link href={`/dashboard/customers/${detail.customerId}`} className={btnGhost}>Customer profile</Link>
@@ -509,7 +509,7 @@ function DebtorDetailModal({ detail, canManage, onClose, onChanged }: { detail: 
       {msg ? <p className="mt-2 text-xs text-rose-600">{msg}</p> : null}
       {detail.preference?.optedOut ? <p className="mt-2 rounded-lg border border-slate-300 bg-slate-50 p-2 text-xs font-semibold text-slate-700 dark:border-white/15 dark:bg-white/5 dark:text-white/70">Opted out{detail.preference.optedOutAt ? ` on ${new Date(detail.preference.optedOutAt).toLocaleDateString()}` : ''}{detail.preference.optOutReason ? ` — ${detail.preference.optOutReason}` : ''}</p> : null}
       <div className="mt-4 grid gap-3 sm:grid-cols-4">
-        {[['Total debt', detail.debt], ['Invoice debt', detail.invoiceDebt ?? 0], ['Open invoices', detail.invoiceCount], ['Max days overdue', detail.maxDaysOverdue ?? 0]].map(([l, v]) => <div key={String(l)} className="rounded-lg border border-[var(--border-1)] p-3 dark:border-white/10"><p className="text-[11px] text-[var(--text-3)]">{l}</p><p className="mt-1 text-sm font-bold tabular-nums">{typeof v === 'number' && l !== 'Open invoices' && l !== 'Max days overdue' ? `TZS ${money(Number(v))}` : v}</p></div>)}
+        {[['Total debt', detail.debt], ['Invoice debt', detail.invoiceDebt ?? 0], ['Open invoices', detail.invoiceCount], ['Max days overdue', detail.maxDaysOverdue ?? 0]].map(([l, v]) => <div key={String(l)} className="rounded-lg border border-[var(--border-1)] p-3 dark:border-white/10"><p className="text-xs text-[var(--text-3)]">{l}</p><p className="mt-1 text-sm font-bold tabular-nums">{typeof v === 'number' && l !== 'Open invoices' && l !== 'Max days overdue' ? `TZS ${money(Number(v))}` : v}</p></div>)}
       </div>
       <h3 className="mt-5 text-sm font-bold">Open invoices</h3>
       <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[640px] text-left text-xs">
@@ -519,7 +519,7 @@ function DebtorDetailModal({ detail, canManage, onClose, onChanged }: { detail: 
       <h3 className="mt-5 text-sm font-bold">Reminder history</h3>
       <div className="mt-2 space-y-1.5">{detail.reminders.length ? detail.reminders.map((r) => <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-1)] px-3 py-2 text-xs dark:border-white/10">
         <span>{r.sentAt ? new Date(r.sentAt).toLocaleString() : '—'} · {r.channel} · {stageLabel[r.stage] || r.stage} · {r.origin}</span>
-        <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${statusClass[r.status] || 'bg-slate-200 text-slate-700'}`}>{r.status}</span>
+        <span className={`rounded-md px-2 py-0.5 text-xs font-bold ${statusClass[r.status] || 'bg-slate-200 text-slate-700'}`}>{r.status}</span>
       </div>) : <p className="text-xs text-[var(--text-3)]">No reminders sent to this customer yet.</p>}</div>
     </div>
   </div>;

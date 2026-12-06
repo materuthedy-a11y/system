@@ -468,7 +468,7 @@ export function ProductForm({
             <ArrowLeft size={16} />
             Back to products
           </Link>
-          <h1 className="mt-3 text-2xl font-bold tracking-tight text-[var(--text-1)]">
+          <h1 className="ui-page-title mt-3">
             {productId ? 'Edit product' : 'Add product'}
           </h1>
           <p className="mt-1 text-sm text-[var(--text-3)]">
@@ -865,7 +865,7 @@ export function ProductForm({
                 </button>
               ))}
             </div>
-            <span className="mt-1 block text-[11px] font-normal leading-4 text-[var(--text-3)]">Optional shelf-life guidance. New receipts can suggest received date + these days; verify the printed batch date.</span>
+            <span className="mt-1 block text-xs font-normal leading-4 text-[var(--text-3)]">Optional shelf-life guidance. New receipts can suggest received date + these days; verify the printed batch date.</span>
           </label>
           <label className="flex min-h-11 items-center gap-3 rounded-xl border border-[var(--border-2)] px-3.5 text-sm font-semibold text-[var(--text-1)]">
             <Checkbox

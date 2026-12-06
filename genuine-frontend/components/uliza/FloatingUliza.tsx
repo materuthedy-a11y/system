@@ -210,7 +210,7 @@ export function FloatingUliza() {
               <AskAvatar logoUrl={brand?.logoUrl} name={brand?.name} size={18} logoFailed={logoFailed} onError={() => setLogoFailed(true)} />
               <div>
                 <p className="text-sm font-bold text-[var(--text-1)] dark:text-white">Ask</p>
-                <p className="text-[11px] text-[var(--text-3)] dark:text-white/55">
+                <p className="text-xs text-[var(--text-3)] dark:text-white/55">
                   {provider === 'rules-engine' ? 'Offline mode' : 'AI mode'} · data-grounded
                 </p>
               </div>
@@ -219,12 +219,12 @@ export function FloatingUliza() {
               {messages.length > 0 && (
                 <button type="button" title="New chat" aria-label="Start a new chat"
                   onClick={() => { setMessages([]); setInput(''); setFiles([]); setConvId(undefined); }}
-                  className="rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--text-3)] hover:bg-[var(--surface-2)] dark:text-white/55 dark:hover:bg-white/10">
+                  className="rounded-lg px-2 py-1 text-xs font-semibold text-[var(--text-3)] hover:bg-[var(--surface-2)] dark:text-white/55 dark:hover:bg-white/10">
                   New
                 </button>
               )}
               <Link href="/dashboard/uliza" onClick={() => setOpen(false)}
-                className="rounded-lg px-2 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-white/10">
+                className="rounded-lg px-2 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-white/10">
                 Full page
               </Link>
             </div>
@@ -242,7 +242,7 @@ export function FloatingUliza() {
                 <div className="flex flex-wrap justify-center gap-1.5">
                   {suggestions.slice(0, 4).map((s) => (
                     <button key={s} type="button" onClick={() => void send(s)}
-                      className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 dark:border-white/15 dark:bg-white/5 dark:text-emerald-200">
+                      className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:border-white/15 dark:bg-white/5 dark:text-emerald-200">
                       {s}
                     </button>
                   ))}

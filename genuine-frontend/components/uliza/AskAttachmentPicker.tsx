@@ -49,7 +49,7 @@ export function AskAttachmentPicker({
             const isImage = /\.(png|jpe?g|webp)$/i.test(file.name);
             const Icon = isImage ? Image : FileText;
             return (
-              <li key={`${file.name}-${file.size}-${index}`} className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-[var(--border-1)] bg-white px-2 py-1 text-[11px] text-[var(--text-2)] dark:border-white/10 dark:bg-white/[0.04] dark:text-white/75">
+              <li key={`${file.name}-${file.size}-${index}`} className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-[var(--border-1)] bg-white px-2 py-1 text-xs text-[var(--text-2)] dark:border-white/10 dark:bg-white/[0.04] dark:text-white/75">
                 <Icon size={13} className="shrink-0 text-emerald-700 dark:text-emerald-300" />
                 <span className="max-w-40 truncate">{file.name}</span>
                 <button
@@ -84,12 +84,12 @@ export function AskAttachmentPicker({
           type="button"
           disabled={disabled || files.length >= MAX_FILES}
           onClick={() => inputRef.current?.click()}
-          className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-[11px] font-semibold text-emerald-800 transition hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-40 dark:text-emerald-300 dark:hover:bg-white/10"
+          className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-40 dark:text-emerald-300 dark:hover:bg-white/10"
         >
           <Paperclip size={14} />
           {files.length ? `Add file (${files.length}/${MAX_FILES})` : 'Attach a file'}
         </button>
-        <p className="text-right text-[10px] leading-relaxed text-[var(--text-3)] dark:text-white/50">
+        <p className="text-right text-xs leading-relaxed text-[var(--text-3)] dark:text-white/50">
           CSV, PDF, DOC/DOCX or image · 10 MB max each · analyzed by your Ask AI provider, not stored
         </p>
       </div>

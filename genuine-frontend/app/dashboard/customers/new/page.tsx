@@ -28,7 +28,7 @@ export default function NewCustomerPage() {
         <>
           <div className="mb-5">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-300">Customers</p>
-            <h1 className="mt-1 text-2xl font-semibold text-[var(--text-1)] dark:text-white">New customer</h1>
+            <h1 className="ui-page-title mt-1">New customer</h1>
             <p className="mt-1 text-sm text-[var(--text-3)] dark:text-white/60">Set up a customer account and its credit terms.</p>
           </div>
           <CustomerForm />

@@ -46,7 +46,12 @@
     ".next-ph19-build/types/**/*.ts",
     ".next-ph20-build/types/**/*.ts",
     ".next-ph21-build/types/**/*.ts",
-    ".next-ph20o-build/types/**/*.ts"
+    ".next-ph20o-build/types/**/*.ts",
+    ".next-ui-build/types/**/*.ts",
+    ".next-net-build/types/**/*.ts",
+    ".next-theme-build/types/**/*.ts",
+    ".next-theme2-build/types/**/*.ts",
+    ".next-verify/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

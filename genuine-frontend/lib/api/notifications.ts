@@ -47,6 +47,23 @@ export const notificationEventLabel = (eventType: NotificationEventType | 'PASSW
         ? 'Password reset'
         : notificationEventLabels[eventType as NotificationEventType] || eventType;
 
+// Exact reference types only (a substring match sent e.g. "SalesReturn" to an invoice URL).
+// Each route is linked only when the viewer may open it; otherwise the entry stays plain text.
+const notificationRoutes: Record<string, { path: string; permission: string }> = {
+  SalesInvoice: { path: '/dashboard/sales/invoices/', permission: 'sales.view' },
+  PurchaseOrder: { path: '/dashboard/purchases/orders/', permission: 'purchases.view' },
+  Expense: { path: '/dashboard/expenses/', permission: 'expenses.view' },
+  Product: { path: '/dashboard/products/', permission: 'products.view' },
+  Payment: { path: '/dashboard/finance/payments/', permission: 'payments.view' },
+};
+
+export function notificationHref(entry: InboxNotification, permissions: string[]) {
+  const id = entry.referenceId;
+  const route = entry.referenceType ? notificationRoutes[entry.referenceType] : undefined;
+  if (!id || !route || !permissions.includes(route.permission)) return null;
+  return `${route.path}${encodeURIComponent(id)}`;
+}
+
 export const notificationsAPI = {
   async inbox(filters: { unreadOnly?: boolean; archivedOnly?: boolean; search?: string; page?: number; limit?: number } = {}) {
     return unwrap<InboxPage>(await apiClient.get('/notifications/inbox/in-app', { params: filters }));

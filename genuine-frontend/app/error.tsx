@@ -17,7 +17,7 @@ export default function AppError({
           <AlertTriangle size={22} aria-hidden="true" />
         </div>
         <p className="mt-5 text-xs font-bold uppercase tracking-[0.18em] text-[#047857] dark:text-[var(--accent)]">Mizania Business Suite</p>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight">Page haikuweza kufunguka</h1>
+        <h1 className="ui-page-title mt-2">Page haikuweza kufunguka</h1>
         <p className="mt-2 max-w-prose text-sm leading-6 text-[var(--text-2)] dark:text-[var(--text-3)]">
           Hitilafu imetokea wakati wa kufungua sehemu hii. Jaribu tena; taarifa zako hazijabadilishwa na ujumbe huu.
         </p>

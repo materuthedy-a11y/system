@@ -368,7 +368,9 @@ export function ProfilePanel() {
         </div>
       </section>
 
-      <form onSubmit={submit} noValidate className={card}>
+      {/* Desktop: details and access side by side so the page uses its full width. */}
+      <div className="grid items-start gap-5 xl:grid-cols-3">
+      <form onSubmit={submit} noValidate className={`${card} xl:col-span-2`}>
         <div className="border-b border-[var(--border-1)] px-5 py-4 dark:border-white/10">
           <div className="flex items-center gap-2">
             <UserRound size={17} className="text-[#c24e00] dark:text-[var(--accent-strong)]" />
@@ -429,7 +431,7 @@ export function ProfilePanel() {
           </div>
           <p className="mt-1 text-sm leading-6 text-[var(--text-3)]">Managed by the business owner in Settings → Team access.</p>
         </div>
-        <dl className="grid gap-x-6 gap-y-4 px-5 py-5 text-sm sm:grid-cols-2">
+        <dl className="grid gap-x-6 gap-y-4 px-5 py-5 text-sm sm:grid-cols-2 xl:grid-cols-1">
           <div>
             <dt className="text-[var(--text-3)]">Business</dt>
             <dd className="mt-0.5 font-medium text-[var(--text-1)]">{profile.businessName || user?.businessName || '—'}</dd>
@@ -446,7 +448,7 @@ export function ProfilePanel() {
                 : <span className="font-medium text-[var(--text-1)]">—</span>}
             </dd>
           </div>
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-2 xl:col-span-1">
             <dt className="flex items-center gap-1.5 text-[var(--text-3)]"><MapPin size={14} /> Locations</dt>
             <dd className="mt-1 flex flex-wrap gap-1.5">
               {profile.allLocations ? (
@@ -472,6 +474,7 @@ export function ProfilePanel() {
           </div>
         </dl>
       </section>
+      </div>
     </div>
   );
 }

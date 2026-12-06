@@ -47,9 +47,9 @@ export function AccountPage({ tab }: { tab: AccountTab }) {
           })}
         </div>
       </nav>
-      {tab === 'profile' ? <div className="max-w-3xl"><ProfilePanel /></div> : null}
+      {tab === 'profile' ? <ProfilePanel /> : null}
       {tab === 'security' ? <SecurityPanel /> : null}
-      {tab === 'notifications' ? <div className="max-w-3xl"><NotificationPreferencesPanel /></div> : null}
+      {tab === 'notifications' ? <NotificationPreferencesPanel /> : null}
       {tab === 'activity' ? <ActivityPanel /> : null}
     </div>
   );

@@ -99,8 +99,9 @@ export function SecurityPanel() {
 
   return (
     <>
-    <div className="max-w-2xl">
-      <section className="rounded-2xl border border-[var(--border-1)] bg-white p-5 shadow-sm sm:p-8">
+    {/* Desktop: password and devices side by side so the tab uses its full width. */}
+    <div className="grid items-start gap-5 xl:grid-cols-2">
+      <section className="rounded-2xl border border-[var(--border-1)] bg-white p-5 shadow-sm sm:p-8 dark:border-white/10 dark:bg-[var(--surface-0)]">
         <span className="grid h-11 w-11 place-items-center rounded-xl bg-[#ffad66] text-[#693100]"><KeyRound size={19} /></span>
         <h2 className="mt-5 text-lg font-semibold text-[var(--text-1)]">Change password</h2>
         <p className="mt-2 text-sm leading-6 text-[var(--text-3)]">Changing your password signs out all active sessions. You will need to sign in again with the new password.</p>
@@ -124,7 +125,7 @@ export function SecurityPanel() {
           <SubmitButton loading={isSubmitting}>Update password <span aria-hidden="true">→</span></SubmitButton>
         </form>
       </section>
-      <section className="mt-5 rounded-2xl border border-[var(--border-1)] bg-white p-5 shadow-sm sm:p-8 dark:border-white/10 dark:bg-[var(--surface-0)]">
+      <section className="rounded-2xl border border-[var(--border-1)] bg-white p-5 shadow-sm sm:p-8 dark:border-white/10 dark:bg-[var(--surface-0)]">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-[#eef4d7] text-[#5c7000] dark:bg-[#33391d] dark:text-[#e1ec8b]"><ShieldCheck size={19} /></span><div><h2 className="text-lg font-semibold text-[var(--text-1)] dark:text-white">Active devices</h2><p className="mt-1 max-w-xl text-sm leading-5 text-[var(--text-3)] dark:text-white/60">Sign out a device you no longer recognize. Your current device is marked below.</p></div></div>
           <button type="button" onClick={() => void loadSessions()} disabled={sessionsLoading} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-[var(--border-2)] px-3 text-xs font-semibold text-[var(--text-2)] hover:bg-[var(--surface-2)] disabled:opacity-60 dark:border-white/10 dark:text-white/80 dark:hover:bg-white/[0.06]">{sessionsLoading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}Refresh</button>

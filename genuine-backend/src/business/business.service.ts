@@ -1,4 +1,5 @@
 import { missingPermissionDependencies } from '../common/utils/permission-dependencies';
+import { userPermissionKeys } from '../common/utils/user-permissions.util';
 import {
   Injectable,
   BadRequestException,
@@ -198,13 +199,7 @@ export class BusinessService {
       },
     });
     if (!before) throw new NotFoundException('User not found');
-    const actorIsOwner = await this.isBusinessOwner(businessId, actorId);
-    if (
-      before.userRoles.some(({ role }) => role.name === 'Owner' && role.isSystem) &&
-      !actorIsOwner
-    ) {
-      throw new ForbiddenException('Only an Owner can manage the Owner account');
-    }
+    await this.assertCanManageUser(businessId, actorId, id);
     if (actorId === id && dto.isActive === false)
       throw new BadRequestException('You cannot deactivate your own account');
     const nextRole = dto.roleId
@@ -348,6 +343,7 @@ export class BusinessService {
       select: { id: true },
     });
     if (!user) throw new NotFoundException('User not found');
+    await this.assertCanManageUser(businessId, actorId, id);
     const passwordHash = await bcrypt.hash(dto.newPassword, 10);
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
@@ -602,10 +598,27 @@ export class BusinessService {
       where: { businessId, name: 'Owner', isSystem: true },
     });
     if (!ownerRole) throw new NotFoundException('Owner role not found');
+    const adminRole = await this.prisma.role.findFirst({
+      where: { businessId, name: 'Admin', isSystem: true },
+    });
+    if (!adminRole) throw new NotFoundException('Admin role not found');
 
     await this.prisma.$transaction(async (tx) => {
+      // Every current Owner (the person handing over, and any co-owner) keeps working as an
+      // Admin instead of being left with no access at all; only the new Owner holds Owner.
+      const previousOwnerIds = (
+        await tx.userRole.findMany({ where: { roleId: ownerRole.id }, select: { userId: true } })
+      )
+        .map(({ userId }) => userId)
+        .filter((userId) => userId !== target.id);
       await tx.userRole.deleteMany({ where: { roleId: ownerRole.id } });
       await tx.userRole.create({ data: { userId: target.id, roleId: ownerRole.id } });
+      for (const userId of previousOwnerIds)
+        await tx.userRole.upsert({
+          where: { userId_roleId: { userId, roleId: adminRole.id } },
+          create: { userId, roleId: adminRole.id },
+          update: {},
+        });
       await tx.auditLog.create({
         data: {
           businessId,
@@ -613,8 +626,12 @@ export class BusinessService {
           entityType: 'User',
           entityId: target.id,
           action: 'UPDATE',
-          description: 'Ownership transferred to another user',
-          afterData: JSON.stringify({ newOwnerId: target.id, previousOwnerId: actorId }),
+          description: 'Ownership transferred to another user; previous owners are now Admins',
+          afterData: JSON.stringify({
+            newOwnerId: target.id,
+            previousOwnerId: actorId,
+            previousOwnersNowAdmin: previousOwnerIds,
+          }),
         },
       });
     });
@@ -736,25 +753,46 @@ export class BusinessService {
     return locationIds;
   }
 
+  private permissionKeysOf(businessId: string, userId: string, options?: { activeOnly?: boolean }) {
+    return userPermissionKeys(this.prisma, businessId, userId, options);
+  }
+
+  /** Readable names ("View payments") instead of keys ("payments.view") for messages users see. */
+  private async permissionNames(businessId: string, keys: string[]) {
+    const rows = await this.prisma.permission.findMany({
+      where: { businessId, key: { in: keys } },
+      select: { key: true, name: true },
+    });
+    const names = new Map(rows.map(({ key, name }) => [key, name]));
+    return keys.map((key) => names.get(key) || key).join(', ');
+  }
+
+  /**
+   * A non-Owner may only edit, deactivate or reset the password of a team member whose access is
+   * not greater than their own. Otherwise someone with just user-management rights could take
+   * over a more powerful account (change its email or password, then sign in as it).
+   */
+  private async assertCanManageUser(businessId: string, actorId: string, targetId: string) {
+    if (await this.isBusinessOwner(businessId, actorId)) return;
+    if (await this.isBusinessOwner(businessId, targetId))
+      throw new ForbiddenException('Only an Owner can manage the Owner account');
+    if (actorId === targetId) return;
+    const [actorKeys, targetKeys] = await Promise.all([
+      this.permissionKeysOf(businessId, actorId),
+      this.permissionKeysOf(businessId, targetId, { activeOnly: false }),
+    ]);
+    if (!actorKeys) throw new ForbiddenException('Your account cannot manage team members');
+    if ([...(targetKeys ?? [])].some((key) => !actorKeys.has(key)))
+      throw new ForbiddenException(
+        'You can only manage team members whose access is not greater than yours. Ask an Owner to make this change.',
+      );
+  }
+
   private async assertCanManageUserLocations(businessId: string, actorId: string) {
     if (await this.isBusinessOwner(businessId, actorId)) return;
-    const actor = await this.prisma.user.findFirst({
-      where: { id: actorId, businessId, isActive: true },
-      include: {
-        userRoles: {
-          include: { role: { include: { permissions: { select: { key: true } } } } },
-        },
-        permissions: { select: { key: true } },
-      },
-    });
-    if (!actor) throw new ForbiddenException('Your account cannot assign location access');
-    const permissionKeys = new Set([
-      ...actor.userRoles.flatMap(({ role }) => role.permissions.map(({ key }) => key)),
-      ...actor.permissions.map(({ key }) => key),
-    ]);
-    if (!permissionKeys.has('users.edit')) {
-      throw new ForbiddenException('You need users.edit to assign location access');
-    }
+    const keys = await this.permissionKeysOf(businessId, actorId);
+    if (!keys || !keys.has('users.edit'))
+      throw new ForbiddenException("Your account cannot change team members' location access");
   }
 
   private async assertPermissionsDelegable(
@@ -763,22 +801,12 @@ export class BusinessService {
     requested: string[],
   ) {
     if (await this.isBusinessOwner(businessId, actorId)) return;
-    const actor = await this.prisma.user.findFirst({
-      where: { id: actorId, businessId, isActive: true },
-      include: {
-        userRoles: { include: { role: { include: { permissions: { select: { key: true } } } } } },
-        permissions: { select: { key: true } },
-      },
-    });
-    if (!actor) throw new ForbiddenException('Your account cannot delegate permissions');
-    const available = new Set([
-      ...actor.userRoles.flatMap(({ role }) => role.permissions.map(({ key }) => key)),
-      ...actor.permissions.map(({ key }) => key),
-    ]);
+    const available = await this.permissionKeysOf(businessId, actorId);
+    if (!available) throw new ForbiddenException('Your account cannot delegate permissions');
     const denied = requested.filter((key) => !available.has(key));
     if (denied.length)
       throw new ForbiddenException(
-        `You cannot grant permissions you do not hold: ${denied.join(', ')}`,
+        `You cannot give access you do not have yourself: ${await this.permissionNames(businessId, denied)}`,
       );
   }
 
@@ -1786,6 +1814,49 @@ export class BusinessService {
     };
   }
 
+  /**
+   * A location that still holds stock or has unfinished stock documents cannot be deactivated:
+   * stock reports only count active locations, so its stock would silently drop out of the books.
+   */
+  private async assertLocationCanClose(businessId: string, locationId: string) {
+    const [stock, transfers, adjustments, counts] = await Promise.all([
+      this.prisma.stockBalance.aggregate({
+        where: { businessId, locationId, NOT: { quantity: 0 } },
+        _sum: { quantity: true },
+        _count: true,
+      }),
+      this.prisma.stockTransfer.count({
+        where: {
+          businessId,
+          status: { in: ['DRAFT', 'SENT', 'PARTIAL'] },
+          OR: [{ fromLocationId: locationId }, { toLocationId: locationId }],
+        },
+      }),
+      this.prisma.stockAdjustment.count({
+        where: {
+          businessId,
+          status: { in: ['DRAFT', 'PENDING'] },
+          items: { some: { locationId } },
+        },
+      }),
+      this.prisma.physicalCount.count({
+        where: { businessId, locationId, status: { in: ['DRAFT', 'COMPLETED'] } },
+      }),
+    ]);
+    const problems = [
+      stock._count
+        ? `${stock._count} product(s) still have stock here (${stock._sum.quantity ?? 0} units) — transfer or adjust them to zero`
+        : '',
+      transfers ? `${transfers} unfinished transfer(s)` : '',
+      adjustments ? `${adjustments} pending adjustment(s)` : '',
+      counts ? `${counts} open stock count(s)` : '',
+    ].filter(Boolean);
+    if (problems.length)
+      throw new ConflictException(
+        `This location cannot be deactivated yet: ${problems.join('; ')}.`,
+      );
+  }
+
   async getLocations(
     businessId: string,
     userId: string,
@@ -1872,6 +1943,8 @@ export class BusinessService {
     if (!location) {
       throw new NotFoundException('Location not found');
     }
+    if (dto.isActive === false && location.isActive)
+      await this.assertLocationCanClose(businessId, locationId);
 
     if (dto.managerId) {
       const manager = await this.prisma.user.findFirst({

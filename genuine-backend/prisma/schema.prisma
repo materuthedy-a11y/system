@@ -88,6 +88,7 @@ model Business {
   reminderLogs          ReminderLog[]
   customerReminderPrefs CustomerReminderPreference[]
   copilotConversations  CopilotConversation[]
+  copilotFeedback       CopilotFeedback[]
 
   @@index([name])
   @@index([createdAt])
@@ -981,27 +982,33 @@ model InventoryMovement {
 }
 
 model StockTransfer {
-  id             String              @id @default(cuid())
-  businessId     String
-  fromLocationId String
-  toLocationId   String
-  transferNumber String
-  status         String              @default("DRAFT")
-  transferDate   DateTime            @default(now())
-  sentDate       DateTime?
-  receivedDate   DateTime?
-  reason         String?
-  notes          String?
-  sentBy         String?
-  receivedBy     String?
-  createdBy      String?
-  approvedBy     String?
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
-  business       Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  fromLocation   Location            @relation("TransferFrom", fields: [fromLocationId], references: [id])
-  toLocation     Location            @relation("TransferTo", fields: [toLocationId], references: [id])
-  items          StockTransferItem[]
+  id              String              @id @default(cuid())
+  businessId      String
+  fromLocationId  String
+  toLocationId    String
+  transferNumber  String
+  status          String              @default("DRAFT")
+  transferDate    DateTime            @default(now())
+  sentDate        DateTime?
+  receivedDate    DateTime?
+  reason          String?
+  notes           String?
+  sentBy          String?
+  receivedBy      String?
+  createdBy       String?
+  approvedBy      String?
+  /// Closing a SENT/PARTIAL transfer whose remaining stock will not arrive.
+  closedBy        String?
+  closedAt        DateTime?
+  closeReason     String?
+  /// RETURNED_TO_SOURCE or LOST_IN_TRANSIT
+  closeResolution String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  business        Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  fromLocation    Location            @relation("TransferFrom", fields: [fromLocationId], references: [id])
+  toLocation      Location            @relation("TransferTo", fields: [toLocationId], references: [id])
+  items           StockTransferItem[]
 
   @@unique([businessId, transferNumber])
   @@unique([businessId, id])
@@ -1021,6 +1028,8 @@ model StockTransferItem {
   expiryDate       DateTime?
   notes            String?
   receivedQuantity Float         @default(0)
+  returnedQuantity Float         @default(0)
+  lostQuantity     Float         @default(0)
   unitCost         Float?
   product          Product       @relation(fields: [businessId, productId], references: [businessId, id])
   transfer         StockTransfer @relation(fields: [businessId, transferId], references: [businessId, id], onDelete: Cascade)
@@ -1494,6 +1503,8 @@ model NotificationPreference {
 model FeedbackSubmission {
   id             String            @id @default(cuid())
   businessId     String
+  /// Readable ticket number shown to people: HD-YYYYMM-00001 (business month).
+  ticketNumber   String?
   submittedById  String?
   submitterName  String
   submitterEmail String
@@ -1514,6 +1525,7 @@ model FeedbackSubmission {
   @@index([businessId, status, createdAt])
   @@index([businessId, submittedById, createdAt])
   @@index([businessId, assignedToId, status])
+  @@unique([businessId, ticketNumber])
 }
 
 model FeedbackMessage {
@@ -1696,6 +1708,28 @@ model CopilotMessage {
   toolCalls      String[]            @default([])
   createdAt      DateTime            @default(now())
   conversation   CopilotConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  feedback       CopilotFeedback?
 
   @@index([conversationId, createdAt])
+}
+
+/// 👍/👎 on an Ask answer. The question and answer are copied, so the quality report keeps them
+/// even after the person deletes the chat. Never sent to the AI provider.
+model CopilotFeedback {
+  id         String          @id @default(cuid())
+  businessId String
+  userId     String
+  messageId  String?         @unique
+  rating     String // UP | DOWN
+  reason     String? // WRONG | UNCLEAR | WRONG_NUMBERS | OTHER
+  comment    String?
+  question   String
+  answer     String
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  business   Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  message    CopilotMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+  @@index([businessId, rating])
 }

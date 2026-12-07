@@ -1,5 +1,6 @@
 'use client';
 
+import { canSeeCost } from '@/lib/auth/access';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -37,6 +38,7 @@ const statusStyles: Record<Product['status'], string> = {
 export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
   const permissions = useAuthStore((state) => state.user?.permissions ?? []);
+  const showCost = canSeeCost({ permissions });
   const [product, setProduct] = useState<Product | null>(null);
   const [stock, setStock] = useState<ProductStock | null>(null);
   const [loading, setLoading] = useState(true);
@@ -70,7 +72,7 @@ export default function ProductDetailPage() {
         <AlertCircle className="mx-auto text-[#a63832]" />
         <h1 className="mt-3 text-lg font-bold text-[var(--text-1)]">Products access required</h1>
         <p className="mt-2 text-sm text-[var(--text-3)]">
-          Your account does not have the `products.view` permission.
+          Your account does not have permission to view products.
         </p>
       </section>
     );
@@ -100,7 +102,7 @@ export default function ProductDetailPage() {
     );
 
   const margin =
-    product.sellingPrice > 0
+    product.buyingPrice != null && product.sellingPrice > 0
       ? ((product.sellingPrice - product.buyingPrice) / product.sellingPrice) * 100
       : 0;
   return (
@@ -115,9 +117,7 @@ export default function ProductDetailPage() {
             Products
           </Link>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <h1 className="ui-page-title break-words">
-              {product.name}
-            </h1>
+            <h1 className="ui-page-title break-words">{product.name}</h1>
             <span
               className={`rounded-md px-2.5 py-1 text-xs font-bold ${statusStyles[product.status]}`}
             >
@@ -158,7 +158,9 @@ export default function ProductDetailPage() {
             ))}
         </section>
       ) : null}
-      <section className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section
+        className={`grid min-w-0 gap-3 sm:grid-cols-2 ${showCost ? 'xl:grid-cols-4' : 'xl:grid-cols-2'}`}
+      >
         <div className="rounded-2xl border border-[var(--border-1)] bg-white p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-3)]">
             Selling price
@@ -167,21 +169,29 @@ export default function ProductDetailPage() {
             {formatProductMoney(product.sellingPrice, product.currency)}
           </p>
         </div>
-        <div className="rounded-2xl border border-[var(--border-1)] bg-white p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-3)]">
-            Buying price
-          </p>
-          <p className="mt-1 text-xl font-bold tabular-nums text-[var(--text-1)]">
-            {formatProductMoney(product.buyingPrice, product.currency)}
-          </p>
-        </div>
-        <div className="rounded-2xl border border-[var(--border-1)] bg-white p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-3)]">
-            Gross margin
-          </p>
-          <p className="mt-1 text-xl font-bold tabular-nums text-[#16734a]">{margin.toFixed(2)}%</p>
-          <p className="mt-1 text-xs text-[var(--text-3)]">Price spread before operating costs</p>
-        </div>
+        {showCost && product.buyingPrice != null ? (
+          <>
+            <div className="rounded-2xl border border-[var(--border-1)] bg-white p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-3)]">
+                Buying price
+              </p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-[var(--text-1)]">
+                {formatProductMoney(product.buyingPrice, product.currency)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[var(--border-1)] bg-white p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-3)]">
+                Gross margin
+              </p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-[#16734a]">
+                {margin.toFixed(2)}%
+              </p>
+              <p className="mt-1 text-xs text-[var(--text-3)]">
+                Price spread before operating costs
+              </p>
+            </div>
+          </>
+        ) : null}
         <div className="rounded-2xl border border-[var(--border-1)] bg-white p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-3)]">
             Total stock
@@ -226,7 +236,9 @@ export default function ProductDetailPage() {
                 <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--text-3)]">
                   {label}
                 </dt>
-                <dd className="mt-1 break-words text-sm font-medium text-[var(--text-1)]">{value}</dd>
+                <dd className="mt-1 break-words text-sm font-medium text-[var(--text-1)]">
+                  {value}
+                </dd>
               </div>
             ))}
           </dl>
@@ -272,7 +284,9 @@ export default function ProductDetailPage() {
               ))}
             </div>
           ) : (
-            <div className="mt-4"><EmptyState compact title="No active location balances were returned." /></div>
+            <div className="mt-4">
+              <EmptyState compact title="No active location balances were returned." />
+            </div>
           )}
           <div className="mt-5 border-t border-[var(--border-1)] pt-4">
             <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--text-1)]">
@@ -284,7 +298,9 @@ export default function ProductDetailPage() {
                 <div key={unit.id} className="flex justify-between gap-2 text-sm">
                   <span className="truncate text-[var(--text-2)]">
                     {unit.unitName} ({unit.unitSymbol}){' '}
-                    {unit.isDefault ? <span className="text-xs text-[var(--accent-strong)]">Base</span> : null}
+                    {unit.isDefault ? (
+                      <span className="text-xs text-[var(--accent-strong)]">Base</span>
+                    ) : null}
                   </span>
                   <span className="shrink-0 tabular-nums text-[var(--text-3)]">
                     × {unit.conversionFactor}
@@ -332,14 +348,17 @@ export default function ProductDetailPage() {
             ))}
           </div>
         ) : (
-          <div className="mt-3"><EmptyState compact title="No inventory movements have been recorded for this product." /></div>
+          <div className="mt-3">
+            <EmptyState
+              compact
+              title="No inventory movements have been recorded for this product."
+            />
+          </div>
         )}
       </section>
       <div className="flex items-center gap-2 text-xs text-[var(--text-3)]">
         <Barcode size={14} />
-        Created{' '}
-        {formatBusinessDate(product.createdAt)}
-        ; updated{' '}
+        Created {formatBusinessDate(product.createdAt)}; updated{' '}
         {formatBusinessDate(product.updatedAt)}
       </div>
     </div>

@@ -17,5 +17,7 @@ export class AuthResponseDto {
     businessName: string;
     roles: string[];
     permissions: string[];
+    /** Access to every location: needed for business-wide financial reports. */
+    businessWideAccess: boolean;
   };
 }

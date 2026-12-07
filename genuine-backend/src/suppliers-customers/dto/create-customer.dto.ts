@@ -9,24 +9,15 @@ import {
   IsBoolean,
   IsNotEmpty,
   MaxLength,
-  MinLength,
 } from 'class-validator';
 import { ContactPhone } from '../../common/validators/phone';
 import { Transform, Type } from 'class-transformer';
+import { PartyName, trimText } from './party-name';
 
-/** Trim text so " Juma " and "Juma" are the same value everywhere (checks, storage, search). */
-export const trimText = ({ value }: { value: unknown }) =>
-  typeof value === 'string' ? value.trim() : value;
+export { trimText };
 
 /** Customer name rules, shared by create, edit and CSV import. */
-export function CustomerName(): PropertyDecorator {
-  return (target, key) => {
-    Transform(trimText)(target, key);
-    IsString({ message: 'Customer name is required' })(target, key);
-    MinLength(2, { message: 'Customer name must be at least 2 characters' })(target, key);
-    MaxLength(120, { message: 'Customer name must be at most 120 characters' })(target, key);
-  };
-}
+export const CustomerName = (): PropertyDecorator => PartyName('Customer');
 
 export class CustomerContactDto {
   @Transform(trimText)

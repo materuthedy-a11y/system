@@ -1,5 +1,6 @@
 'use client';
 
+import { canViewBusinessReports, isBranchLimitedReporter } from '@/lib/auth/access';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Download, Eye, FileSpreadsheet, FileText, Loader2, RefreshCw, TrendingUp } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
@@ -192,7 +193,7 @@ function keyRows(data: Record<string, unknown>, keys: string[]) {
 
 export default function ReportsPage() {
   const user = useAuthStore((state) => state.user);
-  const canView = Boolean(user?.permissions.includes('reports.view'));
+  const canView = canViewBusinessReports(user);
   const canExport = Boolean(user?.permissions.includes('reports.export'));
   const { data, tab, loading, error, load, clear, channelBy, forecastMetric, forecastMethod, page, pageSize, productSortBy, customerSegmentBy, setPage, setProductSortBy, setCustomerSegmentBy, setChannelBy, setForecastMetric, setForecastMethod } = useReportsStore();
   const [range, setRange] = useState<ReportRange>(initialRange);
@@ -348,7 +349,7 @@ export default function ReportsPage() {
   const rangeInvalid = Boolean(range.dateFrom && range.dateTo && range.dateFrom > range.dateTo);
   const reportLabel = useMemo(() => `${formatBusinessDate(range.dateFrom)} – ${formatBusinessDate(range.dateTo)}`, [range.dateFrom, range.dateTo]);
 
-  if (!canView) return <section className={`${panelClass} mx-auto mt-8 max-w-2xl`}><div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#dc2626] text-white dark:bg-[#b91c1c] dark:text-white"><AlertCircle size={19}/></span><div><h1 className="text-lg font-bold text-[var(--text-1)] dark:text-white">Reports access required</h1><p className="mt-1 text-sm leading-6 text-[var(--text-3)]">Your account does not have permission to view business reports. Contact your business administrator.</p></div></div></section>;
+  if (!canView) return <section className={`${panelClass} mx-auto mt-8 max-w-2xl`}><div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#dc2626] text-white dark:bg-[#b91c1c] dark:text-white"><AlertCircle size={19}/></span><div><h1 className="text-lg font-bold text-[var(--text-1)] dark:text-white">Reports access required</h1><p className="mt-1 text-sm leading-6 text-[var(--text-3)]">{isBranchLimitedReporter(user) ? 'Reports cover the whole business, and your account works with selected locations only. Ask an administrator for access to all locations to view them.' : 'Your account does not have permission to view business reports. Contact your business administrator.'}</p></div></div></section>;
 
   return <div className="min-w-0 space-y-5 sm:space-y-6">
     <ExportPreviewModal preview={preview} title={`${panel.title} · ${reportLabel}`} onClose={() => setPreview(null)} />

@@ -22,6 +22,7 @@ describe('CopilotController uploads', () => {
       [],
       [{ name: 'report.csv', text: 'amount\n120' }],
       undefined,
+      undefined,
     );
   });
 
@@ -39,6 +40,7 @@ describe('CopilotController uploads', () => {
       'Describe this',
       [],
       [{ name: 'photo.png', imageDataUrl: `data:image/png;base64,${image.toString('base64')}` }],
+      undefined,
       undefined,
     );
   });

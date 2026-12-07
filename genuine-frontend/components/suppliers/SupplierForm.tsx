@@ -1,5 +1,6 @@
 'use client';
 
+import { useToastedError } from '@/components/ui/AppToaster';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -25,7 +26,7 @@ export function SupplierForm({ supplier }: { supplier?: Supplier }) {
   const [form, setForm] = useState<Draft>(empty);
   const [photo, setPhoto] = useState<string | null | undefined>(undefined);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [, setError] = useToastedError();
   useEffect(() => {
     setPhoto(undefined);
     if (!supplier) return;
@@ -94,7 +95,7 @@ export function SupplierForm({ supplier }: { supplier?: Supplier }) {
       <EntityPhotoField entityId={supplier?.id} photoId={supplier?.photoId} source={{ getPhoto: suppliersAPI.getPhoto }} value={photo} onChange={setPhoto} label="Supplier" disabled={loading} />
       <section className="ui-form-sand rounded-xl border border-[var(--border-1)] bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[var(--surface-0)] sm:p-5"><h2 className="text-sm font-bold">Primary contact (optional)</h2><p className="mt-1 text-xs text-[var(--text-3)] dark:text-white/55">{supplier?.contacts.length ? `${supplier.contacts.length - 1} additional contact(s) will be preserved.` : 'Leave all contact fields empty to skip.'}</p><div className="mt-4 grid gap-3 sm:grid-cols-2">{field('First name', 'contactFirstName')}{field('Last name', 'contactLastName')}{field('Contact email', 'contactEmail', { type: 'email' })}{field('Contact phone', 'contactPhone', { type: 'tel', placeholder: '+255712345678' })}{field('Position', 'contactPosition')}</div></section>
       <section className="ui-form-sand rounded-xl border border-[var(--border-1)] bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[var(--surface-0)] sm:p-5"><h2 className="text-sm font-bold">Address (optional)</h2><p className="mt-1 text-xs text-[var(--text-3)] dark:text-white/55">Clear every address field to remove the saved address.</p><div className="mt-4 grid gap-3 sm:grid-cols-2">{field('Street', 'street')}{field('City', 'city')}{field('Region', 'region')}{field('Postal code', 'postalCode')}{field('Country', 'country')}</div></section>
-      {error ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200">{error}</p> : null}
+      
       <div className="flex justify-end"><button type="submit" disabled={loading} className="inline-flex min-h-10 items-center gap-2 rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 dark:bg-emerald-600">{loading ? <Loader2 size={16} className="animate-spin"/> : <Save size={16}/>} {loading ? 'Saving…' : supplier ? 'Save supplier' : 'Create supplier'}</button></div>
     </form>
   </main>;

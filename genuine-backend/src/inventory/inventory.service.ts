@@ -8,6 +8,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { accessibleLocationIds, assertLocationAccess } from '../common/utils/location-access.util';
+import { businessDayBounds, isRealCalendarDay } from '../common/utils/accounting-period.util';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
   CreatePhysicalCountDto,
@@ -968,7 +969,7 @@ export class InventoryService {
     const result = await this.serializableTransaction(async (tx) => {
       const transfer = await tx.stockTransfer.findFirst({
         where: { id, businessId },
-        include: { items: { include: { product: true } } },
+        include: { items: { include: { product: true } }, fromLocation: true, toLocation: true },
       });
       if (!transfer) throw new NotFoundException('Stock transfer not found');
       if (transfer.status !== 'DRAFT')
@@ -1014,7 +1015,7 @@ export class InventoryService {
             quantity: -item.quantity,
             referenceId: id,
             referenceType: 'StockTransfer',
-            notes: `Sent to ${transfer.toLocationId}`,
+            notes: `Sent to ${transfer.toLocation.name} (${transfer.transferNumber})`,
             unitCost,
             batchNumber: item.batchNumber,
             expiryDate: item.expiryDate,
@@ -1048,7 +1049,7 @@ export class InventoryService {
     return this.serializableTransaction(async (tx) => {
       const transfer = await tx.stockTransfer.findFirst({
         where: { id, businessId },
-        include: { items: { include: { product: true } } },
+        include: { items: { include: { product: true } }, fromLocation: true, toLocation: true },
       });
       if (!transfer) throw new NotFoundException('Stock transfer not found');
       if (!['SENT', 'PARTIAL'].includes(transfer.status))
@@ -1103,7 +1104,7 @@ export class InventoryService {
             quantity,
             referenceId: id,
             referenceType: 'StockTransfer',
-            notes: `Received from ${transfer.fromLocationId}`,
+            notes: `Received from ${transfer.fromLocation.name} (${transfer.transferNumber})`,
             unitCost: item.unitCost ?? item.product.buyingPrice,
             batchNumber: item.batchNumber,
             expiryDate: item.expiryDate,
@@ -1123,6 +1124,93 @@ export class InventoryService {
         include: { fromLocation: true, toLocation: true, items: { include: { product: true } } },
       });
       await this.audit(tx, businessId, userId, 'RECEIVE', 'StockTransfer', id, transfer, updated);
+      return updated;
+    });
+  }
+
+  /**
+   * Close a SENT/PARTIAL transfer whose remaining stock will not arrive. The undelivered quantity
+   * is either put back at the source (with a ledger movement) or recorded as lost in transit, so
+   * stock never silently disappears.
+   */
+  async closeStockTransfer(
+    businessId: string,
+    id: string,
+    userId: string,
+    dto: { resolution: 'RETURNED_TO_SOURCE' | 'LOST_IN_TRANSIT'; reason: string },
+  ) {
+    const found = await this.getStockTransferById(businessId, id, userId);
+    // Returning stock changes the source location, so the user must have access to it.
+    await assertLocationAccess(this.prisma, businessId, userId, found.fromLocationId);
+    const reason = dto.reason?.trim();
+    if (!reason) throw new BadRequestException('A reason is required');
+    return this.serializableTransaction(async (tx) => {
+      const transfer = await tx.stockTransfer.findFirst({
+        where: { id, businessId },
+        include: { items: { include: { product: true } }, fromLocation: true, toLocation: true },
+      });
+      if (!transfer) throw new NotFoundException('Stock transfer not found');
+      if (!['SENT', 'PARTIAL'].includes(transfer.status))
+        throw new ConflictException('Only SENT or PARTIAL transfers can be closed');
+      const outstanding = transfer.items
+        .map((item) => ({ item, quantity: round(item.quantity - item.receivedQuantity) }))
+        .filter((line) => line.quantity > EPSILON)
+        .sort((a, b) => a.item.productId.localeCompare(b.item.productId));
+      if (!outstanding.length)
+        throw new ConflictException('Nothing is left to deliver on this transfer');
+      const now = new Date();
+      for (const { item, quantity } of outstanding) {
+        if (dto.resolution === 'RETURNED_TO_SOURCE') {
+          await this.lockBalance(tx, businessId, item.productId, transfer.fromLocationId);
+          await tx.stockBalance.update({
+            where: {
+              productId_locationId: {
+                productId: item.productId,
+                locationId: transfer.fromLocationId,
+              },
+            },
+            data: { quantity: { increment: quantity }, lastMovementAt: now },
+          });
+          await tx.inventoryMovement.create({
+            data: {
+              businessId,
+              productId: item.productId,
+              locationId: transfer.fromLocationId,
+              type: 'TRANSFER',
+              quantity,
+              referenceId: id,
+              referenceType: 'StockTransfer',
+              notes: `Returned undelivered from ${transfer.transferNumber}: ${reason}`,
+              unitCost: item.unitCost ?? item.product.buyingPrice,
+              batchNumber: item.batchNumber,
+              expiryDate: item.expiryDate,
+              createdBy: userId,
+            },
+          });
+          await tx.stockTransferItem.update({
+            where: { id: item.id },
+            data: { returnedQuantity: quantity },
+          });
+        } else {
+          // The stock already left the source when sent; record how much never arrived.
+          await tx.stockTransferItem.update({
+            where: { id: item.id },
+            data: { lostQuantity: quantity },
+          });
+        }
+      }
+      const updated = await tx.stockTransfer.update({
+        where: { id },
+        data: {
+          status: 'CLOSED',
+          closedBy: userId,
+          closedAt: now,
+          closeReason: reason,
+          closeResolution: dto.resolution,
+        },
+        include: { fromLocation: true, toLocation: true, items: { include: { product: true } } },
+      });
+      await this.audit(tx, businessId, userId, 'CLOSE', 'StockTransfer', id, transfer, updated);
       return updated;
     });
   }
@@ -1819,54 +1907,118 @@ export class InventoryService {
     const { page, limit, skip } = this.pagination(filter);
     const sortBy = filter.sortBy || 'createdAt';
     const sortOrder = filter.sortOrder || 'desc';
-    const rows = await this.prisma.inventoryMovement.findMany({
-      where: {
-        businessId,
-        product: { businessId },
-        location: { businessId },
-        ...(filter.productId ? { productId: filter.productId } : {}),
-        ...(accessibleIds ? { locationId: { in: accessibleIds } } : {}),
-        ...(filter.locationId ? { locationId: filter.locationId } : {}),
-        ...(filter.type ? { type: filter.type } : {}),
-        ...(filter.referenceId ? { referenceId: filter.referenceId } : {}),
-        ...(filter.dateFrom || filter.dateTo
-          ? {
-              createdAt: {
-                ...(filter.dateFrom ? { gte: new Date(filter.dateFrom) } : {}),
-                ...(filter.dateTo ? { lte: this.endOfDate(filter.dateTo) } : {}),
-              },
-            }
-          : {}),
-      },
-      include: {
-        product: { select: { id: true, sku: true, name: true } },
-        location: { select: { id: true, name: true } },
-      },
-      orderBy: { [sortBy]: sortOrder },
-      skip,
-      take: limit,
-    });
-    const total = await this.prisma.inventoryMovement.count({
-      where: {
-        businessId,
-        product: { businessId },
-        location: { businessId },
-        ...(filter.productId ? { productId: filter.productId } : {}),
-        ...(accessibleIds ? { locationId: { in: accessibleIds } } : {}),
-        ...(filter.locationId ? { locationId: filter.locationId } : {}),
-        ...(filter.type ? { type: filter.type } : {}),
-        ...(filter.referenceId ? { referenceId: filter.referenceId } : {}),
-        ...(filter.dateFrom || filter.dateTo
-          ? {
-              createdAt: {
-                ...(filter.dateFrom ? { gte: new Date(filter.dateFrom) } : {}),
-                ...(filter.dateTo ? { lte: this.endOfDate(filter.dateTo) } : {}),
-              },
-            }
-          : {}),
-      },
-    });
-    return { data: rows, total, page, limit };
+    // Date filters are business calendar days (EAT), like every other report.
+    const timeZone =
+      (
+        await this.prisma.business.findUnique({
+          where: { id: businessId },
+          select: { timezone: true },
+        })
+      )?.timezone || 'UTC';
+    const day = (value: string) => {
+      if (!isRealCalendarDay(value)) throw new BadRequestException('Invalid date filter');
+      return businessDayBounds(value, timeZone);
+    };
+    const where: Prisma.InventoryMovementWhereInput = {
+      businessId,
+      product: { businessId },
+      location: { businessId },
+      ...(filter.productId ? { productId: filter.productId } : {}),
+      ...(accessibleIds ? { locationId: { in: accessibleIds } } : {}),
+      ...(filter.locationId ? { locationId: filter.locationId } : {}),
+      ...(filter.type ? { type: filter.type } : {}),
+      ...(filter.referenceId ? { referenceId: filter.referenceId } : {}),
+      ...(filter.dateFrom || filter.dateTo
+        ? {
+            createdAt: {
+              ...(filter.dateFrom ? { gte: day(filter.dateFrom).start } : {}),
+              ...(filter.dateTo ? { lte: day(filter.dateTo).end } : {}),
+            },
+          }
+        : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.inventoryMovement.findMany({
+        where,
+        include: {
+          product: { select: { id: true, sku: true, name: true } },
+          location: { select: { id: true, name: true } },
+        },
+        orderBy: { [sortBy]: sortOrder },
+        skip,
+        take: limit,
+      }),
+      this.prisma.inventoryMovement.count({ where }),
+    ]);
+    const labels = await this.movementReferenceLabels(businessId, rows);
+    return {
+      data: rows.map((row) => ({
+        ...row,
+        referenceLabel: (row.referenceId && labels.get(row.referenceId)) || null,
+      })),
+      total,
+      page,
+      limit,
+    };
+  }
+
+  /** Document numbers (INV-…, ADJ-…, TRF-…) for movement references, instead of raw IDs. */
+  private async movementReferenceLabels(
+    businessId: string,
+    rows: Array<{ referenceId: string | null; referenceType: string | null }>,
+  ) {
+    const idsOf = (type: string) => [
+      ...new Set(
+        rows.filter((r) => r.referenceType === type && r.referenceId).map((r) => r.referenceId!),
+      ),
+    ];
+    const pairs = (
+      await Promise.all([
+        this.prisma.salesInvoice
+          .findMany({
+            where: { businessId, id: { in: idsOf('SalesInvoice') } },
+            select: { id: true, invoiceNumber: true },
+          })
+          .then((x) => x.map((r) => [r.id, r.invoiceNumber] as const)),
+        this.prisma.salesReturn
+          .findMany({
+            where: { businessId, id: { in: idsOf('SalesReturn') } },
+            select: { id: true, returnNumber: true },
+          })
+          .then((x) => x.map((r) => [r.id, r.returnNumber] as const)),
+        this.prisma.stockTransfer
+          .findMany({
+            where: { businessId, id: { in: idsOf('StockTransfer') } },
+            select: { id: true, transferNumber: true },
+          })
+          .then((x) => x.map((r) => [r.id, r.transferNumber] as const)),
+        this.prisma.stockAdjustment
+          .findMany({
+            where: { businessId, id: { in: idsOf('StockAdjustment') } },
+            select: { id: true, adjustmentNumber: true },
+          })
+          .then((x) => x.map((r) => [r.id, r.adjustmentNumber] as const)),
+        this.prisma.physicalCount
+          .findMany({
+            where: { businessId, id: { in: idsOf('PhysicalCount') } },
+            select: { id: true, countNumber: true },
+          })
+          .then((x) => x.map((r) => [r.id, r.countNumber] as const)),
+        this.prisma.goodsReceivedNote
+          .findMany({
+            where: { businessId, id: { in: idsOf('GoodsReceivedNote') } },
+            select: { id: true, grnNumber: true },
+          })
+          .then((x) => x.map((r) => [r.id, r.grnNumber] as const)),
+        this.prisma.purchaseReturn
+          .findMany({
+            where: { businessId, id: { in: idsOf('PurchaseReturn') } },
+            select: { id: true, returnNumber: true },
+          })
+          .then((x) => x.map((r) => [r.id, r.returnNumber] as const)),
+      ])
+    ).flat();
+    return new Map<string, string>(pairs);
   }
 
   async getInventoryDashboard(businessId: string, userId: string) {
@@ -1885,69 +2037,54 @@ export class InventoryService {
           },
         }
       : {};
-    const [
-      balances,
-      products,
-      movements,
-      pendingAdjustments,
-      pendingTransfers,
-      pendingCounts,
-      settings,
-    ] = await Promise.all([
-      this.prisma.stockBalance.findMany({
-        where: { product: { businessId }, location: { businessId, ...locationScope } },
-        include: { product: { include: { defaultUnit: true } }, location: true },
-      }),
-      this.prisma.product.findMany({
-        where: { businessId, status: 'ACTIVE' },
-        select: {
-          id: true,
-          minimumStock: true,
-          reorderLevel: true,
-          defaultUnit: { select: { symbol: true } },
-        },
-      }),
-      this.prisma.inventoryMovement.findMany({
-        where: { businessId, product: { businessId }, location: { businessId, ...locationScope } },
-        include: {
-          product: { select: { id: true, name: true, sku: true } },
-          location: { select: { id: true, name: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 10,
-      }),
-      this.prisma.stockAdjustment.count({
-        where: { businessId, status: { in: ['PENDING', 'DRAFT'] }, ...adjustmentScope },
-      }),
-      this.prisma.stockTransfer.count({
-        where: { businessId, status: { in: ['DRAFT', 'SENT', 'PARTIAL'] }, ...transferScope },
-      }),
-      this.prisma.physicalCount.count({
-        where: { businessId, location: locationScope, status: { in: ['DRAFT', 'COMPLETED'] } },
-      }),
-      this.prisma.businessSettings.findUnique({
-        where: { businessId },
-        select: { lowStockThreshold: true },
-      }),
-    ]);
-    const globalThreshold = settings?.lowStockThreshold ?? 0;
+    const [balances, products, movements, pendingAdjustments, pendingTransfers, pendingCounts] =
+      await Promise.all([
+        this.prisma.stockBalance.findMany({
+          where: { product: { businessId }, location: { businessId, ...locationScope } },
+          include: { product: { include: { defaultUnit: true } }, location: true },
+        }),
+        this.prisma.product.findMany({
+          where: { businessId, status: 'ACTIVE' },
+          select: {
+            id: true,
+            minimumStock: true,
+            reorderLevel: true,
+            defaultUnit: { select: { symbol: true } },
+          },
+        }),
+        this.prisma.inventoryMovement.findMany({
+          where: {
+            businessId,
+            product: { businessId },
+            location: { businessId, ...locationScope },
+          },
+          include: {
+            product: { select: { id: true, name: true, sku: true } },
+            location: { select: { id: true, name: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+        }),
+        this.prisma.stockAdjustment.count({
+          where: { businessId, status: { in: ['PENDING', 'DRAFT'] }, ...adjustmentScope },
+        }),
+        this.prisma.stockTransfer.count({
+          where: { businessId, status: { in: ['DRAFT', 'SENT', 'PARTIAL'] }, ...transferScope },
+        }),
+        this.prisma.physicalCount.count({
+          where: { businessId, location: locationScope, status: { in: ['DRAFT', 'COMPLETED'] } },
+        }),
+      ]);
     const activeLocations = await this.prisma.location.findMany({
       where: { businessId, isActive: true, ...locationScope },
       select: { id: true },
     });
-    const balanceByKey = new Map(
-      balances.map((b) => [`${b.productId}:${b.locationId}`, b.quantity]),
-    );
-    const lowStock = products.reduce(
-      (total, product) =>
-        total +
-        activeLocations.filter(
-          (location) =>
-            (balanceByKey.get(`${product.id}:${location.id}`) || 0) <=
-            Math.max(product.reorderLevel, globalThreshold),
-        ).length,
-      0,
-    );
+    // Same rule and count as the Low-stock report (and alerts): only locations that carry the
+    // product, against both minimum and reorder thresholds. Counting every product × location
+    // pair here made the dashboard say 205 while the report listed 5.
+    const lowStock = (
+      await this.getLowStockReport(businessId, userId, { page: 1, limit: 1 } as LowStockReportDto)
+    ).total;
     const unitByProductId = new Map(
       products.map((product) => [product.id, product.defaultUnit?.symbol || 'UNIT']),
     );
@@ -2440,13 +2577,6 @@ export class InventoryService {
     const page = Math.max(1, Math.floor(Number(filter.page) || 1));
     const limit = Math.min(100, Math.max(1, Math.floor(Number(filter.limit) || 20)));
     return { page, limit, skip: (page - 1) * limit };
-  }
-
-  private endOfDate(value: string) {
-    const date = new Date(value);
-    if (!Number.isFinite(date.getTime())) throw new BadRequestException('Invalid date filter');
-    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) date.setUTCHours(23, 59, 59, 999);
-    return date;
   }
 
   private assertFinite(value: number, label: string) {

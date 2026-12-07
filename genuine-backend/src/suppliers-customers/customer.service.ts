@@ -4,6 +4,8 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
+import { businessDateFormatter } from '../common/utils/business-date-formatter.util';
+import { nextSequentialCode } from '../common/utils/document-number.util';
 import { Prisma } from '@prisma/client';
 import { v4 as uuid } from 'uuid';
 import { plainToInstance } from 'class-transformer';
@@ -354,10 +356,15 @@ export class CustomerService {
       'lastSaleDate',
       'createdAt',
     ];
+    // Dates in the business format; the other columns keep their import names and values,
+    // so an exported file can be edited and imported again.
+    const dates = await businessDateFormatter(this.prisma, businessId);
     const content = toCsv(
       headers,
       results.map((row) => ({
         ...row,
+        lastSaleDate: dates.day(row.lastSaleDate),
+        createdAt: dates.dateTime(row.createdAt),
         street: row.address?.street,
         city: row.address?.city,
         region: row.address?.region,
@@ -888,14 +895,10 @@ export class CustomerService {
       where: { businessId, customerCode: { startsWith: 'CUST-' } },
       select: { customerCode: true },
     });
-    const highestCode = customers.reduce((highest, { customerCode }) => {
-      const match = /^CUST-(\d+)$/.exec(customerCode);
-      if (!match) return highest;
-      const number = Number(match[1]);
-      return Number.isSafeInteger(number) ? Math.max(highest, number) : highest;
-    }, 0);
-
-    return `CUST-${String(highestCode + 1).padStart(5, '0')}`;
+    return nextSequentialCode(
+      customers.map(({ customerCode }) => customerCode),
+      'CUST',
+    );
   }
 
   /**

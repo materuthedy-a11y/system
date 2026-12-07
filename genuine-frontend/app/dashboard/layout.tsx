@@ -1,5 +1,7 @@
 'use client';
 
+import { rememberPage } from '@/lib/navigation/lastPage';
+import { canViewBusinessReports } from '@/lib/auth/access';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -83,6 +85,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     avatarObjectUrl.current = nextUrl;
     setAvatarUrl(nextUrl);
   }, []);
+  // Help & feedback attaches the page someone came from to a new ticket.
+  useEffect(() => { rememberPage(pathname); }, [pathname]);
   // The Account page reuses this one photo flow (picker, crop, upload, view, remove) via events,
   // so there is a single implementation. Latest handlers are read through a ref.
   const avatarActions = useRef<{ change: () => void; remove: () => void; view: () => void }>({ change: () => undefined, remove: () => undefined, view: () => undefined });
@@ -467,7 +471,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   const has = (...keys: string[]) => keys.some((key) => user.permissions.includes(key));
   const navItems: Array<{ label: string; href: string; icon: LucideIcon; active: boolean; comingSoon?: boolean }> = [
-    ...(has('reports.view') ? [{ label: 'Overview', href: '/dashboard', icon: LayoutDashboard, active: pathname === '/dashboard' }] : []),
+    ...(canViewBusinessReports(user) ? [{ label: 'Overview', href: '/dashboard', icon: LayoutDashboard, active: pathname === '/dashboard' }] : []),
     ...(has('sales.view', 'sales.create') ? [{ label: 'Sales', href: has('sales.view') ? '/dashboard/sales/invoices' : '/dashboard/sales/invoices/new', icon: ShoppingCart, active: pathname.startsWith('/dashboard/sales') }] : []),
     ...(has('products.view', 'products.create') ? [{ label: 'Products', href: has('products.view') ? '/dashboard/products' : '/dashboard/products/new', icon: Package, active: pathname.startsWith('/dashboard/products') }] : []),
     ...(has('inventory.view', 'inventory.adjust', 'inventory.transfer') ? [{ label: 'Inventory', href: has('inventory.view') ? '/dashboard/inventory' : has('inventory.adjust') ? '/dashboard/inventory/adjustments/new' : '/dashboard/inventory/transfers/new', icon: Warehouse, active: pathname.startsWith('/dashboard/inventory') }] : []),
@@ -478,7 +482,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     ...(has('collections.view') ? [{ label: 'Collections', href: '/dashboard/collections', icon: HandCoins, active: pathname.startsWith('/dashboard/collections') }] : []),
     ...(has('settings.view', 'settings.edit') ? [{ label: 'Accounting periods', href: '/dashboard/finance?tab=periods', icon: CalendarDays, active: pathname.startsWith('/dashboard/finance') && searchParams.get('tab') === 'periods' }] : []),
     ...(has('expenses.view', 'expenses.create') ? [{ label: 'Expenses', href: has('expenses.view') ? '/dashboard/expenses' : '/dashboard/expenses/new', icon: Receipt, active: pathname.startsWith('/dashboard/expenses') }] : []),
-    ...(has('reports.view') ? [{ label: 'Reports & Analytics', href: '/dashboard/reports', icon: FileBarChart2, active: pathname.startsWith('/dashboard/reports') }] : []),
+    ...(canViewBusinessReports(user) ? [{ label: 'Reports & Analytics', href: '/dashboard/reports', icon: FileBarChart2, active: pathname.startsWith('/dashboard/reports') }] : []),
     ...(has('insights.view') ? [{ label: 'Business Insights', href: '/dashboard/intelligence', icon: LineChart, active: pathname.startsWith('/dashboard/intelligence') }] : []),
     ...(has('audit.view') ? [{ label: 'Audit log', href: '/dashboard/audit', icon: ShieldCheck, active: pathname.startsWith('/dashboard/audit') }] : []),
     ...(has('settings.view', 'settings.edit') ? [{ label: 'Settings', href: '/dashboard/settings', icon: Settings2, active: pathname.startsWith('/dashboard/settings') && !pathname.startsWith('/dashboard/settings/users') && !pathname.startsWith('/dashboard/settings/roles') }] : []),
@@ -503,7 +507,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen min-w-0 bg-[var(--surface-0)] lg:flex">
       <a href="#dashboard-main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-[#20231f] focus:shadow-xl dark:focus:bg-[#20211f] dark:focus:text-white">Skip to main content</a>
       {mobileMenuOpen ? <button type="button" tabIndex={-1} aria-label="Close navigation" onClick={closeMobileMenu} className="fixed inset-0 z-30 bg-black/40 lg:hidden" /> : null}
-      <aside ref={setMobileNavRef} aria-hidden={!isDesktop && !mobileMenuOpen} role={!isDesktop && mobileMenuOpen ? 'dialog' : undefined} aria-modal={!isDesktop && mobileMenuOpen ? true : undefined} aria-label={!isDesktop && mobileMenuOpen ? 'Main navigation' : undefined} className={`fixed inset-y-0 left-0 z-40 flex w-[270px] shrink-0 flex-col overflow-hidden border-r border-amber-200/80 bg-amber-50 px-5 py-6 text-[#20231f] shadow-2xl shadow-black/10 transition-all duration-200 dark:border-white/[0.06] dark:bg-[var(--surface-1)] dark:text-[var(--text-1)] dark:shadow-black/20 lg:sticky lg:top-0 lg:h-screen lg:self-start lg:shadow-none lg:translate-x-0 ${sidebarCollapsed ? 'lg:w-[84px] lg:px-3' : 'lg:w-[270px]'} ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      <aside ref={setMobileNavRef} aria-hidden={!isDesktop && !mobileMenuOpen} role={!isDesktop && mobileMenuOpen ? 'dialog' : undefined} aria-modal={!isDesktop && mobileMenuOpen ? true : undefined} aria-label={!isDesktop && mobileMenuOpen ? 'Main navigation' : undefined} className={`fixed inset-y-0 left-0 z-40 flex w-[270px] shrink-0 flex-col overflow-hidden border-r border-amber-200/80 bg-amber-50 px-5 pt-[max(1.5rem,env(safe-area-inset-top,0px))] pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] text-[#20231f] lg:py-6 shadow-2xl shadow-black/10 transition-all duration-200 dark:border-white/[0.06] dark:bg-[var(--surface-1)] dark:text-[var(--text-1)] dark:shadow-black/20 lg:sticky lg:top-0 lg:h-screen lg:self-start lg:shadow-none lg:translate-x-0 ${sidebarCollapsed ? 'lg:w-[84px] lg:px-3' : 'lg:w-[270px]'} ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className={`flex shrink-0 items-center ${compactSidebar ? 'justify-center lg:px-0' : 'justify-between px-2'}`}>
           <Link href="/dashboard" className="flex min-w-0 items-center" aria-label="Mizania dashboard" title="Mizania dashboard">
             {compactSidebar ? <><Image src="/MIZANIA_BRAND_PACKAGE/logos/svg/symbol.svg" alt="Mizania" width={64} height={64} priority className="h-10 w-10 dark:hidden" /><Image src="/MIZANIA_BRAND_PACKAGE/logos/svg/symbol-monochrome-white.svg" alt="Mizania" width={64} height={64} priority className="hidden h-10 w-10 dark:block" /></> : <><Image src="/MIZANIA_BRAND_PACKAGE/logos/svg/wordmark-dark.svg" alt="Mizania — Rekodi, fuatilia, endelea" width={780} height={160} priority className="hidden h-auto w-[180px] dark:block" /><span className="flex min-w-0 items-center gap-2 dark:hidden"><Image src="/MIZANIA_BRAND_PACKAGE/logos/svg/symbol.svg" alt="" width={52} height={52} priority className="h-9 w-9 shrink-0" /><span className="min-w-0"><span className="block truncate text-[15px] font-extrabold tracking-tight text-[#17231e]">Mizania</span><span className="mt-0.5 block truncate text-[6px] font-bold tracking-[0.14em] text-emerald-700">REKODI · FUATILIA · ENDELEA</span></span></span></>}
@@ -558,7 +562,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="mx-auto min-w-0 w-full max-w-[1500px] flex-1">
-        <header className="sticky top-3 z-20 mx-2 mt-2 flex h-[60px] min-w-0 items-center justify-between gap-1.5 rounded-xl border border-white/70 bg-white/75 px-2.5 shadow-[0_8px_28px_rgba(24,31,44,0.12)] backdrop-blur-xl min-[390px]:mx-3 min-[390px]:mt-3 min-[390px]:h-[64px] min-[390px]:px-3 sm:mx-7 sm:gap-2 sm:px-5 lg:mx-10 dark:border-white/10 dark:bg-[#1c1f24]/70 dark:shadow-[0_8px_28px_rgba(0,0,0,0.28)]">
+        <header className="sticky top-[calc(0.75rem+env(safe-area-inset-top,0px))] z-20 mx-2 mt-2 flex h-[60px] min-w-0 items-center justify-between gap-1.5 rounded-xl border border-white/70 bg-white/75 px-2.5 shadow-[0_8px_28px_rgba(24,31,44,0.12)] backdrop-blur-xl min-[390px]:mx-3 min-[390px]:mt-3 min-[390px]:h-[64px] min-[390px]:px-3 sm:mx-7 sm:gap-2 sm:px-5 lg:mx-10 dark:border-white/10 dark:bg-[#1c1f24]/70 dark:shadow-[0_8px_28px_rgba(0,0,0,0.28)]">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button ref={mobileMenuTriggerRef} type="button" onClick={() => isDesktop ? toggleSidebar() : setMobileMenuOpen(true)} aria-label={isDesktop ? sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar' : 'Open navigation'} title={isDesktop ? sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar' : 'Open navigation'} aria-haspopup={!isDesktop ? 'dialog' : undefined} aria-expanded={!isDesktop ? mobileMenuOpen : undefined} className="inline-flex h-10 w-10 shrink-0 items-center justify-center bg-transparent text-[#4f544c] transition hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff7600] dark:bg-transparent dark:text-white/80 dark:hover:bg-transparent"><Menu size={19} /></button>
             <div className="min-w-0"><p className="truncate text-xs font-medium text-[#687368] dark:text-white/55">{pathname.startsWith('/dashboard/notifications') ? 'Workspace' : currentNavGroup}</p><p className="mt-0.5 truncate text-sm font-semibold text-[#20231f] dark:text-white">{currentNavLabel}</p></div>

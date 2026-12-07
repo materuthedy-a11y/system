@@ -10,7 +10,9 @@ import {
   Post,
   Query,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { CostVisibilityInterceptor } from '../common/interceptors/cost-visibility.interceptor';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Business } from '../common/decorators/business.decorator';
 import { UserId } from '../common/decorators/auth.decorator';
@@ -20,6 +22,7 @@ import { PermissionGuard } from '../common/guards/permission.guard';
 import {
   CreatePhysicalCountDto,
   CreateStockAdjustmentDto,
+  CloseStockTransferDto,
   CreateStockTransferDto,
   ExpiryReportDto,
   InventoryMovementReportDto,
@@ -39,6 +42,7 @@ import { InventoryService } from './inventory.service';
 @ApiBearerAuth()
 @Controller('inventory')
 @UseGuards(JwtAuthGuard, PermissionGuard)
+@UseInterceptors(CostVisibilityInterceptor)
 export class InventoryController {
   constructor(private readonly inventory: InventoryService) {}
 
@@ -210,6 +214,21 @@ export class InventoryController {
     @Body() dto: ReceiveStockTransferDto,
   ) {
     return this.inventory.receiveStockTransfer(businessId, id, userId, dto?.receivedQuantities);
+  }
+
+  @Post('transfers/:id/close')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('inventory.transfer')
+  @ApiOperation({
+    summary: 'Close a sent/partial transfer: return undelivered stock or record it as lost',
+  })
+  async closeTransfer(
+    @Business() businessId: string,
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() dto: CloseStockTransferDto,
+  ) {
+    return this.inventory.closeStockTransfer(businessId, id, userId, dto);
   }
 
   @Post('counts')

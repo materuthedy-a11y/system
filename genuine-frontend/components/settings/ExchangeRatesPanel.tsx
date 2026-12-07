@@ -1,5 +1,6 @@
 'use client';
 
+import { formatBusinessDate } from '@/lib/format/businessDate';
 import { FormEvent, useEffect, useState } from 'react';
 import { ArrowDownLeft, ArrowLeftRight, Loader2, Plus, RefreshCw } from 'lucide-react';
 import { getApiError } from '@/lib/api';
@@ -31,18 +32,15 @@ export default function ExchangeRatesPanel({ canEdit, currentBaseCurrency }: { c
   const [conversion, setConversion] = useState<ExchangeRateConversion | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
 
   async function load() {
     setLoading(true);
-    setError('');
     try {
       const result = await settingsAPI.exchangeRates();
       setBaseCurrency(result.baseCurrency);
       setRates(result.rates);
     } catch (cause) {
       const message = getApiError(cause, 'Exchange rates could not be loaded.');
-      setError(message);
       notify.error(message);
     } finally {
       setLoading(false);
@@ -54,7 +52,6 @@ export default function ExchangeRatesPanel({ canEdit, currentBaseCurrency }: { c
     event.preventDefault();
     if (!canEdit) return;
     setSaving(true);
-    setError('');
     try {
       const code = currencyCode.trim().toUpperCase();
       await settingsAPI.createExchangeRate({ currencyCode: code, rateToBase: Number(rateToBase), effectiveFrom, note: note.trim() || undefined });
@@ -65,7 +62,6 @@ export default function ExchangeRatesPanel({ canEdit, currentBaseCurrency }: { c
       await load();
     } catch (cause) {
       const message = getApiError(cause, 'Exchange rate could not be saved.');
-      setError(message);
       notify.error(message);
     } finally {
       setSaving(false);
@@ -74,14 +70,12 @@ export default function ExchangeRatesPanel({ canEdit, currentBaseCurrency }: { c
 
   async function convert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError('');
     setConversion(null);
     try {
       const result = await settingsAPI.convertCurrency({ currencyCode: currencyCode.trim().toUpperCase(), amount: Number(amount), asOf, direction });
       setConversion(result);
     } catch (cause) {
       const message = getApiError(cause, 'No exchange rate is available for that currency and date.');
-      setError(message);
       notify.error(message);
     }
   }
@@ -103,7 +97,7 @@ export default function ExchangeRatesPanel({ canEdit, currentBaseCurrency }: { c
         <label className="text-xs font-semibold">Source / note (optional)<Input disabled={!canEdit||saving} maxLength={500} className={field} value={note} onChange={(event)=>setNote(event.target.value)} placeholder="Bank quote, date or reference"/></label>
         <button className={button} disabled={!canEdit||saving}>{saving?<Loader2 size={15} className="animate-spin"/>:<Plus size={15}/>}Save rate</button>
       </form>
-      {!canEdit ? <p className="mt-3 text-xs text-amber-800 dark:text-amber-200">You can view and use rates; adding rates requires `settings.edit`.</p> : null}
+      {!canEdit ? <p className="mt-3 text-xs text-amber-800 dark:text-amber-200">You can view and use rates. Adding rates needs permission to change business settings.</p> : null}
     </section>
 
     <section className="rounded-2xl border border-[var(--border-1)] bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[var(--surface-1)]">
@@ -121,8 +115,7 @@ export default function ExchangeRatesPanel({ canEdit, currentBaseCurrency }: { c
 
     <section className="rounded-2xl border border-[var(--border-1)] bg-white p-0 shadow-sm dark:border-white/10 dark:bg-[var(--surface-1)]">
       <div className="border-b border-[#eceee8] p-4 dark:border-white/10"><h3 className="font-bold">Rate history</h3><p className="mt-1 text-xs text-[var(--text-3)] dark:text-white/60">Historical quotes remain available for their effective dates. Add a new date for a market change; old records and conversions keep their historical rate.</p></div>
-      {error ? <p role="alert" className="m-4 rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200">{error}</p> : null}
-      {loading ? <div role="status" className="flex items-center gap-2 p-6 text-sm text-[var(--text-3)]"><Loader2 size={16} className="animate-spin"/>Loading exchange rates…</div> : rates.length ? <div className="divide-y divide-[var(--border-1)] dark:divide-white/10">{rates.map((rate)=><div key={rate.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="text-sm font-bold tabular-nums">1 {rate.currencyCode} = {rate.rateToBase.toLocaleString(undefined,{maximumFractionDigits:8})} {rate.baseCurrency}</p><p className="mt-1 text-xs text-[var(--text-3)] dark:text-white/55">Effective {rate.effectiveFrom.slice(0,10)}{rate.note?` · ${rate.note}`:''}</p></div><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold uppercase text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">Manual rate</span></div>)}</div> : <div className="p-8 text-center"><p className="text-sm font-semibold">No exchange rates configured</p><p className="mt-1 text-xs text-[var(--text-3)] dark:text-white/55">Add a rate such as `1 USD = [your current market quote] {baseCurrency}`. The app does not prefill a potentially stale value.</p></div>}
+      {loading ? <div role="status" className="flex items-center gap-2 p-6 text-sm text-[var(--text-3)]"><Loader2 size={16} className="animate-spin"/>Loading exchange rates…</div> : rates.length ? <div className="divide-y divide-[var(--border-1)] dark:divide-white/10">{rates.map((rate)=><div key={rate.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="text-sm font-bold tabular-nums">1 {rate.currencyCode} = {rate.rateToBase.toLocaleString(undefined,{maximumFractionDigits:8})} {rate.baseCurrency}</p><p className="mt-1 text-xs text-[var(--text-3)] dark:text-white/55">Effective {formatBusinessDate(rate.effectiveFrom.slice(0,10))}{rate.note?` · ${rate.note}`:''}</p></div><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold uppercase text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">Manual rate</span></div>)}</div> : <div className="p-8 text-center"><p className="text-sm font-semibold">No exchange rates configured</p><p className="mt-1 text-xs text-[var(--text-3)] dark:text-white/55">Add a rate such as `1 USD = [your current market quote] {baseCurrency}`. The app does not prefill a potentially stale value.</p></div>}
     </section>
   </div>;
 }

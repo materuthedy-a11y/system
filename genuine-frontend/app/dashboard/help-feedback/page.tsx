@@ -1,7 +1,7 @@
 'use client';
 
+import { lastVisitedPage, takeHelpDraft } from '@/lib/navigation/lastPage';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { usePathname } from 'next/navigation';
 import {
   AlertCircle,
   ArrowLeft,
@@ -76,7 +76,6 @@ function relativeDate(value: string) {
 
 export default function HelpFeedbackPage() {
   const user = useAuthStore((state) => state.user);
-  const pathname = usePathname();
   const canManageInbox = user?.permissions.includes('settings.edit') ?? false;
   const [category, setCategory] = useState<FeedbackCategory>('BUG');
   const [priority, setPriority] = useState<FeedbackPriority>('NORMAL');
@@ -102,6 +101,21 @@ export default function HelpFeedbackPage() {
   const [messages, setMessages] = useState<FeedbackMessage[]>([]);
   const [newConversationOpen, setNewConversationOpen] = useState(false);
   const messagesViewport = useRef<HTMLDivElement>(null);
+  // A notification links here with ?ticket=<id>: open that conversation.
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get('ticket');
+    if (requested) setSelectedId(requested);
+  }, []);
+  // Ask ("Send to Help desk" on an unhelpful answer) hands over a prepared question.
+  useEffect(() => {
+    const draft = takeHelpDraft();
+    if (!draft) return;
+    setCategory('QUESTION');
+    setSubject(draft.subject.slice(0, 120));
+    setMessage(draft.message.slice(0, 5000));
+    setPageContext((draft.pagePath || lastVisitedPage()).slice(0, 200));
+    setNewConversationOpen(true);
+  }, []);
   const stickToLatestMessage = useRef(true);
 
   const conversations = useMemo(
@@ -110,7 +124,7 @@ export default function HelpFeedbackPage() {
   );
   const filteredConversations = useMemo(() => conversations.filter((item) => {
     const query = listSearch.trim().toLowerCase();
-    const matchesSearch = !query || [item.subject, item.message, item.category, ticketNumber(item.id), isInboxItem(item) ? item.submitterName : ''].some((value) => value.toLowerCase().includes(query));
+    const matchesSearch = !query || [item.subject, item.message, item.category, ticketLabel(item), isInboxItem(item) ? item.submitterName : ''].some((value) => value.toLowerCase().includes(query));
     return matchesSearch && (statusFilter === 'ALL' || item.status === statusFilter) && (priorityFilter === 'ALL' || item.priority === priorityFilter);
   }), [conversations, listSearch, statusFilter, priorityFilter]);
   const selected = conversations.find((item) => item.id === selectedId) ?? null;
@@ -208,6 +222,11 @@ export default function HelpFeedbackPage() {
     }
   }, [messages, selectedId]);
 
+  function openNewTicket() {
+    setPageContext((current) => current || lastVisitedPage());
+    setNewConversationOpen(true);
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
@@ -217,7 +236,7 @@ export default function HelpFeedbackPage() {
         priority,
         subject: subject.trim(),
         message: message.trim(),
-        pagePath: pageContext.trim() || pathname || undefined,
+        pagePath: pageContext.trim() || undefined,
       });
       setSubject('');
       setMessage('');
@@ -294,9 +313,9 @@ export default function HelpFeedbackPage() {
     }
   }
 
-  async function copyTicketNumber(id: string) {
+  async function copyTicketNumber(item: FeedbackSubmission) {
     try {
-      await navigator.clipboard.writeText(ticketNumber(id));
+      await navigator.clipboard.writeText(ticketLabel(item));
       notify.success('Ticket number copied.');
     } catch {
       notify.error('Could not copy the ticket number.');
@@ -310,7 +329,7 @@ export default function HelpFeedbackPage() {
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-amber-200/70 text-amber-900 dark:bg-[#352c1a] dark:text-[#f5cc72]"><LifeBuoy size={22} /></span>
           <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--accent-strong)] dark:text-[var(--accent)]">Workspace support</p><h1 className="ui-page-title mt-1">Help desk</h1><p className="mt-1.5 max-w-2xl text-sm leading-6 text-[var(--text-3)]">{canManageInbox ? 'Manage help requests from team members in this workspace.' : 'Create a ticket and get a reply from your business administrator. This inbox is private to your workspace.'}</p></div>
         </div>
-        <button type="button" onClick={() => setNewConversationOpen(true)} className="feedback-primary inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--brand-charcoal)] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#343632] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] dark:bg-[#ffad66] dark:text-white dark:hover:bg-[#ffc28f]"><Plus size={17} />New ticket</button>
+        <button type="button" onClick={openNewTicket} className="feedback-primary inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--brand-charcoal)] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#343632] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] dark:bg-[#ffad66] dark:text-white dark:hover:bg-[#ffc28f]"><Plus size={17} />New ticket</button>
       </header>
 
       {newConversationOpen ? (
@@ -335,7 +354,7 @@ export default function HelpFeedbackPage() {
               <Textarea required maxLength={5000} rows={4} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Describe the issue or ask your question…" className="mt-1.5 w-full resize-y rounded-xl border border-[var(--border-2)] bg-white px-3 py-2.5 text-sm outline-none focus:border-[var(--accent-strong)] dark:bg-[var(--surface-0)] dark:text-[var(--text-1)] dark:focus:border-[var(--accent)]" />
               <span className="mt-1 block text-right text-xs text-[var(--text-3)]">{message.length}/5000</span>
             </label>
-            <label className="text-sm font-medium text-[var(--text-1)] lg:col-span-2">Affected page or feature <span className="font-normal text-[var(--text-3)]">(optional · current page is attached if left blank)</span>
+            <label className="text-sm font-medium text-[var(--text-1)] lg:col-span-2">Affected page or feature <span className="font-normal text-[var(--text-3)]">(optional · filled with the page you came from)</span>
               <Input maxLength={200} value={pageContext} onChange={(event) => setPageContext(event.target.value)} placeholder="e.g. Purchases → New purchase order" className="mt-1.5 min-h-11 w-full rounded-xl border border-[var(--border-2)] bg-white px-3 text-sm outline-none focus:border-[var(--accent-strong)] dark:bg-[var(--surface-0)] dark:text-[var(--text-1)] dark:focus:border-[var(--accent)]" />
             </label>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between lg:col-span-2">
@@ -370,11 +389,11 @@ export default function HelpFeedbackPage() {
                 <button type="button" onClick={() => { stickToLatestMessage.current = true; setSelectedId(item.id); }} className={`w-full rounded-2xl p-3.5 text-left transition ${selectedId === item.id ? 'bg-[#f1f5dc] ring-1 ring-[#dce7a7] dark:bg-[#252b1a] dark:ring-[#414a24]' : 'hover:bg-[var(--surface-2)]'}`}>
                   <div className="flex items-start justify-between gap-2"><div className="flex min-w-0 items-center gap-2"><CategoryIcon category={item.category} /><span className="truncate text-sm font-semibold text-[var(--text-1)]">{item.subject}</span></div><ChevronRight size={15} className={`mt-0.5 shrink-0 text-[var(--text-3)] transition ${selectedId === item.id ? 'translate-x-0.5 text-[var(--accent-strong)]' : ''}`} /></div>
                   <div className="mt-2 flex items-center justify-between gap-2"><span className="truncate text-xs text-[var(--text-3)]">{canManageInbox && isInboxItem(item) ? `${item.submitterName} · ${item.assignedTo ? `${item.assignedTo.firstName} ${item.assignedTo.lastName}` : 'Unassigned'}` : categoryLabels[item.category]}</span><span className="shrink-0 text-xs text-[var(--text-3)]">{relativeDate(item.updatedAt)}</span></div>
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5"><StatusBadge status={item.status} /><PriorityBadge priority={item.priority} /><span className="font-mono text-xs text-[var(--text-3)]">{ticketNumber(item.id)}</span></div>
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5"><StatusBadge status={item.status} /><PriorityBadge priority={item.priority} /><span className="font-mono text-xs text-[var(--text-3)]">{ticketLabel(item)}</span></div>
                 </button>
               </li>)}
             </ul>
-          ) : <div className="px-5 py-8 sm:px-6 sm:py-10"><EmptyState title={conversations.length ? 'No matching tickets' : 'No tickets yet'} description={conversations.length ? 'Try changing your search or filters.' : 'Create a ticket and follow replies here.'} action={!conversations.length ? <button type="button" onClick={() => setNewConversationOpen(true)} className="inline-flex min-h-10 items-center rounded-lg bg-[var(--brand-charcoal)] px-4 text-xs font-bold text-white transition hover:bg-[#343632] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] dark:bg-[#ffad66] dark:text-[var(--text-1)]">Create your first ticket</button> : undefined} /></div>}
+          ) : <div className="px-5 py-8 sm:px-6 sm:py-10"><EmptyState title={conversations.length ? 'No matching tickets' : 'No tickets yet'} description={conversations.length ? 'Try changing your search or filters.' : 'Create a ticket and follow replies here.'} action={!conversations.length ? <button type="button" onClick={openNewTicket} className="inline-flex min-h-10 items-center rounded-lg bg-[var(--brand-charcoal)] px-4 text-xs font-bold text-white transition hover:bg-[#343632] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] dark:bg-[#ffad66] dark:text-[var(--text-1)]">Create your first ticket</button> : undefined} /></div>}
         </aside>
 
         <div className={`flex min-h-0 min-w-0 flex-col ${!selectedId ? 'hidden lg:flex' : ''}`}>
@@ -387,15 +406,15 @@ export default function HelpFeedbackPage() {
                     <h2 className="min-w-0 flex-[1_1_100%] break-words text-base font-semibold leading-5 text-[var(--text-1)] [overflow-wrap:anywhere] sm:flex-initial">{selected.subject}</h2>
                     <StatusBadge status={selected.status} /><PriorityBadge priority={selected.priority} />
                   </div>
-                  <p className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-3)]"><span>{categoryLabels[selected.category]} · Started {formatDate(selected.createdAt)}</span><button type="button" onClick={() => void copyTicketNumber(selected.id)} className="inline-flex items-center gap-1 font-mono font-semibold text-[#7b4a00] hover:underline dark:text-[#ffca80]" title="Copy ticket number"><Copy size={12}/>{ticketNumber(selected.id)}</button></p>
+                  <p className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-3)]"><span>{categoryLabels[selected.category]} · Started {formatDate(selected.createdAt)}</span><button type="button" onClick={() => void copyTicketNumber(selected)} className="inline-flex items-center gap-1 font-mono font-semibold text-[#7b4a00] hover:underline dark:text-[#ffca80]" title="Copy ticket number"><Copy size={12}/>{ticketLabel(selected)}</button></p>
                 </div>
               </div>
-              {canManageInbox ? <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-                {isInboxItem(selected) ? <span className="col-span-2 min-w-0 break-words text-xs leading-5 text-[var(--text-3)] sm:col-span-1 sm:truncate">{selected.submitterName} · {selected.submitterEmail}</span> : <span className="hidden sm:block" />}
-                <div className="col-span-2 grid min-w-0 grid-cols-2 gap-2 sm:col-span-1 sm:flex sm:flex-wrap sm:justify-end">
-                  <label className="sr-only" htmlFor="conversation-status">Ticket status</label><Select id="conversation-status" value={selected.status} disabled={updatingId === selected.id} onChange={(event) => void changeStatus(selected.id, event.target.value)} className={`min-h-10 min-w-0 w-full rounded-xl border px-2 text-xs font-semibold disabled:opacity-60 sm:w-auto sm:px-2.5 ${statusStyles[selected.status]}`}><option value="OPEN">Open</option><option value="IN_PROGRESS">In progress</option><option value="WAITING_ON_USER">Waiting for user</option><option value="RESOLVED">Resolved</option><option value="CLOSED">Closed</option></Select>
-                  <label className="sr-only" htmlFor="ticket-priority">Ticket priority</label><Select id="ticket-priority" value={selected.priority} disabled={updatingId === selected.id} onChange={(event) => void changePriority(selected.id, event.target.value)} className={`min-h-10 min-w-0 w-full rounded-xl border-0 px-2 text-xs font-semibold disabled:opacity-60 sm:w-auto sm:px-2.5 ${priorityStyles[selected.priority]}`}><option value="LOW">Low</option><option value="NORMAL">Normal</option><option value="HIGH">High</option><option value="URGENT">Urgent</option></Select>
-                  <label className="sr-only" htmlFor="ticket-assignee">Assigned agent</label><Select id="ticket-assignee" value={selected.assignedToId || ''} disabled={updatingId === selected.id} onChange={(event) => void changeAssignee(selected.id, event.target.value)} className="col-span-2 min-h-10 min-w-0 w-full rounded-xl border border-[var(--border-2)] bg-white px-2.5 text-xs font-semibold sm:col-span-1 sm:w-auto sm:max-w-52 dark:bg-[var(--surface-0)] dark:text-white"><option value="">Unassigned</option>{agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.firstName} {agent.lastName}</option>)}</Select>
+              {canManageInbox ? <div className="min-w-0 space-y-2">
+                {isInboxItem(selected) ? <p className="min-w-0 break-words text-xs leading-5 text-[var(--text-3)]">Opened by <span className="font-semibold text-[var(--text-2)]">{selected.submitterName}</span> · {selected.submitterEmail}</p> : null}
+                <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3">
+                  <label className="min-w-0 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)]">Status<Select id="conversation-status" aria-label="Ticket status" value={selected.status} disabled={updatingId === selected.id} onChange={(event) => void changeStatus(selected.id, event.target.value)} className="mt-1 min-h-10 w-full rounded-xl text-xs font-semibold normal-case tracking-normal disabled:opacity-60"><option value="OPEN">Open</option><option value="IN_PROGRESS">In progress</option><option value="WAITING_ON_USER">Waiting for user</option><option value="RESOLVED">Resolved</option><option value="CLOSED">Closed</option></Select></label>
+                  <label className="min-w-0 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)]">Priority<Select id="ticket-priority" aria-label="Ticket priority" value={selected.priority} disabled={updatingId === selected.id} onChange={(event) => void changePriority(selected.id, event.target.value)} className="mt-1 min-h-10 w-full rounded-xl text-xs font-semibold normal-case tracking-normal disabled:opacity-60"><option value="LOW">Low</option><option value="NORMAL">Normal</option><option value="HIGH">High</option><option value="URGENT">Urgent</option></Select></label>
+                  <label className="col-span-2 min-w-0 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-3)] sm:col-span-1">Assigned to<Select id="ticket-assignee" aria-label="Assigned agent" value={selected.assignedToId || ''} disabled={updatingId === selected.id} onChange={(event) => void changeAssignee(selected.id, event.target.value)} className="mt-1 min-h-10 w-full rounded-xl text-xs font-semibold normal-case tracking-normal disabled:opacity-60"><option value="">Unassigned</option>{agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.firstName} {agent.lastName}</option>)}</Select></label>
                 </div>
               </div> : null}
             </header>
@@ -409,7 +428,7 @@ export default function HelpFeedbackPage() {
               {loadingThread ? <div className="flex h-40 items-center justify-center text-sm text-[var(--text-3)]"><Loader2 size={17} className="mr-2 animate-spin" />Loading messages…</div> : (
                 <div className="mx-auto max-w-3xl space-y-5">
                   {messages.map((item) => {
-                    const ownMessage = item.senderType === (canManageInbox ? 'ADMIN' : 'USER');
+                    const ownMessage = item.isMine;
                     return <article key={item.id} className={`flex items-end gap-2.5 ${ownMessage ? 'justify-end' : 'justify-start'}`}>
                       {!ownMessage ? <Avatar admin={item.senderType === 'ADMIN'} name={item.senderName} /> : null}
                       <div className={`max-w-[min(88%,620px)] ${ownMessage ? 'items-end' : 'items-start'}`}>
@@ -425,6 +444,13 @@ export default function HelpFeedbackPage() {
               )}
             </div>
 
+            {selected.status === 'CLOSED' ? (
+              <div className="border-t border-[var(--border-1)] bg-white p-4 text-center sm:px-6 sm:py-5 dark:border-[var(--border-2)] dark:bg-[var(--surface-1)]">
+                <p className="text-sm font-semibold text-[var(--text-1)]">This ticket is closed.</p>
+                <p className="mt-1 text-xs text-[var(--text-3)]">Replies are no longer accepted. Open a new ticket if you still need help.</p>
+                <button type="button" onClick={openNewTicket} className="feedback-primary mt-3 inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--brand-charcoal)] px-4 text-sm font-semibold text-white dark:bg-[var(--accent)] dark:text-[#1a1a12]"><Plus size={16} />New ticket</button>
+              </div>
+            ) : (
             <form onSubmit={handleReply} className="border-t border-[var(--border-1)] bg-white p-4 sm:px-6 sm:py-5 dark:border-[var(--border-2)] dark:bg-[var(--surface-1)]">
               <label htmlFor="reply-message" className="sr-only">Write a reply</label>
               <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-[var(--border-2)] bg-[var(--surface-2)] p-2 focus-within:border-[#9eb22d] focus-within:ring-2 focus-within:ring-[var(--accent)]/25 dark:bg-[var(--surface-0)] dark:focus-within:border-[var(--accent-strong)]">
@@ -433,12 +459,13 @@ export default function HelpFeedbackPage() {
               </div>
               <div className="mx-auto mt-2 flex max-w-3xl items-center justify-between gap-2 px-1"><p className="flex items-center gap-1.5 text-xs text-[var(--text-3)]"><Clock3 size={12} />Messages refresh automatically</p><span className="text-xs text-[var(--text-3)]">{reply.length}/5000</span></div>
             </form>
+            )}
           </> : (
             <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
               <span className="grid h-16 w-16 place-items-center rounded-3xl bg-[#f1f5dc] text-[var(--accent-strong)] dark:bg-[#252b1a] dark:text-[var(--accent)]"><MessageCircle size={27} /></span>
               <h2 className="mt-5 text-lg font-semibold text-[var(--text-1)]">{loading ? 'Loading your inbox…' : 'Your support conversations'}</h2>
               <p className="mt-2 max-w-sm text-sm leading-6 text-[var(--text-3)]">{loading ? 'Please wait while we fetch your messages.' : 'Choose a conversation on the left, or start a new one. Admin replies will appear right here.'}</p>
-              {!loading && !conversations.length ? <button type="button" onClick={() => setNewConversationOpen(true)} className="feedback-primary mt-5 inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--brand-charcoal)] px-4 text-sm font-semibold text-white dark:bg-[#ffad66] dark:text-white"><Plus size={16} />Start a conversation</button> : null}
+              {!loading && !conversations.length ? <button type="button" onClick={openNewTicket} className="feedback-primary mt-5 inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--brand-charcoal)] px-4 text-sm font-semibold text-white dark:bg-[#ffad66] dark:text-white"><Plus size={16} />Start a conversation</button> : null}
             </div>
           )}
         </div>
@@ -457,8 +484,9 @@ function isFeedbackPriority(value: string): value is FeedbackPriority {
   return value === 'LOW' || value === 'NORMAL' || value === 'HIGH' || value === 'URGENT';
 }
 
-function ticketNumber(id: string) {
-  return `HD-${id.slice(-10).toUpperCase()}`;
+/** The stored ticket number; tickets always get one, so the fallback is only a safety net. */
+function ticketLabel(item: Pick<FeedbackSubmission, 'ticketNumber'>) {
+  return item.ticketNumber || 'New ticket';
 }
 
 function isInboxItem(item: FeedbackSubmission | FeedbackInboxItem): item is FeedbackInboxItem {

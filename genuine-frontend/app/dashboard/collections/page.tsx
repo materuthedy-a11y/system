@@ -57,7 +57,7 @@ export default function CollectionsPage() {
     {tab === 'debtors' && <DebtorsTab canManage={canManage} onOpen={openDetail} />}
     {tab === 'recommendations' && <RecommendationsTab canManage={canManage} onSent={() => {}} />}
     {tab === 'history' && <HistoryTab />}
-    {tab === 'settings' && (canConfigure ? <SettingsTab /> : <p className="text-sm text-[var(--text-3)]">You need the collections.configure permission to manage reminder schedules.</p>)}
+    {tab === 'settings' && (canConfigure ? <SettingsTab /> : <p className="text-sm text-[var(--text-3)]">You need permission to configure collections to manage reminder schedules.</p>)}
 
     {detailLoading ? <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30"><Loader2 className="animate-spin text-white" size={28} /></div> : null}
     {detail ? <DebtorDetailModal detail={detail} canManage={canManage} onClose={() => setDetail(null)} onChanged={() => openDetail(detail.customerId)} /> : null}

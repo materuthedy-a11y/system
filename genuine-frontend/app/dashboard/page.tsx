@@ -1,5 +1,6 @@
 'use client';
 
+import { canViewBusinessReports } from '@/lib/auth/access';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -120,7 +121,7 @@ export default function DashboardPage() {
   // does not reload every panel when nothing actually changed.
   const permissionsKey = (user?.permissions ?? EMPTY_PERMISSIONS).join('|');
   const permissions = useMemo(() => (permissionsKey ? permissionsKey.split('|') : EMPTY_PERMISSIONS), [permissionsKey]);
-  const canViewReports = permissions.includes('reports.view');
+  const canViewReports = canViewBusinessReports(user);
   const canViewInventory = permissions.includes('inventory.view');
   const canViewProducts = permissions.includes('products.view');
 

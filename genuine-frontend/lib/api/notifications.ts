@@ -1,6 +1,6 @@
 import { apiClient, unwrap } from '@/lib/api';
 
-export type NotificationEventType = 'PAYMENT_RECEIVED' | 'INVOICE_CREATED' | 'PAYMENT_DUE' | 'LOW_STOCK' | 'PURCHASE_ORDER_APPROVED' | 'SALES_INVOICE_ISSUED' | 'EXPENSE_APPROVED' | 'REPORT_GENERATED';
+export type NotificationEventType = 'PAYMENT_RECEIVED' | 'INVOICE_CREATED' | 'PAYMENT_DUE' | 'LOW_STOCK' | 'PURCHASE_ORDER_APPROVED' | 'SALES_INVOICE_ISSUED' | 'EXPENSE_APPROVED' | 'REPORT_GENERATED' | 'SUPPORT_TICKET_CREATED' | 'SUPPORT_TICKET_UPDATED';
 export type NotificationType = 'EMAIL' | 'SMS' | 'IN_APP';
 export interface InboxNotification {
   id: string;
@@ -37,6 +37,7 @@ export const notificationEventLabels: Record<NotificationEventType, string> = {
   PAYMENT_RECEIVED: 'Payment received', INVOICE_CREATED: 'Invoice created', PAYMENT_DUE: 'Payment due',
   LOW_STOCK: 'Low stock', PURCHASE_ORDER_APPROVED: 'Purchase order approved',
   SALES_INVOICE_ISSUED: 'Sales invoice issued', EXPENSE_APPROVED: 'Expense approved', REPORT_GENERATED: 'Report generated',
+  SUPPORT_TICKET_CREATED: 'New help desk ticket', SUPPORT_TICKET_UPDATED: 'Help desk ticket update',
 };
 export const notificationEventLabel = (eventType: NotificationEventType | 'PASSWORD_RESET' | 'SMS_TEST' | string) =>
   eventType === 'SMS_TEST'
@@ -49,18 +50,20 @@ export const notificationEventLabel = (eventType: NotificationEventType | 'PASSW
 
 // Exact reference types only (a substring match sent e.g. "SalesReturn" to an invoice URL).
 // Each route is linked only when the viewer may open it; otherwise the entry stays plain text.
-const notificationRoutes: Record<string, { path: string; permission: string }> = {
+// `permission` absent = everyone may open it (the page itself checks access to the record).
+const notificationRoutes: Record<string, { path: string; permission?: string }> = {
   SalesInvoice: { path: '/dashboard/sales/invoices/', permission: 'sales.view' },
   PurchaseOrder: { path: '/dashboard/purchases/orders/', permission: 'purchases.view' },
   Expense: { path: '/dashboard/expenses/', permission: 'expenses.view' },
   Product: { path: '/dashboard/products/', permission: 'products.view' },
   Payment: { path: '/dashboard/finance/payments/', permission: 'payments.view' },
+  FeedbackSubmission: { path: '/dashboard/help-feedback?ticket=' },
 };
 
 export function notificationHref(entry: InboxNotification, permissions: string[]) {
   const id = entry.referenceId;
   const route = entry.referenceType ? notificationRoutes[entry.referenceType] : undefined;
-  if (!id || !route || !permissions.includes(route.permission)) return null;
+  if (!id || !route || (route.permission && !permissions.includes(route.permission))) return null;
   return `${route.path}${encodeURIComponent(id)}`;
 }
 

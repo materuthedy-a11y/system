@@ -17,6 +17,9 @@ const ACTIONS: Record<string, string> = {
   export: 'export',
   import: 'import',
   manage: 'manage',
+  cost: 'see costs and margins of',
+  adjust: 'adjust',
+  transfer: 'transfer',
 };
 
 const SUBJECTS: Record<string, string> = {
@@ -36,6 +39,9 @@ const SUBJECTS: Record<string, string> = {
   finance: 'finance',
   notifications: 'notifications',
   copilot: 'the assistant',
+  insights: 'business insights',
+  collections: 'collections',
+  audit: 'the audit log',
 };
 
 export function permissionDeniedMessage(keys: string[]): string {

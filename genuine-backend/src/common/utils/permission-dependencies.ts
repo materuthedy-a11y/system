@@ -8,6 +8,7 @@
 export const PERMISSION_DEPENDENCIES: Readonly<Record<string, readonly string[]>> = {
   'products.edit': ['products.view'],
   'products.delete': ['products.view'],
+  'products.cost': ['products.view'],
   'suppliers.edit': ['suppliers.view'],
   'suppliers.delete': ['suppliers.view'],
   'customers.edit': ['customers.view'],

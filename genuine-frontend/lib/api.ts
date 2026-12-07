@@ -44,6 +44,8 @@ export interface AuthUser {
   roles: string[];
   permissions: string[];
   avatar?: string | null;
+  /** Access to every location (business-wide reports). Missing on older sessions = unknown. */
+  businessWideAccess?: boolean;
 }
 
 export interface ActiveAuthSession {

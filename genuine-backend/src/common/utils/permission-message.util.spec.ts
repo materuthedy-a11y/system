@@ -10,6 +10,15 @@ describe('permissionDeniedMessage', () => {
     );
   });
 
+  it('names inventory adjust and transfer actions', () => {
+    expect(permissionDeniedMessage(['inventory.transfer'])).toBe(
+      'Your account is not allowed to transfer inventory. Ask your administrator for access.',
+    );
+    expect(permissionDeniedMessage(['inventory.adjust'])).toBe(
+      'Your account is not allowed to adjust inventory. Ask your administrator for access.',
+    );
+  });
+
   it('falls back to a generic sentence for unknown keys', () => {
     expect(permissionDeniedMessage(['x.y'])).toBe(
       'Your account is not allowed to do this. Ask your administrator for access.',

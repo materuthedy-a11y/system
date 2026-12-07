@@ -8,20 +8,32 @@ import {
   Min,
   Max,
   MaxLength,
+  MinLength,
+  IsEmail,
+  IsIn,
+  ValidateIf,
 } from 'class-validator';
+import { ContactPhone } from '../../common/validators/phone';
+import { IsTimeZone } from '../../common/validators/time-zone';
 import { Transform } from 'class-transformer';
 
 export class UpdateBusinessProfileDto {
   @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
+  @MinLength(2, { message: 'Business name must be at least 2 characters' })
+  @MaxLength(120, { message: 'Business name must be at most 120 characters' })
   name?: string;
 
+  /** Empty string clears the number. */
   @IsOptional()
-  @IsString()
+  @ValidateIf((_, value) => value !== '')
+  @ContactPhone()
   phone?: string;
 
   @IsOptional()
-  @IsString()
+  @ValidateIf((_, value) => value !== '')
+  @ContactPhone()
   phone2?: string;
 
   @IsOptional()
@@ -49,15 +61,19 @@ export class UpdateBusinessProfileDto {
   taxId?: string;
 
   @IsOptional()
-  @IsString()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsTimeZone()
   timezone?: string;
 
   @IsOptional()
-  @IsString()
+  @IsIn(['en', 'sw'], { message: 'Language must be English or Swahili' })
   language?: string;
 
+  /** Empty string clears the email. */
   @IsOptional()
-  @IsString()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
+  @ValidateIf((_, value) => value !== '')
+  @IsEmail({}, { message: 'Enter a valid email address' })
   email?: string;
 
   @IsOptional()
@@ -73,7 +89,10 @@ export class UpdateBusinessProfileDto {
   description?: string;
 
   @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
+  @MinLength(2, { message: 'Business name must be at least 2 characters' })
+  @MaxLength(120, { message: 'Business name must be at most 120 characters' })
   businessName?: string;
 
   @IsOptional()
@@ -93,7 +112,9 @@ export class UpdateBusinessProfileDto {
   logoUrl?: string | null;
 
   @IsOptional()
-  @IsString()
+  @IsIn(['CALENDAR', 'JULY', 'APRIL'], {
+    message: 'Financial year must start in January (calendar), April or July',
+  })
   financialYear?: string;
 
   @IsOptional()

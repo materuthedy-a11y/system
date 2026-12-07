@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import Image from 'next/image';
 import { useBusinessProfileStore } from '@/store/businessProfileStore';
 import { Loader2, Send, X } from 'lucide-react';
-import { copilotAPI, type ChatMessage, type ChatResult } from '@/lib/api/copilot';
+import { copilotAPI, type AnswerFeedback, type ChatMessage, type ChatResult } from '@/lib/api/copilot';
 import { getApiError } from '@/lib/api';
 import { notify } from '@/components/ui/AppToaster';
 import { AssistantResponse } from './ChatMessageContent';
@@ -42,10 +43,11 @@ function readSavedPosition(): Point | null {
 function savePosition(point: Point) {
   try { window.localStorage.setItem(POSITION_KEY, JSON.stringify(point)); } catch { /* storage unavailable: position lasts for this visit */ }
 }
-type UiMessage = ChatMessage & Partial<Pick<ChatResult, 'sources' | 'followUps' | 'dataPeriod' | 'facts'>>;
+type UiMessage = ChatMessage & Partial<Pick<ChatResult, 'sources' | 'followUps' | 'dataPeriod' | 'facts' | 'links' | 'citations' | 'messageId'>> & { feedback?: AnswerFeedback | null };
 
 export function FloatingUliza() {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
   const [messages, setMessages] = useState<UiMessage[]>([]);
   const [input, setInput] = useState('');
   const [files, setFiles] = useState<File[]>([]);
@@ -159,7 +161,7 @@ export function FloatingUliza() {
     setMessages((m) => [...m, { role: 'user', content: message }]);
     setLoading(true);
     try {
-      const res = await copilotAPI.chat(message, history, files, convId);
+      const res = await copilotAPI.chat(message, history, files, convId, pathname || undefined);
       const { answer, ...metadata } = res;
       setMessages((m) => [...m, { role: 'assistant', content: answer, ...metadata }]);
       if (res.conversationId) setConvId(res.conversationId);
@@ -170,6 +172,9 @@ export function FloatingUliza() {
       setLoading(false);
     }
   };
+
+  // The Ask page is the full version of this panel; a second button there would cover its input.
+  if (pathname?.startsWith('/dashboard/uliza')) return null;
 
   return (
     <>
@@ -186,7 +191,7 @@ export function FloatingUliza() {
         aria-expanded={open}
         title="Ask — drag to move (Alt + arrow keys)"
         style={position ? { left: position.x, top: position.y, right: 'auto', bottom: 'auto' } : undefined}
-        className={`fixed z-[87] grid h-12 w-12 touch-none select-none place-items-center rounded-full bg-emerald-800 text-white shadow-lg shadow-emerald-900/25 transition-[background-color,transform] hover:scale-105 hover:bg-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500 ${position ? '' : 'bottom-4 right-4 sm:bottom-5 sm:right-5'} ${drag.current?.moved ? 'cursor-grabbing' : 'cursor-grab'}`}
+        className={`fixed z-[87] grid h-12 w-12 touch-none select-none place-items-center rounded-full bg-emerald-800 text-white shadow-lg shadow-emerald-900/25 transition-[background-color,transform] hover:scale-105 hover:bg-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500 ${position ? '' : 'bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] right-[calc(1rem+env(safe-area-inset-right,0px))] sm:bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:right-5'} ${drag.current?.moved ? 'cursor-grabbing' : 'cursor-grab'}`}
       >
         {open ? <X size={18} /> : <AskAvatar logoUrl={brand?.logoUrl} name={brand?.name} size={20} />}
         {!open && (
@@ -203,7 +208,7 @@ export function FloatingUliza() {
           role="dialog"
           aria-label="Ask assistant"
           style={panelStyle()}
-          className="fixed bottom-20 right-4 z-[87] flex h-[min(640px,75vh)] w-[min(400px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-[#e1e6dd] bg-white shadow-2xl dark:border-white/10 dark:bg-[var(--surface-1)] sm:bottom-20 sm:right-5"
+          className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] right-[calc(1rem+env(safe-area-inset-right,0px))] z-[87] flex h-[min(640px,calc(100dvh-7rem-env(safe-area-inset-bottom,0px)-env(safe-area-inset-top,0px)))] w-[min(400px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-[#e1e6dd] bg-white shadow-2xl dark:border-white/10 dark:bg-[var(--surface-1)] sm:bottom-20 sm:right-5"
         >
           <header className="flex items-center justify-between gap-2 border-b border-[var(--border-1)] px-4 py-3 dark:border-white/10">
             <div className="flex items-center gap-2.5">
@@ -224,7 +229,7 @@ export function FloatingUliza() {
                 </button>
               )}
               <Link href="/dashboard/uliza" onClick={() => setOpen(false)}
-                className="rounded-lg px-2 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-white/10">
+                className="rounded-lg px-2 py-1 text-xs font-semibold text-[var(--accent-strong)] hover:bg-[var(--accent-soft)] dark:hover:bg-white/10">
                 Full page
               </Link>
             </div>
@@ -242,7 +247,7 @@ export function FloatingUliza() {
                 <div className="flex flex-wrap justify-center gap-1.5">
                   {suggestions.slice(0, 4).map((s) => (
                     <button key={s} type="button" onClick={() => void send(s)}
-                      className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:border-white/15 dark:bg-white/5 dark:text-emerald-200">
+                      className="rounded-full border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent-strong)] transition hover:border-[var(--accent)]">
                       {s}
                     </button>
                   ))}
@@ -253,8 +258,8 @@ export function FloatingUliza() {
               <div key={i} className={`flex min-w-0 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 <div className={`min-w-0 max-w-[92%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed sm:max-w-[85%] ${
                   m.role === 'user'
-                    ? 'whitespace-pre-wrap bg-emerald-800 text-white dark:bg-emerald-700'
-                    : 'border border-[var(--border-1)] bg-[var(--surface-2)] text-[var(--text-1)] dark:border-white/10 dark:bg-white/[0.05] dark:text-white/90'
+                    ? 'whitespace-pre-wrap bg-[var(--brand-charcoal)] text-white shadow-sm dark:bg-white/[0.12]'
+                    : 'w-full border border-[var(--border-1)] bg-white text-[var(--text-1)] shadow-[0_1px_3px_rgba(20,23,19,0.06)] dark:border-white/10 dark:bg-white/[0.04] dark:text-white/90'
                 }`}>
                   {m.role === 'assistant' ? (
                     <AssistantResponse
@@ -263,7 +268,14 @@ export function FloatingUliza() {
                       sources={m.sources}
                       dataPeriod={m.dataPeriod}
                       followUps={m.followUps}
+                      links={m.links}
+                      citations={m.citations}
+                      messageId={m.messageId}
+                      feedback={m.feedback}
+                      question={messages[i - 1]?.role === 'user' ? messages[i - 1].content : undefined}
+                      page={pathname || undefined}
                       onFollowUp={(question) => void send(question)}
+                      onNavigate={() => setOpen(false)}
                     />
                   ) : m.content}
                 </div>
@@ -272,7 +284,7 @@ export function FloatingUliza() {
             {loading && (
               <div className="flex justify-start">
                 <div className="flex items-center gap-2 rounded-2xl border border-[var(--border-1)] bg-[var(--surface-2)] px-3.5 py-2 text-[13px] text-[var(--text-3)] dark:border-white/10 dark:bg-white/[0.05] dark:text-white/55">
-                  <Loader2 size={14} className="animate-spin" /> Looking up your data…
+                  <Loader2 size={14} className="animate-spin" /> Checking the guide and your records…
                 </div>
               </div>
             )}
@@ -288,10 +300,10 @@ export function FloatingUliza() {
                 placeholder="Ask anything…"
                 aria-label="Message Ask"
                 maxLength={2000}
-                className="min-h-10 flex-1 rounded-xl border border-[#d9dfd5] bg-white px-3 text-[13px] outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/20 dark:border-white/10 dark:bg-[#111310] dark:text-white"
+                className="min-h-10 flex-1 rounded-xl border border-[#d9dfd5] bg-white px-3 text-[13px] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/20 dark:border-white/10 dark:bg-[#111310] dark:text-white"
               />
               <button type="submit" disabled={loading || (!input.trim() && !files.length)} aria-label="Send"
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-800 text-white disabled:opacity-40 dark:bg-emerald-700">
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--accent)] text-[var(--on-accent)] transition hover:brightness-95 disabled:opacity-40">
                 <Send size={16} />
               </button>
             </div>

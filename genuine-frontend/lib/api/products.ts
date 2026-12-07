@@ -30,10 +30,12 @@ export interface Product {
   brandName?: string | null;
   supplierId?: string | null;
   supplierName?: string | null;
-  buyingPrice: number;
+  /** Hidden by the server unless the user has products.cost. */
+  buyingPrice?: number;
   sellingPrice: number;
   wholesalePrice?: number | null;
-  margin: number;
+  /** Hidden by the server unless the user has products.cost. */
+  margin?: number;
   defaultUnitId: string;
   defaultUnit: string;
   productUnits: ProductUnit[];

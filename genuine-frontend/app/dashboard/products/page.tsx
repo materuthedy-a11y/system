@@ -1,5 +1,6 @@
 'use client';
 
+import { canSeeCost } from '@/lib/auth/access';
 import { ListSkeleton } from '@/components/ui/Skeleton';
 import Link from 'next/link';
 import { RowActions } from '@/components/ui/RowActions';
@@ -18,7 +19,9 @@ import {
   Plus,
   Search,
   Settings2,
-  Trash2, Archive } from 'lucide-react';
+  Trash2,
+  Archive,
+} from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { getApiError } from '@/lib/api';
 import {
@@ -52,6 +55,8 @@ const statusColors: Record<ProductStatus, string> = {
 
 export default function ProductsPage() {
   const permissions = useAuthStore((state) => state.user?.permissions ?? emptyPermissions);
+  const showCost = canSeeCost({ permissions });
+  const canViewSuppliers = permissions.includes('suppliers.view');
   const canView = permissions.includes('products.view');
   const canCreate = permissions.includes('products.create');
   const canEdit = permissions.includes('products.edit');
@@ -173,16 +178,17 @@ export default function ProductsPage() {
         if (active) setBrands(data);
       })
       .catch(() => undefined);
-    productsAPI
-      .suppliers()
-      .then((data) => {
-        if (active) setSuppliers(data);
-      })
-      .catch(() => undefined);
+    if (canViewSuppliers)
+      productsAPI
+        .suppliers()
+        .then((data) => {
+          if (active) setSuppliers(data);
+        })
+        .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, []);
+  }, [canViewSuppliers]);
 
   const visibleIds = useMemo(() => products.map((product) => product.id), [products]);
   const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.includes(id));
@@ -252,7 +258,7 @@ export default function ProductsPage() {
         </span>
         <h1 className="mt-4 text-xl font-bold text-[var(--text-1)]">Products access required</h1>
         <p className="mt-2 text-sm text-[var(--text-3)]">
-          Your account does not have the `products.view` permission. Ask a business administrator to
+          Your account does not have permission to view products. Ask a business administrator to
           grant access.
         </p>
       </section>
@@ -263,9 +269,7 @@ export default function ProductsPage() {
       <header className="flex min-w-0 flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#c24e00]">Products</p>
-          <h1 className="ui-page-title mt-1">
-            Product catalog
-          </h1>
+          <h1 className="ui-page-title mt-1">Product catalog</h1>
           <p className="mt-1 text-sm text-[var(--text-3)]">
             Manage items, pricing, units and reorder thresholds for this workspace.
           </p>
@@ -311,7 +315,9 @@ export default function ProductsPage() {
             <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-3)]">
               Matching products
             </p>
-            <p className="mt-0.5 text-xl font-bold text-[var(--text-1)]">{total.toLocaleString()}</p>
+            <p className="mt-0.5 text-xl font-bold text-[var(--text-1)]">
+              {total.toLocaleString()}
+            </p>
           </div>
         </div>
         <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-[var(--border-1)] bg-white p-4">
@@ -367,25 +373,27 @@ export default function ProductsPage() {
               ))}
             </Select>
           </label>
-          <label className="min-w-0">
-            <span className="sr-only">Filter by supplier</span>
-            <Select
-              aria-label="Filter by supplier"
-              value={supplierId}
-              onChange={(e) => {
-                setSupplierId(e.target.value);
-                setPage(1);
-              }}
-              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)] bg-white px-3 text-sm text-[var(--text-1)] outline-none focus:border-[var(--accent-strong)]"
-            >
-              <option value="">All suppliers</option>
-              {suppliers.map((supplier) => (
-                <option key={supplier.id} value={supplier.id}>
-                  {supplier.name}
-                </option>
-              ))}
-            </Select>
-          </label>
+          {canViewSuppliers ? (
+            <label className="min-w-0">
+              <span className="sr-only">Filter by supplier</span>
+              <Select
+                aria-label="Filter by supplier"
+                value={supplierId}
+                onChange={(e) => {
+                  setSupplierId(e.target.value);
+                  setPage(1);
+                }}
+                className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border-2)] bg-white px-3 text-sm text-[var(--text-1)] outline-none focus:border-[var(--accent-strong)]"
+              >
+                <option value="">All suppliers</option>
+                {suppliers.map((supplier) => (
+                  <option key={supplier.id} value={supplier.id}>
+                    {supplier.name}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          ) : null}
           <label>
             <span className="sr-only">Filter by category</span>
             <Select
@@ -572,9 +580,27 @@ export default function ProductsPage() {
         ) : products.length === 0 ? (
           <div className="p-5 sm:p-8">
             <EmptyState
-              title={search || categoryId || status ? 'No matching products' : 'Your catalog is ready for its first product'}
-              description={search || categoryId || status ? 'Try another search or clear one of the filters.' : 'Create a product with its real price, base unit and stock thresholds.'}
-              action={canCreate && !search && !categoryId && !status ? <Link href="/dashboard/products/new" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#008f65] px-4 text-sm font-bold text-white transition hover:bg-[#007653] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"><Plus size={16} />Add product</Link> : undefined}
+              title={
+                search || categoryId || status
+                  ? 'No matching products'
+                  : 'Your catalog is ready for its first product'
+              }
+              description={
+                search || categoryId || status
+                  ? 'Try another search or clear one of the filters.'
+                  : 'Create a product with its real price, base unit and stock thresholds.'
+              }
+              action={
+                canCreate && !search && !categoryId && !status ? (
+                  <Link
+                    href="/dashboard/products/new"
+                    className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#008f65] px-4 text-sm font-bold text-white transition hover:bg-[#007653] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                  >
+                    <Plus size={16} />
+                    Add product
+                  </Link>
+                ) : undefined
+              }
             />
           </div>
         ) : (
@@ -595,7 +621,7 @@ export default function ProductsPage() {
                     ) : null}
                     <th className="px-4 py-3">Product</th>
                     <th className="px-4 py-3">Category</th>
-                    <th className="px-4 py-3 text-right">Buying price</th>
+                    {showCost ? <th className="px-4 py-3 text-right">Buying price</th> : null}
                     <th className="px-4 py-3 text-right">Selling price</th>
                     <th className="px-4 py-3 text-right">On hand</th>
                     <th className="px-4 py-3">Status</th>
@@ -606,20 +632,20 @@ export default function ProductsPage() {
                   {products.map((product) => (
                     <tr key={product.id} className="hover:bg-[var(--surface-2)]">
                       {canEdit ? (
-                      <td className="px-4 py-3">
-                        <Checkbox
-                          aria-label={`Select ${product.name}`}
-                          checked={selected.includes(product.id)}
-                          onChange={() =>
-                            setSelected((current) =>
-                              current.includes(product.id)
-                                ? current.filter((id) => id !== product.id)
-                                : [...current, product.id]
-                            )
-                          }
-                          className="h-4 w-4 accent-[var(--accent-strong)]"
-                        />
-                      </td>
+                        <td className="px-4 py-3">
+                          <Checkbox
+                            aria-label={`Select ${product.name}`}
+                            checked={selected.includes(product.id)}
+                            onChange={() =>
+                              setSelected((current) =>
+                                current.includes(product.id)
+                                  ? current.filter((id) => id !== product.id)
+                                  : [...current, product.id]
+                              )
+                            }
+                            className="h-4 w-4 accent-[var(--accent-strong)]"
+                          />
+                        </td>
                       ) : null}
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
@@ -648,9 +674,11 @@ export default function ProductsPage() {
                       <td className="px-4 py-3 text-sm text-[var(--text-2)]">
                         {product.categoryName || '—'}
                       </td>
-                      <td className="px-4 py-3 text-right text-sm tabular-nums text-[var(--text-2)]">
-                        {formatProductMoney(product.buyingPrice, product.currency)}
-                      </td>
+                      {showCost ? (
+                        <td className="px-4 py-3 text-right text-sm tabular-nums text-[var(--text-2)]">
+                          {formatProductMoney(product.buyingPrice ?? 0, product.currency)}
+                        </td>
+                      ) : null}
                       <td className="px-4 py-3 text-right text-sm font-semibold tabular-nums text-[var(--text-1)]">
                         {formatProductMoney(product.sellingPrice, product.currency)}
                       </td>
@@ -688,10 +716,25 @@ export default function ProductsPage() {
                             label={`More actions for ${product.name}`}
                             actions={[
                               ...(canEdit && product.status === 'ACTIVE'
-                                ? [{ label: 'Discontinue', icon: <Archive size={15} />, disabled: busyAction, onSelect: () => void changeStatus(product, 'DISCONTINUED') }]
+                                ? [
+                                    {
+                                      label: 'Discontinue',
+                                      icon: <Archive size={15} />,
+                                      disabled: busyAction,
+                                      onSelect: () => void changeStatus(product, 'DISCONTINUED'),
+                                    },
+                                  ]
                                 : []),
                               ...(canDelete
-                                ? [{ label: 'Delete product', icon: <Trash2 size={15} />, tone: 'danger' as const, disabled: busyAction, onSelect: () => setDeleting(product) }]
+                                ? [
+                                    {
+                                      label: 'Delete product',
+                                      icon: <Trash2 size={15} />,
+                                      tone: 'danger' as const,
+                                      disabled: busyAction,
+                                      onSelect: () => setDeleting(product),
+                                    },
+                                  ]
                                 : []),
                             ]}
                           />
@@ -754,10 +797,14 @@ export default function ProductsPage() {
                         <span className="text-right font-semibold tabular-nums text-[var(--text-1)]">
                           {formatProductMoney(product.sellingPrice, product.currency)}
                         </span>
-                        <span className="text-[var(--text-3)]">Buying price</span>
-                        <span className="text-right tabular-nums text-[var(--text-2)]">
-                          {formatProductMoney(product.buyingPrice, product.currency)}
-                        </span>
+                        {showCost ? (
+                          <>
+                            <span className="text-[var(--text-3)]">Buying price</span>
+                            <span className="text-right tabular-nums text-[var(--text-2)]">
+                              {formatProductMoney(product.buyingPrice ?? 0, product.currency)}
+                            </span>
+                          </>
+                        ) : null}
                         <span className="text-[var(--text-3)]">On hand</span>
                         <span className="text-right tabular-nums text-[var(--text-2)]">
                           {product.currentStock ?? '—'} {product.defaultUnit}
@@ -782,7 +829,7 @@ export default function ProductsPage() {
                           <button
                             type="button"
                             onClick={() => void changeStatus(product, 'DISCONTINUED')}
-                              className="ui-danger-action min-h-9 rounded-lg border px-3 py-2 text-xs font-semibold"
+                            className="ui-danger-action min-h-9 rounded-lg border px-3 py-2 text-xs font-semibold"
                           >
                             Discontinue
                           </button>
@@ -836,49 +883,54 @@ export default function ProductsPage() {
         </footer>
       </section>
 
-      {deleting ? (
-        (typeof document !== 'undefined' ? createPortal(<div
-          role="presentation"
-          className="fixed inset-0 ui-modal-backdrop z-[80] grid place-items-center p-4"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget && !busyAction) setDeleting(null);
-          }}
-        >
-          <section
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="delete-product-title"
-            className="w-full max-w-md rounded-2xl border border-[var(--border-1)] bg-white p-5 shadow-2xl"
-          >
-            <h2 id="delete-product-title" className="text-lg font-bold text-[var(--text-1)]">
-              Delete {deleting.name}?
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-[var(--text-3)]">
-              A product can only be deleted when it has no operational history. Products referenced
-              by stock movements, purchases, sales or counts must be discontinued to preserve
-              records.
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={busyAction}
-                onClick={() => setDeleting(null)}
-                className="min-h-10 rounded-xl border border-[var(--border-2)] px-4 text-sm font-semibold text-[var(--text-2)]"
+      {deleting
+        ? typeof document !== 'undefined'
+          ? createPortal(
+              <div
+                role="presentation"
+                className="fixed inset-0 ui-modal-backdrop z-[80] grid place-items-center p-4"
+                onMouseDown={(e) => {
+                  if (e.target === e.currentTarget && !busyAction) setDeleting(null);
+                }}
               >
-                Keep product
-              </button>
-              <button
-                type="button"
-                disabled={busyAction}
-                onClick={() => void removeProduct()}
-                className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#a63832] px-4 text-sm font-bold text-white disabled:opacity-60"
-              >
-                {busyAction ? <Loader2 size={16} className="animate-spin" /> : null}Delete
-              </button>
-            </div>
-          </section>
-        </div>, document.body) : null)
-      ) : null}
+                <section
+                  role="alertdialog"
+                  aria-modal="true"
+                  aria-labelledby="delete-product-title"
+                  className="w-full max-w-md rounded-2xl border border-[var(--border-1)] bg-white p-5 shadow-2xl"
+                >
+                  <h2 id="delete-product-title" className="text-lg font-bold text-[var(--text-1)]">
+                    Delete {deleting.name}?
+                  </h2>
+                  <p className="mt-2 text-sm leading-6 text-[var(--text-3)]">
+                    A product can only be deleted when it has no operational history. Products
+                    referenced by stock movements, purchases, sales or counts must be discontinued
+                    to preserve records.
+                  </p>
+                  <div className="mt-5 flex justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={busyAction}
+                      onClick={() => setDeleting(null)}
+                      className="min-h-10 rounded-xl border border-[var(--border-2)] px-4 text-sm font-semibold text-[var(--text-2)]"
+                    >
+                      Keep product
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyAction}
+                      onClick={() => void removeProduct()}
+                      className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#a63832] px-4 text-sm font-bold text-white disabled:opacity-60"
+                    >
+                      {busyAction ? <Loader2 size={16} className="animate-spin" /> : null}Delete
+                    </button>
+                  </div>
+                </section>
+              </div>,
+              document.body
+            )
+          : null
+        : null}
       <ImportProductsModal
         open={importOpen}
         onClose={() => setImportOpen(false)}

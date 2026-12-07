@@ -5,10 +5,15 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { acceptedSupplierBills } from '../common/utils/supplier-bills.util';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'crypto';
 import { PrismaService } from '../database/prisma.service';
-import { accessibleLocationIds, assertLocationAccess } from '../common/utils/location-access.util';
+import {
+  accessibleLocationIds,
+  assertLocationAccess,
+  hasBusinessWideAccess,
+} from '../common/utils/location-access.util';
 import { InventoryService } from '../inventory/inventory.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
@@ -709,13 +714,8 @@ export class PaymentsService {
   }
 
   /** Owners/admins, and staff whose location access covers every active location. */
-  private async hasBusinessWideAccess(businessId: string, userId: string) {
-    const ids = await accessibleLocationIds(this.prisma, businessId, userId);
-    if (ids === null) return true;
-    const missing = await this.prisma.location.count({
-      where: { businessId, isActive: true, id: { notIn: ids } },
-    });
-    return missing === 0;
+  private hasBusinessWideAccess(businessId: string, userId: string) {
+    return hasBusinessWideAccess(this.prisma, businessId, userId);
   }
 
   /**
@@ -1532,41 +1532,43 @@ export class PaymentsService {
   }
 
   /**
-   * What is owed to each supplier as of a date, by age: opening balance + every approved PO's
-   * balance (PO payments and approved purchase returns up to the date). Supplier-account
+   * What is owed to each supplier as of a date, by age: opening balance + every accepted goods
+   * receipt (supplier bill) less PO payments and approved purchase returns up to the date. Supplier-account
    * payments (paid against the account, not a PO) are applied to the oldest debts first; any
    * excess is supplier credit — the same figures as the supplier statement.
    */
   private async payableBalances(businessId: string, asOf: Date, supplierId?: string) {
     const asOfDay = await this.asOfDay(businessId, asOf);
-    const pos = await this.prisma.purchaseOrder.findMany({
-      where: {
-        businessId,
-        status: { notIn: ['DRAFT', 'CANCELLED'] },
-        orderDate: { lte: asOf },
-        ...(supplierId ? { supplierId } : {}),
-      },
-      select: { id: true, supplierId: true, totalAmount: true, orderDate: true },
+    // What is owed comes from accepted goods (supplier bills), not from orders placed.
+    const bills = await acceptedSupplierBills(this.prisma, businessId, {
+      supplierId,
+      receivedUpTo: asOf,
     });
-    const ids = pos.map((p) => p.id);
+    const poScope = {
+      businessId,
+      status: { notIn: ['DRAFT', 'CANCELLED'] },
+      ...(supplierId ? { supplierId } : {}),
+    };
     const [payments, supplierReturns, accountPayments] = await Promise.all([
+      // Paid against an order, received or not (a payment before delivery is a prepayment).
       this.prisma.payment.findMany({
         where: {
           businessId,
-          poId: { in: ids },
+          poId: { not: null },
+          po: poScope,
           status: { in: ACTIVE_PAYMENT_STATUSES },
           paymentDate: { lte: asOf },
         },
-        select: { poId: true, amount: true },
+        select: { poId: true, amount: true, po: { select: { supplierId: true } } },
       }),
       this.prisma.purchaseReturn.findMany({
         where: {
           businessId,
-          purchaseOrderId: { in: ids },
+          purchaseOrder: poScope,
           status: 'APPROVED',
           approvedAt: { lte: asOf },
         },
-        select: { purchaseOrderId: true, totalReturnAmount: true },
+        select: { purchaseOrderId: true, totalReturnAmount: true, supplierId: true },
       }),
       this.prisma.payment.findMany({
         where: {
@@ -1580,6 +1582,11 @@ export class PaymentsService {
         select: { supplierId: true, amount: true },
       }),
     ]);
+    const supplierOfPo = new Map<string, string>();
+    for (const bill of bills) supplierOfPo.set(bill.poId, bill.supplierId);
+    for (const payment of payments)
+      if (payment.poId && payment.po) supplierOfPo.set(payment.poId, payment.po.supplierId);
+    for (const item of supplierReturns) supplierOfPo.set(item.purchaseOrderId, item.supplierId);
     const suppliers = await this.prisma.supplier.findMany({
       where: {
         businessId,
@@ -1589,7 +1596,7 @@ export class PaymentsService {
             id: {
               in: [
                 ...new Set([
-                  ...pos.map((p) => p.supplierId),
+                  ...supplierOfPo.values(),
                   ...accountPayments.map((p) => p.supplierId!),
                 ]),
               ],
@@ -1607,12 +1614,14 @@ export class PaymentsService {
         createdAt: true,
       },
     });
-    const paid = this.sumBy(payments, (p) => p.poId!);
-    const returned = new Map<string, number>();
+    const settled = this.sumBy(
+      payments.filter((p) => p.poId && p.po),
+      (p) => p.poId!,
+    );
     for (const item of supplierReturns)
-      returned.set(
+      settled.set(
         item.purchaseOrderId,
-        (returned.get(item.purchaseOrderId) || 0) + item.totalReturnAmount,
+        (settled.get(item.purchaseOrderId) || 0) + item.totalReturnAmount,
       );
     const termsDays = new Map(
       suppliers.map((s) => [s.id, Number((s.paymentTerms || '').match(/\d+/)?.[0] || 0)]),
@@ -1638,12 +1647,19 @@ export class PaymentsService {
           supplier.openingBalance,
           dueAfterTerms(supplier.id, supplier.createdAt),
         );
-    for (const po of pos) {
-      const balance = roundMoney(
-        po.totalAmount - (paid.get(po.id) || 0) - (returned.get(po.id) || 0),
-      );
-      const party = parties.get(po.supplierId);
-      if (party) this.addAgeingAmount(party, balance, dueAfterTerms(po.supplierId, po.orderDate));
+    const billsByPo = new Map<string, typeof bills>();
+    for (const bill of bills) billsByPo.set(bill.poId, [...(billsByPo.get(bill.poId) || []), bill]);
+    for (const [poId, supplier] of supplierOfPo) {
+      const party = parties.get(supplier);
+      if (!party) continue;
+      // Payments and returns on an order settle its oldest bills first; any excess is credit.
+      let remainingSettled = settled.get(poId) || 0;
+      for (const bill of billsByPo.get(poId) || []) {
+        const used = Math.min(remainingSettled, bill.amount);
+        remainingSettled = roundMoney(remainingSettled - used);
+        this.addAgeingAmount(party, bill.amount - used, dueAfterTerms(supplier, bill.date));
+      }
+      if (remainingSettled > 0) party.credit = roundMoney(party.credit + remainingSettled);
     }
     for (const payment of accountPayments) {
       const party = parties.get(payment.supplierId!);

@@ -6,20 +6,21 @@ import {
   Get,
   Param,
   Post,
+  Query,
   UploadedFiles,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { FilesInterceptor } from '@nestjs/platform-express';
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { extname, basename } from 'path';
 import { PDFParse } from 'pdf-parse';
 import WordExtractor from 'word-extractor';
 import { Business } from '../common/decorators/business.decorator';
 import { UserId } from '../common/decorators/auth.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { CopilotAttachment, CopilotService } from './copilot.service';
+import { CopilotAttachment, CopilotService, FEEDBACK_REASONS } from './copilot.service';
 
 const MAX_FILES = 3;
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -52,6 +53,19 @@ class ChatDto {
   @IsString() @MaxLength(2000) message!: string;
   @IsOptional() history?: unknown;
   @IsOptional() @IsString() conversationId?: string;
+  /** The app page the user asked from, e.g. /dashboard/sales/invoices/new (route only, no data). */
+  @IsOptional() @IsString() @MaxLength(160) @Matches(/^\/dashboard[A-Za-z0-9/_-]*$/) page?: string;
+}
+
+class FeedbackDto {
+  @IsIn(['UP', 'DOWN'], { message: 'Choose 👍 or 👎.' }) rating!: 'UP' | 'DOWN';
+  @IsOptional()
+  @IsIn([...FEEDBACK_REASONS], { message: 'Choose one of the listed reasons.' })
+  reason?: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(500, { message: 'Keep the comment under 500 characters.' })
+  comment?: string;
 }
 
 @ApiTags('Uliza')
@@ -71,8 +85,12 @@ export class CopilotController {
   }
 
   @Get('suggestions')
-  suggestions(@Business() businessId: string) {
-    return this.copilot.suggestions(businessId);
+  suggestions(
+    @Business() businessId: string,
+    @UserId() userId: string,
+    @Query('lang') lang?: string,
+  ) {
+    return this.copilot.suggestions(businessId, userId, lang);
   }
 
   @Get('conversations')
@@ -96,6 +114,27 @@ export class CopilotController {
     @Param('id') id: string,
   ) {
     return this.copilot.deleteConversation(businessId, userId, id);
+  }
+
+  /** 👍/👎 on one of your own Ask answers (stored in this business only, never sent to the AI). */
+  @Post('messages/:id/feedback')
+  feedback(
+    @Business() businessId: string,
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() dto: FeedbackDto,
+  ) {
+    return this.copilot.giveFeedback(businessId, userId, id, dto);
+  }
+
+  /** Ask quality report for Help desk agents (Owner/Admin). */
+  @Get('feedback/summary')
+  feedbackSummary(
+    @Business() businessId: string,
+    @UserId() userId: string,
+    @Query('days') days?: string,
+  ) {
+    return this.copilot.feedbackSummary(businessId, userId, Number(days) || 30);
   }
 
   @Post('chat')
@@ -132,6 +171,7 @@ export class CopilotController {
       history,
       attachments,
       dto.conversationId,
+      dto.page,
     );
   }
 

@@ -533,6 +533,7 @@ describe('PaymentsService financial report consistency', () => {
       salesInvoice: { findMany: jest.fn().mockResolvedValue([]) },
       salesReturn: { findMany: jest.fn().mockResolvedValue([]) },
       purchaseOrder: { findMany: jest.fn().mockResolvedValue([]) },
+      goodsReceivedNote: { findMany: jest.fn().mockResolvedValue([]) },
       expense: { findMany: jest.fn().mockResolvedValue([]) },
       purchaseReturn: { findMany: jest.fn().mockResolvedValue([]) },
       inventoryMovement: { findMany: jest.fn().mockResolvedValue([]) },

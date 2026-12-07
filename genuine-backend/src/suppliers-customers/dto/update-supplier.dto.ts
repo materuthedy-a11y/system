@@ -10,6 +10,7 @@ import {
 } from 'class-validator';
 import { ContactPhone } from '../../common/validators/phone';
 import { Type } from 'class-transformer';
+import { PartyName } from './party-name';
 
 export class SupplierContactUpdateDto {
   @IsOptional()
@@ -57,7 +58,7 @@ export class SupplierAddressUpdateDto {
 
 export class UpdateSupplierDto {
   @IsOptional()
-  @IsString()
+  @PartyName('Supplier')
   name?: string;
 
   @IsOptional()

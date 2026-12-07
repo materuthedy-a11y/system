@@ -1,9 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import { CopilotService } from './copilot.service';
-import { CopilotTools } from './tools';
+import { CopilotTools, TOOL_PERMISSIONS } from './tools';
 import { LlmMessage, LlmProvider } from './llm.provider';
 
 const ctx = { businessId: 'biz-1', userId: 'user-1' };
+const fullAccess = jest.fn(async () => new Set(Object.keys(TOOL_PERMISSIONS)));
 
 const prismaMock = {
   copilotConversation: {
@@ -17,8 +18,9 @@ const prismaMock = {
   },
 } as any;
 
-function makeService(overrides: { llmConfigured?: boolean } = {}) {
+function makeService(overrides: { llmConfigured?: boolean; allowed?: string[] } = {}) {
   const tools = {
+    allowedTools: jest.fn(async () => new Set(overrides.allowed ?? Object.keys(TOOL_PERMISSIONS))),
     execute: jest.fn(async (name: string) => {
       if (name === 'getSalesSummary')
         return {
@@ -41,7 +43,9 @@ function makeService(overrides: { llmConfigured?: boolean } = {}) {
     configured: overrides.llmConfigured ?? false,
     providerName: overrides.llmConfigured ? 'openai-compatible:test' : 'rules-engine',
     chat: jest.fn(),
-    toolSchemas: jest.fn(() => []),
+    toolSchemas: jest.fn(() =>
+      Object.keys(TOOL_PERMISSIONS).map((name) => ({ type: 'function', function: { name } })),
+    ),
   } as unknown as LlmProvider;
   return { service: new CopilotService(tools, llm, prismaMock), tools, llm };
 }
@@ -51,7 +55,7 @@ describe('CopilotService (Uliza)', () => {
     const { service, tools } = makeService();
     const res = await service.chat(ctx.businessId, ctx.userId, 'How were sales this month?');
     expect(tools.execute).toHaveBeenCalledWith('getSalesSummary', ctx, {});
-    expect(res.answer).toContain('Sales summary');
+    expect(res.answer).toContain('Revenue');
     expect(res.answer).toContain('100,000');
     expect(res.answer).not.toContain('```');
     expect(res.answer).not.toContain('{"');
@@ -103,12 +107,17 @@ describe('CopilotService (Uliza)', () => {
   });
 
   it('falls back to rules engine when LLM fails', async () => {
-    const tools = { execute: jest.fn(async () => ({ ok: true })) } as unknown as CopilotTools;
+    const tools = {
+      allowedTools: fullAccess,
+      execute: jest.fn(async () => ({ ok: true })),
+    } as unknown as CopilotTools;
     const llm = {
       configured: true,
       providerName: 'openai-compatible:x',
       chat: jest.fn(async () => null),
-      toolSchemas: jest.fn(() => []),
+      toolSchemas: jest.fn(() =>
+        Object.keys(TOOL_PERMISSIONS).map((name) => ({ type: 'function', function: { name } })),
+      ),
     } as unknown as LlmProvider;
     const service = new CopilotService(tools, llm, prismaMock);
     const res = await service.chat(ctx.businessId, ctx.userId, 'How were sales?');
@@ -117,12 +126,14 @@ describe('CopilotService (Uliza)', () => {
   });
 
   it('sends image attachments to the configured private AI provider', async () => {
-    const tools = { execute: jest.fn() } as unknown as CopilotTools;
+    const tools = { allowedTools: fullAccess, execute: jest.fn() } as unknown as CopilotTools;
     const llm = {
       configured: true,
       providerName: 'openai-compatible:private',
       chat: jest.fn(async () => ({ role: 'assistant', content: 'I can see the uploaded image.' })),
-      toolSchemas: jest.fn(() => []),
+      toolSchemas: jest.fn(() =>
+        Object.keys(TOOL_PERMISSIONS).map((name) => ({ type: 'function', function: { name } })),
+      ),
     } as unknown as LlmProvider;
     const service = new CopilotService(tools, llm, prismaMock);
 
@@ -145,12 +156,14 @@ describe('CopilotService (Uliza)', () => {
   });
 
   it('sends extracted file text and instructs the model to analyze it', async () => {
-    const tools = { execute: jest.fn() } as unknown as CopilotTools;
+    const tools = { allowedTools: fullAccess, execute: jest.fn() } as unknown as CopilotTools;
     const llm = {
       configured: true,
       providerName: 'openai-compatible:private',
       chat: jest.fn(async () => ({ role: 'assistant', content: 'The file lists three products.' })),
-      toolSchemas: jest.fn(() => []),
+      toolSchemas: jest.fn(() =>
+        Object.keys(TOOL_PERMISSIONS).map((name) => ({ type: 'function', function: { name } })),
+      ),
     } as unknown as LlmProvider;
     const service = new CopilotService(tools, llm, prismaMock);
 
@@ -171,26 +184,19 @@ describe('CopilotService (Uliza)', () => {
     );
   });
 
-  it('generates follow-up chips from the answer via the LLM', async () => {
-    const tools = { execute: jest.fn() } as unknown as CopilotTools;
+  it('takes follow-up chips from the same answer, in one AI call, and hides the FOLLOWUPS line', async () => {
+    const tools = { allowedTools: fullAccess, execute: jest.fn() } as unknown as CopilotTools;
     const llm = {
       configured: true,
       providerName: 'openai-compatible:test',
-      chat: jest.fn(async (messages: LlmMessage[]) => {
-        const last = messages[messages.length - 1];
-        if (
-          last.role === 'user' &&
-          typeof last.content === 'string' &&
-          last.content.startsWith('Business question:')
-        ) {
-          return {
-            role: 'assistant',
-            content: '["What changed since last month?","Which items need reordering?"]',
-          };
-        }
-        return { role: 'assistant', content: 'Here is your sales answer.' };
-      }),
-      toolSchemas: jest.fn(() => []),
+      chat: jest.fn(async () => ({
+        role: 'assistant',
+        content:
+          'Here is your sales answer.\nFOLLOWUPS: ["What changed since last month?","Which items need reordering?"]',
+      })),
+      toolSchemas: jest.fn(() =>
+        Object.keys(TOOL_PERMISSIONS).map((name) => ({ type: 'function', function: { name } })),
+      ),
     } as unknown as LlmProvider;
     const service = new CopilotService(tools, llm, prismaMock);
 
@@ -201,6 +207,7 @@ describe('CopilotService (Uliza)', () => {
       'What changed since last month?',
       'Which items need reordering?',
     ]);
+    expect(llm.chat).toHaveBeenCalledTimes(1);
   });
 
   it('does not send attachments through the rules engine', async () => {
@@ -220,6 +227,7 @@ describe('CopilotService (Uliza)', () => {
 
   it('tool errors surface honestly, not fabricated', async () => {
     const tools = {
+      allowedTools: fullAccess,
       execute: jest.fn(async () => {
         throw new Error('db down');
       }),
@@ -228,10 +236,64 @@ describe('CopilotService (Uliza)', () => {
       configured: false,
       providerName: 'rules-engine',
       chat: jest.fn(),
-      toolSchemas: jest.fn(() => []),
+      toolSchemas: jest.fn(() =>
+        Object.keys(TOOL_PERMISSIONS).map((name) => ({ type: 'function', function: { name } })),
+      ),
     } as unknown as LlmProvider;
     const service = new CopilotService(tools, llm, prismaMock);
     const res = await service.chat(ctx.businessId, ctx.userId, 'sales?');
     expect(res.answer).toContain("couldn't retrieve");
+  });
+
+  describe('only uses data the user is allowed to see', () => {
+    const salesOnly = [
+      'getSalesSummary',
+      'getTopProducts',
+      'getOutstandingInvoices',
+      'getInventoryStatus',
+    ];
+
+    it('never offers the model tools outside the user permissions, and says what is in scope', async () => {
+      const { service, llm } = makeService({ llmConfigured: true, allowed: salesOnly });
+      (llm.chat as jest.Mock).mockResolvedValue({ role: 'assistant', content: 'No access.' });
+      await service.chat(ctx.businessId, ctx.userId, 'What were total expenses?');
+      const [messages, schemas] = (llm.chat as jest.Mock).mock.calls[0];
+      expect(schemas.map((schema: any) => schema.function.name).sort()).toEqual(
+        [...salesOnly].sort(),
+      );
+      const scope = messages[0].content
+        .split('\n')
+        .find((line: string) => line.includes('can only see:'));
+      expect(scope).toContain('can only see: sales');
+      expect(scope).not.toContain('expenses');
+    });
+
+    it('rules engine answers with an access message instead of figures', async () => {
+      const { service, tools } = makeService({ allowed: salesOnly });
+      (tools.execute as jest.Mock).mockRejectedValueOnce(
+        new Error(
+          'Your account is not allowed to view expenses. Ask your administrator for access.',
+        ),
+      );
+      const res = await service.chat(
+        ctx.businessId,
+        ctx.userId,
+        'How much did we spend on expenses?',
+      );
+      expect(res.answer).toContain('not allowed to view expenses');
+      expect(res.facts ?? []).toEqual([]);
+    });
+
+    it('starter questions only cover areas the user can see', async () => {
+      const { service } = makeService({ allowed: salesOnly });
+      const { suggestions } = await service.suggestions(ctx.businessId, ctx.userId);
+      expect(suggestions.length).toBeGreaterThan(0);
+      expect(suggestions.join(' ')).not.toMatch(/cash flow|risk|expense/i);
+    });
+
+    it('a user with no data access gets no starter questions', async () => {
+      const { service } = makeService({ allowed: [] });
+      expect((await service.suggestions(ctx.businessId, ctx.userId)).suggestions).toEqual([]);
+    });
   });
 });

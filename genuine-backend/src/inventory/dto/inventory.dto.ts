@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMinSize,
   IsArray,
@@ -10,7 +10,9 @@ import {
   IsObject,
   IsString,
   Max,
+  MaxLength,
   Min,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
 
@@ -64,6 +66,19 @@ export class ReceiveStockTransferDto {
   @IsOptional()
   @IsObject()
   receivedQuantities?: Record<string, number>;
+}
+
+/** Close a SENT/PARTIAL transfer whose remaining stock will not arrive. */
+export class CloseStockTransferDto {
+  @IsIn(['RETURNED_TO_SOURCE', 'LOST_IN_TRANSIT'], {
+    message: 'Choose whether the undelivered stock was returned to the source or lost in transit',
+  })
+  resolution: 'RETURNED_TO_SOURCE' | 'LOST_IN_TRANSIT';
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString({ message: 'A reason is required' })
+  @MinLength(3, { message: 'Reason must be at least 3 characters' })
+  @MaxLength(500, { message: 'Reason must be at most 500 characters' })
+  reason: string;
 }
 
 export class PhysicalCountItemDto {

@@ -116,7 +116,7 @@ export default function ProductCatalogsPage() {
     finally { setBusy(false); }
   }
 
-  if (!canView) return <section className="mx-auto max-w-xl rounded-2xl border border-[#efd4cf] bg-white p-7 text-center"><AlertCircle className="mx-auto text-[#a63832]" /><h1 className="mt-3 text-lg font-bold text-[var(--text-1)]">Products access required</h1><p className="mt-2 text-sm text-[var(--text-3)]">Your account does not have `products.view` permission.</p></section>;
+  if (!canView) return <section className="mx-auto max-w-xl rounded-2xl border border-[#efd4cf] bg-white p-7 text-center"><AlertCircle className="mx-auto text-[#a63832]" /><h1 className="mt-3 text-lg font-bold text-[var(--text-1)]">Products access required</h1><p className="mt-2 text-sm text-[var(--text-3)]">Your account does not have permission to view products.</p></section>;
 
   return <div className="min-w-0 space-y-5">
     <header><Link href="/dashboard/products" className="ui-back-link inline-flex items-center gap-2 text-sm font-semibold text-[var(--text-3)] hover:text-[var(--text-1)]"><ArrowLeft size={16} />Back to products</Link><p className="mt-4 text-xs font-bold uppercase tracking-[0.16em] text-[var(--accent-strong)]">Catalog setup</p><h1 className="ui-page-title mt-1">Categories, brands and units</h1><p className="mt-1 text-sm text-[var(--text-3)]">Shared standard catalog entries stay read-only; custom entries are scoped to this business.</p></header>

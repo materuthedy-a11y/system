@@ -8,10 +8,12 @@ import {
   Param,
   Query,
   UseGuards,
+  UseInterceptors,
   HttpCode,
   HttpStatus,
   Res,
 } from '@nestjs/common';
+import { CostVisibilityInterceptor } from '../common/interceptors/cost-visibility.interceptor';
 import { ApiBearerAuth, ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -40,6 +42,7 @@ import {
 @ApiTags('Products')
 @Controller('products')
 @UseGuards(JwtAuthGuard, PermissionGuard)
+@UseInterceptors(CostVisibilityInterceptor)
 @ApiBearerAuth()
 export class ProductController {
   constructor(private productService: ProductService) {}

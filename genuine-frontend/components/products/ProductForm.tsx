@@ -83,8 +83,11 @@ function configuredUnitFactor(unit: Unit | undefined, baseUnit: Unit | undefined
   let factor: number | null = null;
   if (unitBase && unitBase === baseName) factor = unit.conversionFactor;
   else if (selectedBase && selectedBase === unitName) factor = 1 / baseUnit.conversionFactor;
-  else if (unitBase && selectedBase && unitBase === selectedBase) factor = unit.conversionFactor / baseUnit.conversionFactor;
-  return factor !== null && Number.isFinite(factor) && factor > 0 ? Number(factor.toPrecision(12)) : null;
+  else if (unitBase && selectedBase && unitBase === selectedBase)
+    factor = unit.conversionFactor / baseUnit.conversionFactor;
+  return factor !== null && Number.isFinite(factor) && factor > 0
+    ? Number(factor.toPrecision(12))
+    : null;
 }
 
 export function ProductForm({
@@ -99,6 +102,8 @@ export function ProductForm({
   const productHome = permissions.includes('products.view') ? '/dashboard/products' : '/dashboard';
   const canCreate = permissions.includes('products.create');
   const canEdit = permissions.includes('products.edit');
+  // Editing without products.cost: the server hides the buying price, so keep the stored one.
+  const hideCost = Boolean(productId) && !permissions.includes('products.cost');
   const [form, setForm] = useState<FormState>(blank);
   const [categories, setCategories] = useState<Category[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
@@ -156,7 +161,7 @@ export function ProductForm({
             categoryId: product.categoryId,
             supplierId: product.supplierId || '',
             brandId: product.brandId || '',
-            buyingPrice: String(product.buyingPrice),
+            buyingPrice: product.buyingPrice == null ? '' : String(product.buyingPrice),
             sellingPrice: String(product.sellingPrice),
             wholesalePrice: product.wholesalePrice == null ? '' : String(product.wholesalePrice),
             defaultUnitId: product.defaultUnitId,
@@ -240,23 +245,25 @@ export function ProductForm({
   }
 
   function updateUnit(index: number, patch: Partial<UnitLine>) {
-    setUnitLines((current) => current.map((line, lineIndex) => {
-      if (lineIndex !== index) return line;
-      let conversionPatch = {};
-      if (patch.unitId && patch.unitId !== line.unitId && patch.conversionFactor === undefined) {
-        const factor = configuredUnitFactor(
-          units.find((unit) => unit.id === patch.unitId),
-          units.find((unit) => unit.id === form.defaultUnitId),
-        );
-        conversionPatch = { conversionFactor: factor === null ? '' : String(factor) };
-      }
-      return { ...line, ...conversionPatch, ...patch };
-    }));
+    setUnitLines((current) =>
+      current.map((line, lineIndex) => {
+        if (lineIndex !== index) return line;
+        let conversionPatch = {};
+        if (patch.unitId && patch.unitId !== line.unitId && patch.conversionFactor === undefined) {
+          const factor = configuredUnitFactor(
+            units.find((unit) => unit.id === patch.unitId),
+            units.find((unit) => unit.id === form.defaultUnitId)
+          );
+          conversionPatch = { conversionFactor: factor === null ? '' : String(factor) };
+        }
+        return { ...line, ...conversionPatch, ...patch };
+      })
+    );
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const buyingPrice = Number(form.buyingPrice);
+    const buyingPrice = hideCost ? 0 : Number(form.buyingPrice);
     const sellingPrice = Number(form.sellingPrice);
     const minimumStock = Number(form.minimumStock);
     const reorderLevel = Number(form.reorderLevel);
@@ -291,11 +298,15 @@ export function ProductForm({
       notify.error('Prices can have no more than 2 decimal places.');
       return;
     }
-    if (sellingPrice < buyingPrice) {
+    if (!hideCost && sellingPrice < buyingPrice) {
       notify.error('Selling price cannot be less than buying price.');
       return;
     }
-    if (form.wholesalePrice.trim() !== '' && Number(form.wholesalePrice) < buyingPrice) {
+    if (
+      !hideCost &&
+      form.wholesalePrice.trim() !== '' &&
+      Number(form.wholesalePrice) < buyingPrice
+    ) {
       notify.error('Wholesale price cannot be less than buying price.');
       return;
     }
@@ -375,7 +386,7 @@ export function ProductForm({
       const updateInput: ProductUpdateInput = {
         name: input.name,
         categoryId: input.categoryId,
-        buyingPrice,
+        ...(hideCost ? {} : { buyingPrice }),
         sellingPrice,
         defaultUnitId: input.defaultUnitId,
         productUnits: input.productUnits,
@@ -398,12 +409,20 @@ export function ProductForm({
       const saved = productId
         ? await productsAPI.update(productId, updateInput)
         : await productsAPI.create(input);
-      notify.success(productId ? 'Product updated.' : permissions.includes('products.view') ? 'Product created.' : 'Product created. Your account cannot view saved products, so it will not appear in your list.');
+      notify.success(
+        productId
+          ? 'Product updated.'
+          : permissions.includes('products.view')
+            ? 'Product created.'
+            : 'Product created. Your account cannot view saved products, so it will not appear in your list.'
+      );
       onSuccess(saved);
       if (!productId && !permissions.includes('products.view')) {
         const firstUnit = units[0];
         setForm({ ...blank, defaultUnitId: firstUnit?.id || '' });
-        setUnitLines(firstUnit ? [{ unitId: firstUnit.id, conversionFactor: '1', isDefault: true }] : []);
+        setUnitLines(
+          firstUnit ? [{ unitId: firstUnit.id, conversionFactor: '1', isDefault: true }] : []
+        );
         setImages([]);
       }
     } catch (error) {
@@ -432,10 +451,7 @@ export function ProductForm({
         <p className="mt-2 text-sm text-[var(--text-3)]">
           Your account is not allowed to {productId ? 'edit' : 'create'} products in this workspace.
         </p>
-        <Link
-          href={productHome}
-          className="ui-back-link mt-4"
-        >
+        <Link href={productHome} className="ui-back-link mt-4">
           Back to products
         </Link>
       </section>
@@ -468,9 +484,7 @@ export function ProductForm({
             <ArrowLeft size={16} />
             Back to products
           </Link>
-          <h1 className="ui-page-title mt-3">
-            {productId ? 'Edit product' : 'Add product'}
-          </h1>
+          <h1 className="ui-page-title mt-3">{productId ? 'Edit product' : 'Add product'}</h1>
           <p className="mt-1 text-sm text-[var(--text-3)]">
             Keep product, price, unit and reorder details accurate for this workspace.
           </p>
@@ -616,18 +630,20 @@ export function ProductForm({
           buying price under current backend rules.
         </p>
         <div className="mt-5 grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <label className={labelClass}>
-            Buying price
-            <Input
-              type="number"
-              className={fieldClass}
-              value={form.buyingPrice}
-              onChange={(e) => change('buyingPrice', e.target.value)}
-              min="0"
-              step="0.01"
-              required
-            />
-          </label>
+          {hideCost ? null : (
+            <label className={labelClass}>
+              Buying price
+              <Input
+                type="number"
+                className={fieldClass}
+                value={form.buyingPrice}
+                onChange={(e) => change('buyingPrice', e.target.value)}
+                min="0"
+                step="0.01"
+                required
+              />
+            </label>
+          )}
           <label className={labelClass}>
             Selling price
             <Input
@@ -782,7 +798,12 @@ export function ProductForm({
             onChange={(e) => chooseDefaultUnit(e.target.value)}
           >
             <option value="">Choose unit</option>
-            {(!productId && unitLines.length === 1 ? units : unitLines.map((line) => units.find((unit) => unit.id === line.unitId)).filter((unit): unit is Unit => Boolean(unit))).map((unit) => (
+            {(!productId && unitLines.length === 1
+              ? units
+              : unitLines
+                  .map((line) => units.find((unit) => unit.id === line.unitId))
+                  .filter((unit): unit is Unit => Boolean(unit))
+            ).map((unit) => (
               <option key={unit.id} value={unit.id}>
                 {unit.name} ({unit.symbol})
               </option>
@@ -850,7 +871,11 @@ export function ProductForm({
               step="1"
             />
             <datalist id="product-expiry-day-options">
-              {[7, 14, 30, 60, 90, 180, 365].map((days) => <option key={days} value={days}>{days} days</option>)}
+              {[7, 14, 30, 60, 90, 180, 365].map((days) => (
+                <option key={days} value={days}>
+                  {days} days
+                </option>
+              ))}
             </datalist>
             <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Common shelf-life choices">
               {[7, 14, 30, 60, 90, 180, 365].map((days) => (
@@ -865,7 +890,10 @@ export function ProductForm({
                 </button>
               ))}
             </div>
-            <span className="mt-1 block text-xs font-normal leading-4 text-[var(--text-3)]">Optional shelf-life guidance. New receipts can suggest received date + these days; verify the printed batch date.</span>
+            <span className="mt-1 block text-xs font-normal leading-4 text-[var(--text-3)]">
+              Optional shelf-life guidance. New receipts can suggest received date + these days;
+              verify the printed batch date.
+            </span>
           </label>
           <label className="flex min-h-11 items-center gap-3 rounded-xl border border-[var(--border-2)] px-3.5 text-sm font-semibold text-[var(--text-1)]">
             <Checkbox

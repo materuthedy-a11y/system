@@ -1,7 +1,8 @@
 import { apiClient, unwrap } from '@/lib/api';
 
 export type InventoryStatus =
-  'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'SENT' | 'PARTIAL' | 'COMPLETED' | 'POSTED' | 'CANCELLED';
+  'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'SENT' | 'PARTIAL' | 'COMPLETED' | 'POSTED' | 'CANCELLED' | 'CLOSED';
+export type TransferCloseResolution = 'RETURNED_TO_SOURCE' | 'LOST_IN_TRANSIT';
 export type InventoryPage<T> = { data: T[]; total: number; page: number; limit: number };
 export type InventoryFilters = {
   locationId?: string;
@@ -16,7 +17,8 @@ export interface InventoryProductOption {
   sku: string;
   minimumStock: number;
   reorderLevel: number;
-  buyingPrice: number;
+  /** Hidden without products.cost. */
+  buyingPrice?: number;
   currentStock?: number;
   defaultUnit?: { name: string; symbol: string } | null;
 }
@@ -69,7 +71,8 @@ export interface StockBalance {
     sku: string;
     minimumStock: number;
     reorderLevel: number;
-    buyingPrice: number;
+    /** Hidden without products.cost. */
+    buyingPrice?: number;
   };
   location: { id: string; name: string; code: string };
 }
@@ -82,6 +85,9 @@ export interface InventoryLine {
   expiryDate?: string | null;
   notes?: string | null;
   receivedQuantity?: number;
+  /** Closed transfer: undelivered quantity put back at the source / recorded as lost. */
+  returnedQuantity?: number;
+  lostQuantity?: number;
   unitCost?: number | null;
   currentQty?: number;
   adjustedQty?: number;
@@ -121,6 +127,9 @@ export interface StockTransfer {
   fromLocation: { id: string; name: string; code: string };
   toLocation: { id: string; name: string; code: string };
   items: InventoryLine[];
+  closedAt?: string | null;
+  closeReason?: string | null;
+  closeResolution?: TransferCloseResolution | null;
 }
 export interface PhysicalCount {
   id: string;
@@ -222,6 +231,8 @@ export const inventoryAPI = {
     post<StockTransfer>(`/inventory/transfers/${encodeURIComponent(id)}/send`),
   cancelTransfer: (id: string) =>
     post<StockTransfer>(`/inventory/transfers/${encodeURIComponent(id)}/cancel`),
+  closeTransfer: (id: string, input: { resolution: TransferCloseResolution; reason: string }) =>
+    post<StockTransfer>(`/inventory/transfers/${encodeURIComponent(id)}/close`, input),
   receiveTransfer: (id: string, receivedQuantities: Record<string, number>) =>
     post<StockTransfer>(`/inventory/transfers/${encodeURIComponent(id)}/receive`, {
       receivedQuantities,

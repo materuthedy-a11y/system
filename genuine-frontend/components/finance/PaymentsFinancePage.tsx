@@ -1,5 +1,6 @@
 'use client';
 
+import { canViewBusinessReports } from '@/lib/auth/access';
 import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
@@ -51,7 +52,7 @@ function PaymentsFinanceContent() {
   const permissions = useAuthStore((state) => state.user?.permissions ?? []);
   const searchParams = useSearchParams();
   const canViewPayments = permissions.includes('payments.view');
-  const canViewReports = permissions.includes('reports.view');
+  const canViewReports = canViewBusinessReports(useAuthStore((state) => state.user));
   const canViewSettings = permissions.includes('settings.view') || permissions.includes('settings.edit');
   const requestedTab = searchParams.get('tab');
   const activeTab = requestedTab === 'periods' && canViewSettings

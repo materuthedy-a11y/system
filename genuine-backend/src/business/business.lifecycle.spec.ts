@@ -16,7 +16,13 @@ const compareMock = bcrypt.compare as jest.Mock;
 function createPrismaMock() {
   const prisma = {
     user: { findUnique: jest.fn(), findFirst: jest.fn(), update: jest.fn(), count: jest.fn() },
-    userRole: { findFirst: jest.fn(), deleteMany: jest.fn(), create: jest.fn() },
+    userRole: {
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+      deleteMany: jest.fn(),
+      create: jest.fn(),
+      upsert: jest.fn(),
+    },
     role: { findFirst: jest.fn() },
     business: { update: jest.fn(), findMany: jest.fn() },
     userSession: { deleteMany: jest.fn() },
@@ -135,16 +141,18 @@ describe('transferOwnership', () => {
     expect(prisma.userRole.create).not.toHaveBeenCalled();
   });
 
-  it('moves the Owner role to the target user and audits', async () => {
+  it('moves the Owner role to the target; every previous owner becomes an Admin; audits', async () => {
     const prisma = createPrismaMock();
     prisma.userRole.findFirst.mockResolvedValue(OWNER_ASSIGNMENT);
     prisma.user.findFirst.mockResolvedValue({ id: 'user-b', businessId: 'biz-a', isActive: true });
-    prisma.role.findFirst.mockResolvedValue({
-      id: 'role-owner',
+    prisma.role.findFirst.mockImplementation(async ({ where }: any) => ({
+      id: where.name === 'Owner' ? 'role-owner' : 'role-admin',
       businessId: 'biz-a',
-      name: 'Owner',
+      name: where.name,
       isSystem: true,
-    });
+    }));
+    // The person handing over plus a co-owner currently hold Owner.
+    prisma.userRole.findMany.mockResolvedValue([{ userId: 'owner-a' }, { userId: 'co-owner' }]);
     const service = createService(prisma);
 
     await service.transferOwnership('biz-a', 'owner-a', 'user-b');
@@ -153,10 +161,41 @@ describe('transferOwnership', () => {
     expect(prisma.userRole.create).toHaveBeenCalledWith({
       data: { userId: 'user-b', roleId: 'role-owner' },
     });
+    for (const userId of ['owner-a', 'co-owner'])
+      expect(prisma.userRole.upsert).toHaveBeenCalledWith({
+        where: { userId_roleId: { userId, roleId: 'role-admin' } },
+        create: { userId, roleId: 'role-admin' },
+        update: {},
+      });
+    expect(prisma.userRole.upsert).toHaveBeenCalledTimes(2);
     expect(prisma.auditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ entityType: 'User', entityId: 'user-b' }),
+        data: expect.objectContaining({
+          entityType: 'User',
+          entityId: 'user-b',
+          afterData: expect.stringContaining('"previousOwnersNowAdmin":["owner-a","co-owner"]'),
+        }),
       }),
+    );
+  });
+
+  it('does not make the new owner an Admin when they were already an owner', async () => {
+    const prisma = createPrismaMock();
+    prisma.userRole.findFirst.mockResolvedValue(OWNER_ASSIGNMENT);
+    prisma.user.findFirst.mockResolvedValue({ id: 'user-b', businessId: 'biz-a', isActive: true });
+    prisma.role.findFirst.mockImplementation(async ({ where }: any) => ({
+      id: where.name === 'Owner' ? 'role-owner' : 'role-admin',
+      name: where.name,
+      isSystem: true,
+    }));
+    prisma.userRole.findMany.mockResolvedValue([{ userId: 'owner-a' }, { userId: 'user-b' }]);
+    const service = createService(prisma);
+
+    await service.transferOwnership('biz-a', 'owner-a', 'user-b');
+
+    expect(prisma.userRole.upsert).toHaveBeenCalledTimes(1);
+    expect(prisma.userRole.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ create: { userId: 'owner-a', roleId: 'role-admin' } }),
     );
   });
 });

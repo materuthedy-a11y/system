@@ -3,16 +3,19 @@
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { useBusinessProfileStore } from '@/store/businessProfileStore';
-import { History, Loader2, MessageSquarePlus, Send, Trash2, X } from 'lucide-react';
-import { copilotAPI, type ChatMessage, type ChatResult, type ConversationSummary } from '@/lib/api/copilot';
+import { BarChart3, History, Loader2, MessageSquarePlus, Send, Trash2, X } from 'lucide-react';
+import { copilotAPI, type AnswerFeedback, type ChatMessage, type ChatResult, type ConversationSummary } from '@/lib/api/copilot';
 import { getApiError } from '@/lib/api';
 import { notify } from '@/components/ui/AppToaster';
 import { AssistantResponse } from '@/components/uliza/ChatMessageContent';
 import { AskAttachmentPicker } from '@/components/uliza/AskAttachmentPicker';
 import { pickSubtitle, shuffle, timeGreeting } from '@/components/uliza/welcome';
+import { lastVisitedPage } from '@/lib/navigation/lastPage';
+import { useAuthStore } from '@/store/authStore';
+import { AskQualityPanel } from '@/components/uliza/AskQualityPanel';
 
 const surface = 'rounded-2xl border border-[var(--border-1)] bg-white shadow-sm dark:border-white/10 dark:bg-[var(--surface-1)]';
-type UiMessage = ChatMessage & Partial<Pick<ChatResult, 'sources' | 'followUps' | 'dataPeriod' | 'facts'>>;
+type UiMessage = ChatMessage & Partial<Pick<ChatResult, 'sources' | 'followUps' | 'dataPeriod' | 'facts' | 'links' | 'citations' | 'messageId'>> & { feedback?: AnswerFeedback | null };
 
 export default function UlizaPage() {
   const [messages, setMessages] = useState<UiMessage[]>([]);
@@ -27,6 +30,9 @@ export default function UlizaPage() {
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | undefined>();
   const [showHistory, setShowHistory] = useState(false);
+  // Help desk agents (Owner/Admin) also see how answers are rated.
+  const canSeeQuality = useAuthStore((state) => state.user?.permissions.includes('settings.edit') ?? false);
+  const [showQuality, setShowQuality] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const refreshConversations = () =>
@@ -52,7 +58,7 @@ export default function UlizaPage() {
     setMessages((m) => [...m, { role: 'user', content: message }]);
     setLoading(true);
     try {
-      const res = await copilotAPI.chat(message, history, files, activeConvId);
+      const res = await copilotAPI.chat(message, history, files, activeConvId, lastVisitedPage() || undefined);
       const { answer, ...metadata } = res;
       setMessages((m) => [...m, { role: 'assistant', content: answer, ...metadata }]);
       if (res.conversationId) setActiveConvId(res.conversationId);
@@ -76,7 +82,7 @@ export default function UlizaPage() {
   const openConversation = async (id: string) => {
     try {
       const conv = await copilotAPI.conversation(id);
-      setMessages(conv.messages.map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content })));
+      setMessages(conv.messages.map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content, messageId: m.role === 'assistant' ? m.id : undefined, feedback: m.feedback })));
       setActiveConvId(conv.id);
       setShowHistory(false);
     } catch {
@@ -95,7 +101,7 @@ export default function UlizaPage() {
   };
 
   return (
-    <main className="mx-auto flex h-[calc(100dvh-8rem)] min-h-[320px] w-full min-w-0 max-w-[1600px] flex-col gap-4 p-0 md:h-[calc(100dvh-9rem)] lg:h-[calc(100dvh-12rem)]">
+    <main data-fill-screen className="mx-auto flex h-[calc(100dvh-8.75rem-env(safe-area-inset-bottom,0px)-env(safe-area-inset-top,0px))] min-h-[320px] w-full min-w-0 max-w-[1600px] flex-col gap-4 p-0 md:h-[calc(100dvh-9rem)] lg:h-[calc(100dvh-12rem)]">
       <header className="flex min-w-0 items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <AskAvatar logoUrl={brand?.logoUrl} name={brand?.name} size={22} logoFailed={logoFailed} onError={() => setLogoFailed(true)} />
@@ -111,8 +117,14 @@ export default function UlizaPage() {
             className="grid h-9 w-9 place-items-center rounded-xl border border-[var(--border-1)] text-[var(--text-2)] transition hover:bg-[var(--surface-2)] dark:border-white/10 dark:text-white/70 dark:hover:bg-white/5">
             <MessageSquarePlus size={16} />
           </button>
+          {canSeeQuality && (
+            <button type="button" onClick={() => setShowQuality((v) => !v)} title="Answer quality" aria-label="Answer quality" aria-pressed={showQuality}
+              className={`grid h-9 w-9 place-items-center rounded-xl border transition ${showQuality ? 'border-[var(--brand-charcoal)] bg-[var(--brand-charcoal)] text-white dark:border-white/20 dark:bg-white/15' : 'border-[var(--border-1)] text-[var(--text-2)] hover:bg-[var(--surface-2)] dark:border-white/10 dark:text-white/70 dark:hover:bg-white/5'}`}>
+              <BarChart3 size={16} />
+            </button>
+          )}
           <button type="button" onClick={() => setShowHistory((v) => !v)} title="Chat history"
-            className={`grid h-9 w-9 place-items-center rounded-xl border transition ${showHistory ? 'border-emerald-700 bg-emerald-800 text-white dark:bg-emerald-700' : 'border-[var(--border-1)] text-[var(--text-2)] hover:bg-[var(--surface-2)] dark:border-white/10 dark:text-white/70 dark:hover:bg-white/5'}`}>
+            className={`grid h-9 w-9 place-items-center rounded-xl border transition ${showHistory ? 'border-[var(--brand-charcoal)] bg-[var(--brand-charcoal)] text-white dark:border-white/20 dark:bg-white/15' : 'border-[var(--border-1)] text-[var(--text-2)] hover:bg-[var(--surface-2)] dark:border-white/10 dark:text-white/70 dark:hover:bg-white/5'}`}>
             <History size={16} />
           </button>
         </div>
@@ -136,7 +148,7 @@ export default function UlizaPage() {
             )}
             {conversations.map((c) => (
               <div key={c.id}
-                className={`group flex items-center gap-1 rounded-xl px-2 py-2 text-sm transition ${c.id === activeConvId ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100' : 'text-[var(--text-2)] hover:bg-[var(--surface-2)] dark:text-white/70 dark:hover:bg-white/5'}`}>
+                className={`group flex items-center gap-1 rounded-xl px-2 py-2 text-sm transition ${c.id === activeConvId ? 'bg-[var(--accent-soft)] font-semibold text-[var(--text-1)] dark:text-white' : 'text-[var(--text-2)] hover:bg-[var(--surface-2)] dark:text-white/70 dark:hover:bg-white/5'}`}>
                 <button type="button" onClick={() => void openConversation(c.id)} className="min-w-0 flex-1 truncate text-left">
                   {c.title}
                 </button>
@@ -150,7 +162,8 @@ export default function UlizaPage() {
         </aside>
       )}
 
-      <section className={`${surface} ${showHistory ? 'hidden md:flex' : 'flex'} min-h-0 min-w-0 flex-1 flex-col overflow-hidden`} aria-label="Chat">
+      {showQuality && <AskQualityPanel onClose={() => setShowQuality(false)} />}
+      <section className={`${surface} ${showHistory || showQuality ? 'hidden' : 'flex'} ${showHistory && !showQuality ? 'md:flex' : ''} min-h-0 min-w-0 flex-1 flex-col overflow-hidden`} aria-label="Chat">
         <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden p-3 sm:p-6">
           {messages.length === 0 && (
             <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
@@ -165,7 +178,7 @@ export default function UlizaPage() {
               <div className="flex max-w-lg flex-wrap justify-center gap-2">
                 {suggestions.map((s) => (
                   <button key={s} type="button" onClick={() => void send(s)}
-                    className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 dark:border-white/15 dark:bg-white/5 dark:text-emerald-200">
+                    className="rounded-full border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-strong)] transition hover:border-[var(--accent)]">
                     {s}
                   </button>
                 ))}
@@ -176,8 +189,8 @@ export default function UlizaPage() {
             <div key={i} className={`flex min-w-0 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
               <div className={`min-w-0 max-w-[92%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[85%] ${
                 m.role === 'user'
-                  ? 'whitespace-pre-wrap bg-emerald-800 text-white dark:bg-emerald-700'
-                  : 'border border-[var(--border-1)] bg-[var(--surface-2)] text-[var(--text-1)] dark:border-white/10 dark:bg-white/[0.05] dark:text-white/90'
+                  ? 'whitespace-pre-wrap bg-[var(--brand-charcoal)] text-white shadow-sm dark:bg-white/[0.12]'
+                  : 'w-full border border-[var(--border-1)] bg-white text-[var(--text-1)] shadow-[0_1px_3px_rgba(20,23,19,0.06)] dark:border-white/10 dark:bg-white/[0.04] dark:text-white/90'
               }`}>
                 {m.role === 'assistant' ? (
                   <AssistantResponse
@@ -186,6 +199,12 @@ export default function UlizaPage() {
                     sources={m.sources}
                     dataPeriod={m.dataPeriod}
                     followUps={m.followUps}
+                    links={m.links}
+                    citations={m.citations}
+                    messageId={m.messageId}
+                    feedback={m.feedback}
+                    question={messages[i - 1]?.role === 'user' ? messages[i - 1].content : undefined}
+                    page={lastVisitedPage() || undefined}
                     onFollowUp={(question) => void send(question)}
                   />
                 ) : m.content}
@@ -195,7 +214,7 @@ export default function UlizaPage() {
           {loading && (
             <div className="flex justify-start">
               <div className="flex items-center gap-2 rounded-2xl border border-[var(--border-1)] bg-[var(--surface-2)] px-4 py-2.5 text-sm text-[var(--text-3)] dark:border-white/10 dark:bg-white/[0.05] dark:text-white/55">
-                <Loader2 size={15} className="animate-spin" /> Ask is looking up your data…
+                <Loader2 size={15} className="animate-spin" /> Ask is checking the guide and your records…
               </div>
             </div>
           )}
@@ -211,13 +230,13 @@ export default function UlizaPage() {
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask anything about your business…"
+              placeholder="Ask how to do something, or about your sales, stock, debts…"
               aria-label="Message Ask"
               maxLength={2000}
-              className="min-h-11 flex-1 rounded-xl border border-[var(--border-1)] bg-white px-4 text-sm outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/20 dark:border-white/10 dark:bg-[var(--surface-0)] dark:text-white"
+              className="min-h-11 flex-1 rounded-xl border border-[var(--border-1)] bg-white px-4 text-sm outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/20 dark:border-white/10 dark:bg-[var(--surface-0)] dark:text-white"
             />
             <button type="submit" disabled={loading || (!input.trim() && !files.length)} aria-label="Send"
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-emerald-800 text-white transition hover:bg-emerald-700 disabled:opacity-40 dark:bg-emerald-700">
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[var(--accent)] text-[var(--on-accent)] transition hover:brightness-95 disabled:opacity-40">
               <Send size={17} />
             </button>
           </div>

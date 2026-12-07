@@ -258,6 +258,7 @@ export class AuthController {
           ...(user.permissions?.map((p: any) => p.key) || []),
         ]),
       ],
+      businessWideAccess: await this.authService.businessWideAccess(user.businessId, user.id),
     };
   }
 

@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import './globals.css';
 import { AppToaster } from '@/components/ui/AppToaster';
@@ -13,6 +13,17 @@ const inter = localFont({
   variable: '--font-sans',
   display: 'swap',
 });
+
+/**
+ * Full-screen app: the page is drawn behind the phone's system bars (Android gesture bar, iPhone
+ * home indicator), so the app's own colour — light, charcoal or the glass photo — fills the whole
+ * screen. Fixed and bottom elements keep clear of the bars with env(safe-area-inset-*).
+ */
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+};
 
 export const metadata: Metadata = {
   title: 'Mizania Business Suite',

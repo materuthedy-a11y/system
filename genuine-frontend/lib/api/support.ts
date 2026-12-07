@@ -13,6 +13,8 @@ export interface FeedbackAgent {
 
 export interface FeedbackSubmission {
   id: string;
+  /** Readable number shown to people, e.g. HD-202612-00001. */
+  ticketNumber: string | null;
   category: FeedbackCategory;
   subject: string;
   message: string;
@@ -37,6 +39,8 @@ export interface FeedbackMessage {
   senderName: string;
   body: string;
   createdAt: string;
+  /** True when the signed-in reader wrote this message. */
+  isMine: boolean;
 }
 
 export const supportAPI = {

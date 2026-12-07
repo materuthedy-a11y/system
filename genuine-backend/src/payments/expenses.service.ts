@@ -35,7 +35,8 @@ const BUDGETED_EXPENSE_STATUSES = [
   ExpenseStatus.APPROVED,
   ExpenseStatus.PAID,
 ];
-const RECOGNIZED_EXPENSE_STATUSES = [ExpenseStatus.APPROVED, ExpenseStatus.PAID];
+/** Expenses that count as a cost (pages, reports and the assistant all use this). */
+export const RECOGNIZED_EXPENSE_STATUSES = [ExpenseStatus.APPROVED, ExpenseStatus.PAID];
 const ACTIVE_EXPENSE_PAYMENT_STATUSES = ['RECORDED', 'VERIFIED', 'RECONCILED', 'COMPLETED'];
 
 @Injectable()

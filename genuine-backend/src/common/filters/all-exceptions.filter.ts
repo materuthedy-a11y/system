@@ -17,6 +17,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest();
 
+    // The handler already started the response (e.g. a streamed image): writing an error body now
+    // would throw ERR_HTTP_HEADERS_SENT inside this filter and take the whole server down.
+    if (response.headersSent) {
+      const type = exception instanceof Error ? exception.name : typeof exception;
+      this.logger.error(`${type} after response started for ${request.method} ${request.path}`);
+      if (!response.writableEnded) response.end();
+      return;
+    }
+
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       const exceptionResponse = exception.getResponse();

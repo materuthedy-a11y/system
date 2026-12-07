@@ -13,7 +13,7 @@
  *          (removes PH22Q- customers without history, the PH22Q roles and ph22.* users)
  */
 import { PrismaClient } from '@prisma/client';
-import * as bcrypt from 'bcrypt';
+import { ensureQaFixtures } from './qa-fixture-helpers';
 
 const prisma = new PrismaClient();
 const BUSINESS_NAME = 'Genuine Liquor Store';
@@ -39,62 +39,18 @@ const USERS = [
 ] as const;
 
 async function setup() {
-  const business = await prisma.business.findUnique({ where: { name: BUSINESS_NAME } });
-  if (!business) throw new Error(`${BUSINESS_NAME} not found; nothing created.`);
-  const location = await prisma.location.findFirst({
-    where: { businessId: business.id, name: 'Main Warehouse' },
+  await ensureQaFixtures(prisma, {
+    label: 'Phase 22',
+    password: PASSWORD,
+    roles: Object.fromEntries(Object.entries(ROLES).map(([name, keys]) => [name, [...keys]])),
+    users: USERS.map((user) => ({
+      email: user.email,
+      firstName: 'PH22',
+      lastName: user.lastName,
+      role: user.role,
+      locations: ['Main Warehouse'],
+    })),
   });
-  if (!location) throw new Error('Main Warehouse not found.');
-
-  const roleIds: Record<string, string> = {};
-  for (const [name, keys] of Object.entries(ROLES)) {
-    const permissions = await prisma.permission.findMany({
-      where: { businessId: business.id, key: { in: [...keys] } },
-      select: { id: true, key: true },
-    });
-    const missing = keys.filter((key) => !permissions.some((p) => p.key === key));
-    if (missing.length) throw new Error(`Missing permissions: ${missing.join(', ')}`);
-    const role =
-      (await prisma.role.findFirst({ where: { businessId: business.id, name } })) ??
-      (await prisma.role.create({
-        data: { businessId: business.id, name, description: 'Phase 22 QA fixture' },
-      }));
-    await prisma.role.update({
-      where: { id: role.id },
-      data: { permissions: { set: permissions.map(({ id }) => ({ id })) } },
-    });
-    roleIds[name] = role.id;
-  }
-
-  const passwordHash = await bcrypt.hash(PASSWORD, 10);
-  for (const spec of USERS) {
-    const user =
-      (await prisma.user.findUnique({ where: { email: spec.email } })) ??
-      (await prisma.user.create({
-        data: {
-          businessId: business.id,
-          email: spec.email,
-          passwordHash,
-          firstName: 'PH22',
-          lastName: spec.lastName,
-          isActive: true,
-          isVerified: true,
-        },
-      }));
-    if (spec.role)
-      await prisma.userRole.upsert({
-        where: { userId_roleId: { userId: user.id, roleId: roleIds[spec.role] } },
-        create: { userId: user.id, roleId: roleIds[spec.role] },
-        update: {},
-      });
-    const access = await prisma.userLocationAccess.findFirst({
-      where: { userId: user.id, locationId: location.id },
-    });
-    if (!access)
-      await prisma.userLocationAccess.create({
-        data: { businessId: business.id, userId: user.id, locationId: location.id },
-      });
-  }
   console.log('PH22 fixtures ready:', USERS.map((u) => u.email).join(', '));
 }
 

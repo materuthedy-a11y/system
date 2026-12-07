@@ -74,25 +74,32 @@ export class SupportController {
   @RequirePermission('settings.edit')
   updateStatus(
     @Business() businessId: string,
+    @UserId() userId: string,
     @Param('id') id: string,
     @Body() dto: UpdateFeedbackStatusDto,
   ) {
-    return this.support.updateStatus(businessId, id, dto);
+    return this.support.updateStatus(businessId, userId, id, dto);
   }
 
   @Patch(':id/priority')
   @RequirePermission('settings.edit')
   updatePriority(
     @Business() businessId: string,
+    @UserId() userId: string,
     @Param('id') id: string,
     @Body() dto: UpdateFeedbackPriorityDto,
   ) {
-    return this.support.updatePriority(businessId, id, dto.priority);
+    return this.support.updatePriority(businessId, userId, id, dto.priority);
   }
 
   @Patch(':id/assignee')
   @RequirePermission('settings.edit')
-  assign(@Business() businessId: string, @Param('id') id: string, @Body() dto: AssignFeedbackDto) {
-    return this.support.assign(businessId, id, dto.userId);
+  assign(
+    @Business() businessId: string,
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() dto: AssignFeedbackDto,
+  ) {
+    return this.support.assign(businessId, userId, id, dto.userId);
   }
 }

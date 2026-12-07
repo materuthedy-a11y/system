@@ -1,8 +1,8 @@
 const SUBTITLES = [
-  'Ask me anything about your sales, stock, expenses, customers or cash flow — I answer from your real business data.',
-  'I can look up your sales, stock levels, expenses and outstanding invoices. What would you like to know?',
-  'Your numbers, explained simply. Try sales this month, low stock, or how cash flow is looking.',
-  'Need a quick answer? I can check sales, inventory, expenses and customer balances.',
+  'Ask how to do anything in Mizania — I guide you step by step from the user guide, and answer from your real business data.',
+  'Stuck on a screen or an error? Ask me what to do. I can also check sales, stock, debts and cash flow.',
+  'New here? Ask "Where do I start?". Any language works — Kiswahili, English, or yours.',
+  'From "How do I sell on credit?" to "How much do I owe suppliers?" — ask me.',
 ];
 
 export function timeGreeting(date = new Date()): string {

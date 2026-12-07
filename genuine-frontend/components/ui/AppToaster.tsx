@@ -141,7 +141,7 @@ export function AppToaster() {
     };
   }, []);
 
-  return <Toaster position="top-right" gutter={10} containerClassName="!top-4 !right-4 !z-[300]" />;
+  return <Toaster position="top-right" gutter={10} containerClassName="!top-[max(1rem,env(safe-area-inset-top,0px))] !right-[max(1rem,env(safe-area-inset-right,0px))] !z-[300]" />;
 }
 
 /**

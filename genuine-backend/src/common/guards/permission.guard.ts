@@ -1,4 +1,5 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
+import { requestPermissionKeys } from '../utils/request-permissions.util';
 import { Reflector } from '@nestjs/core';
 import { PERMISSION_KEY } from '../decorators';
 import { PrismaService } from '../../database/prisma.service';
@@ -29,31 +30,10 @@ export class PermissionGuard implements CanActivate {
       throw new ForbiddenException('User context not found');
     }
 
-    // Extract all permission keys from user object or userRoles
-    const userPermKeys: string[] = [];
-
-    if (Array.isArray(user.permissions)) {
-      user.permissions.forEach((p: any) => {
-        if (typeof p === 'string') userPermKeys.push(p);
-        else if (p?.key) userPermKeys.push(p.key);
-      });
-    }
-
-    if (Array.isArray(user.userRoles)) {
-      user.userRoles.forEach((ur: any) => {
-        if (Array.isArray(ur.role?.permissions)) {
-          ur.role.permissions.forEach((p: any) => {
-            if (typeof p === 'string') userPermKeys.push(p);
-            else if (p?.key) userPermKeys.push(p.key);
-          });
-        }
-      });
-    }
+    const userPermKeys = requestPermissionKeys(user);
 
     // Check if user has at least one required permission
-    const hasPermission = requiredPermissions.some((permission) =>
-      userPermKeys.includes(permission),
-    );
+    const hasPermission = requiredPermissions.some((permission) => userPermKeys.has(permission));
 
     if (!hasPermission) {
       const request = context.switchToHttp().getRequest();

@@ -8,6 +8,8 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import { useAuthStore } from '@/store/authStore';
 import { getApiError } from '@/lib/api';
+import { useToastedError } from '@/components/ui/AppToaster';
+import { ExportPreviewModal, type ExportPreview } from '@/components/reports/ExportPreviewModal';
 import { customersAPI, type Customer, type CustomerFilters, type CustomerStatus, type CustomerType } from '@/lib/api/customers';
 import { CustomerAvatar } from '@/components/customers/CustomerPhoto';
 import { ImportCustomersModal } from '@/components/customers/ImportCustomersModal';
@@ -38,7 +40,8 @@ export default function CustomersPage() {
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useToastedError();
+  const [preview, setPreview] = useState<ExportPreview | null>(null);
   const request = useRef(0);
   const limit = 20;
   const pages = Math.max(1, Math.ceil(total / limit));
@@ -55,17 +58,14 @@ export default function CustomersPage() {
       if (result.page !== page) setPage(result.page);
     } catch (cause) { if (requestId === request.current) { setRows([]); setTotal(0); setError(getApiError(cause, 'Could not load customers.')); } }
     finally { if (requestId === request.current) setLoading(false); }
-  }, [canView, search, status, customerType, sortBy, sortOrder, page]);
+  }, [canView, search, status, customerType, sortBy, sortOrder, page, setError]);
   useEffect(() => { void load(); }, [load]);
 
   const exportCsv = async () => {
     setExporting(true); setError('');
     try {
       const blob = await customersAPI.exportCsv({ search, status: (status || undefined) as CustomerFilters['status'], customerType: (customerType || undefined) as CustomerType | undefined, sortBy, sortOrder });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = `customers-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
-      URL.revokeObjectURL(url);
+      setPreview({ blob, fileName: `customers-${new Date().toISOString().slice(0, 10)}.csv`, format: 'CSV' });
     } catch (cause) { setError(getApiError(cause, 'Could not export customers.')); }
     finally { setExporting(false); }
   };
@@ -82,7 +82,7 @@ export default function CustomersPage() {
       <label className="text-xs font-semibold text-[var(--text-2)] dark:text-white/70">Sort<Select className={`${input} mt-1.5`} value={sortBy} onChange={(e) => setSortBy(e.target.value as CustomerFilters['sortBy'])}><option value="createdAt">Newest</option><option value="name">Name</option><option value="outstanding">Outstanding balance</option><option value="lastSale">Last sale</option></Select></label>
       <button type="button" onClick={() => setSortOrder((value) => value === 'asc' ? 'desc' : 'asc')} aria-label={`Sort ${sortOrder === 'asc' ? 'descending' : 'ascending'}`} className="mt-auto inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-[var(--border-2)] bg-white px-3 text-sm font-semibold text-[var(--text-1)] hover:bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:border-white/15 dark:bg-[var(--surface-0)] dark:text-white/80"><ArrowDownUp size={15}/>{sortOrder === 'asc' ? 'Ascending' : 'Descending'}</button>
     </div></section>
-    {error ? <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200"><span>{error}</span><button onClick={() => void load()} className="rounded-md border border-rose-300 px-3 py-1.5 font-semibold">Retry</button></div> : null}
+    {error && !rows.length ? <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-1)] bg-white px-4 py-3 text-sm text-[var(--text-2)] dark:border-white/10 dark:bg-[var(--surface-1)] dark:text-white/75"><span>Customers could not be loaded.</span><button type="button" onClick={() => void load()} className="rounded-md border border-[var(--border-2)] px-3 py-1.5 font-semibold">Retry</button></div> : null}
     <section className="overflow-hidden rounded-xl border border-[var(--border-1)] bg-white shadow-sm dark:border-white/10 dark:bg-[var(--surface-0)]" aria-busy={loading}>
       <div className="flex items-center justify-between border-b border-[var(--border-1)] px-4 py-3 dark:border-white/10"><div className="flex items-center gap-2"><UsersRound size={17} className="text-emerald-700 dark:text-emerald-300"/><h2 className="text-sm font-bold text-[var(--text-1)] dark:text-white">Customer directory</h2></div><span className="text-xs text-[var(--text-3)] dark:text-white/55">{total} total</span></div>
       <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-[var(--surface-2)] text-[11px] uppercase tracking-wide text-[var(--text-2)] dark:bg-[var(--surface-0)] dark:text-white/60"><tr>{['Customer','Type','Phone / email','Last sale','Outstanding','Credit limit','Status'].map((label) => <th key={label} scope="col" className="px-4 py-3 font-bold">{label}</th>)}</tr></thead><tbody className="divide-y divide-[var(--border-1)] dark:divide-white/[0.07]">
@@ -93,6 +93,7 @@ export default function CustomersPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-1)] px-4 py-3 text-xs dark:border-white/10"><span className="text-[var(--text-3)] dark:text-white/55">{total ? `${(page - 1) * limit + 1}–${Math.min(page * limit, total)} of ${total}` : '0 customers'}</span><div className="flex items-center gap-2"><button disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)} className="inline-flex min-h-9 items-center gap-1 rounded-md border border-[var(--border-1)] px-2.5 font-semibold disabled:opacity-40 dark:border-white/15"><ChevronLeft size={15}/>Previous</button><span>Page {page} of {pages}</span><button disabled={page >= pages || loading} onClick={() => setPage((value) => value + 1)} className="inline-flex min-h-9 items-center gap-1 rounded-md border border-[var(--border-1)] px-2.5 font-semibold disabled:opacity-40 dark:border-white/15">Next<ChevronRight size={15}/></button></div></div>
     </section>
     <ImportCustomersModal open={importOpen} onClose={() => setImportOpen(false)} onDone={() => { setImportOpen(false); void load(); }} />
+    <ExportPreviewModal preview={preview} title="Customers · CSV" onClose={() => setPreview(null)} />
   </div>;
 }
 

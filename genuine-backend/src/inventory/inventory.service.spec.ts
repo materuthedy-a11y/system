@@ -272,6 +272,8 @@ describe('InventoryService location scope and thresholds', () => {
     const service = new InventoryService(prisma as PrismaService, {} as never);
     jest.spyOn(service, 'getStockValuationReport').mockResolvedValue({ totalValue: 800 } as never);
     jest.spyOn(service, 'getStockExpiryReport').mockResolvedValue({ total: 0 } as never);
+    // The dashboard count comes from the Low-stock report itself, so both screens always agree.
+    jest.spyOn(service, 'getLowStockReport').mockResolvedValue({ total: 3 } as never);
 
     const result = await service.getInventoryDashboard('business-a', 'owner-a');
 
@@ -282,6 +284,11 @@ describe('InventoryService location scope and thresholds', () => {
       { unit: 'PCS', quantity: 5 },
     ]);
     expect(result.lowStockProductLocationPairs).toBe(3);
+    expect(service.getLowStockReport).toHaveBeenCalledWith(
+      'business-a',
+      'owner-a',
+      expect.objectContaining({ page: 1 }),
+    );
     expect(result).not.toHaveProperty('totalStockUnits');
     expect(result).not.toHaveProperty('totalStockQuantity');
     expect(result).not.toHaveProperty('lowStockBalances');
@@ -305,6 +312,7 @@ describe('InventoryService location scope and thresholds', () => {
     const service = new InventoryService(prisma as PrismaService, {} as never);
     jest.spyOn(service, 'getStockValuationReport').mockResolvedValue({ totalValue: 0 } as never);
     jest.spyOn(service, 'getStockExpiryReport').mockResolvedValue({ total: 0 } as never);
+    jest.spyOn(service, 'getLowStockReport').mockResolvedValue({ total: 1 } as never);
 
     await service.getInventoryDashboard('business-a', 'staff-a');
 

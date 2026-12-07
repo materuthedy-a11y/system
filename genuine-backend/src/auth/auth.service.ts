@@ -1,4 +1,5 @@
 import { normalizePermissionGrants } from '../common/utils/permission-dependencies';
+import { hasBusinessWideAccess } from '../common/utils/location-access.util';
 import {
   Injectable,
   BadRequestException,
@@ -45,6 +46,11 @@ export class AuthService {
     private logger: LoggerService,
     private notifications: NotificationsService,
   ) {}
+
+  /** Whether the user may open business-wide financial reports (all locations). */
+  businessWideAccess(businessId: string, userId: string) {
+    return hasBusinessWideAccess(this.prisma, businessId, userId);
+  }
 
   async getProfile(userId: string) {
     const user = await this.prisma.user.findUnique({
@@ -318,6 +324,7 @@ export class AuthService {
               businessName: business.name,
               roles: userWithDetails.userRoles.map((userRole) => userRole.role.name),
               permissions: this._permissionKeys(userWithDetails),
+              businessWideAccess: true, // the registering user is the Owner
             },
           };
         },
@@ -472,6 +479,7 @@ export class AuthService {
         businessName: user.business.name,
         roles: user.userRoles.map((ur) => ur.role.name),
         permissions: this._permissionKeys(user),
+        businessWideAccess: await this.businessWideAccess(user.businessId, user.id),
       },
     };
   }
@@ -952,6 +960,39 @@ export class AuthService {
     );
   }
 
+  /**
+   * products.cost (buying prices and margins) was added after businesses had custom roles. Roles
+   * that already worked with costs keep seeing them; other custom roles (e.g. sales-only) do not.
+   * Runs once, when the permission is first created for the business.
+   */
+  private async _grantCostToExistingCustomRoles(
+    businessId: string,
+    client: Prisma.TransactionClient | PrismaService,
+  ) {
+    const cost = await client.permission.findFirst({
+      where: { businessId, key: 'products.cost' },
+      select: { id: true },
+    });
+    if (!cost) return;
+    const roles = await client.role.findMany({
+      where: {
+        businessId,
+        isSystem: false,
+        permissions: {
+          some: {
+            key: { in: ['products.create', 'products.edit', 'purchases.view', 'reports.view'] },
+          },
+        },
+      },
+      select: { id: true },
+    });
+    for (const role of roles)
+      await client.role.update({
+        where: { id: role.id },
+        data: { permissions: { connect: { id: cost.id } } },
+      });
+  }
+
   private async _createDefaultRolesAndPermissions(
     businessId: string,
     client: Prisma.TransactionClient | PrismaService = this.prisma,
@@ -966,6 +1007,7 @@ export class AuthService {
       { key: 'products.create', category: 'Products', action: 'create' },
       { key: 'products.edit', category: 'Products', action: 'edit' },
       { key: 'products.delete', category: 'Products', action: 'delete' },
+      { key: 'products.cost', category: 'Products', action: 'cost' },
       { key: 'suppliers.view', category: 'Suppliers', action: 'view' },
       { key: 'suppliers.create', category: 'Suppliers', action: 'create' },
       { key: 'suppliers.edit', category: 'Suppliers', action: 'edit' },
@@ -1023,6 +1065,8 @@ export class AuthService {
     });
     const existingPermissionKeys = new Set(existingPermissions.map((p) => p.key));
     const missingPermissions = permissionsData.filter((p) => !existingPermissionKeys.has(p.key));
+    // Decided before anything is created: a brand-new business has no custom roles to carry over.
+    const isExistingBusiness = existingPermissions.length > 0;
     if (missingPermissions.length) {
       await client.permission.createMany({
         data: missingPermissions.map((p) => ({
@@ -1035,6 +1079,8 @@ export class AuthService {
         })),
         skipDuplicates: true,
       });
+      if (isExistingBusiness && missingPermissions.some(({ key }) => key === 'products.cost'))
+        await this._grantCostToExistingCustomRoles(businessId, client);
     }
     const supportedPermissionKeys = new Set(permissionsData.map(({ key }) => key));
     const obsoletePermissions = existingPermissions.filter(
@@ -1127,6 +1173,7 @@ export class AuthService {
           'products.view',
           'products.create',
           'products.edit',
+          'products.cost',
           'suppliers.view',
           'suppliers.create',
           'suppliers.edit',

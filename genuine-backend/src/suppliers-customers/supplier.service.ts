@@ -4,6 +4,7 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
+import { businessDateFormatter } from '../common/utils/business-date-formatter.util';
 import { Prisma } from '@prisma/client';
 import { v4 as uuid } from 'uuid';
 import { plainToInstance } from 'class-transformer';
@@ -20,6 +21,8 @@ import {
   BulkImportSuppliersDto,
 } from './dto';
 import { toCsv } from './csv.util';
+import { nextSequentialCode } from '../common/utils/document-number.util';
+import { acceptedSupplierBills } from '../common/utils/supplier-bills.util';
 import { businessDayBounds, businessLocalDay } from '../common/utils/accounting-period.util';
 
 const ACTIVE_PAYMENT_STATUSES = ['RECORDED', 'VERIFIED', 'RECONCILED', 'COMPLETED'];
@@ -46,96 +49,102 @@ export class SupplierService {
     userId: string,
     dto: CreateSupplierDto,
   ): Promise<SupplierResponseDto> {
-    this.logger.log(`[SUPPLIERS] Creating supplier: ${dto.name}`);
-
-    // 1. Generate supplier code
-    const supplierCode = dto.supplierCode || (await this._generateSupplierCode(businessId));
-
-    // 2. Check unique name + code
-    const existing = await this.prisma.supplier.findFirst({
-      where: {
-        businessId,
-        OR: [{ name: dto.name }, { supplierCode }],
-      },
+    const name = dto.name.trim();
+    this.logger.log(`[SUPPLIERS] Creating supplier: ${name}`);
+    // Validate everything before writing, so a bad photo cannot leave a half-created supplier.
+    const photo = this.decodeSupplierPhoto(dto.photo);
+    await this._assertNameAvailable(businessId, name);
+    const supplierCode = dto.supplierCode?.trim() || (await this._generateSupplierCode(businessId));
+    const codeTaken = await this.prisma.supplier.findFirst({
+      where: { businessId, supplierCode: { equals: supplierCode, mode: 'insensitive' } },
+      select: { id: true },
     });
+    if (codeTaken) throw new ConflictException(`Supplier code ${supplierCode} is already in use`);
 
-    if (existing) {
-      throw new ConflictException('Supplier name or code already exists');
-    }
-
-    // 3. Create supplier
-    const supplier = await this.prisma.supplier.create({
-      data: {
-        id: uuid(),
-        businessId,
-        name: dto.name,
-        supplierCode,
-        description: dto.description,
-        email: dto.email,
-        phone: dto.phone,
-        secondaryPhone: dto.secondaryPhone,
-        bankName: dto.bankName,
-        bankAccountNumber: dto.bankAccountNumber,
-        bankSwiftCode: dto.bankSwiftCode,
-        taxId: dto.taxId,
-        creditLimit: dto.creditLimit || 0,
-        paymentTerms: dto.paymentTerms,
-        openingBalance: dto.openingBalance || 0,
-        isActive: dto.isActive !== undefined ? dto.isActive : true,
-      },
-    });
-
-    // 4. Create contacts
-    if (dto.contacts && dto.contacts.length > 0) {
-      for (let i = 0; i < dto.contacts.length; i++) {
-        const contact = dto.contacts[i];
-        await this.prisma.supplierContact.create({
+    let supplierId: string;
+    try {
+      // Supplier, contacts, address, photo and the audit record are saved together or not at all.
+      supplierId = await this.prisma.$transaction(async (tx) => {
+        const supplier = await tx.supplier.create({
           data: {
             id: uuid(),
-            supplierId: supplier.id,
-            firstName: contact.firstName,
-            lastName: contact.lastName,
-            email: contact.email,
-            phone: contact.phone,
-            position: contact.position,
-            isPrimary: i === 0,
+            businessId,
+            name,
+            supplierCode,
+            description: dto.description,
+            email: dto.email,
+            phone: dto.phone,
+            secondaryPhone: dto.secondaryPhone,
+            bankName: dto.bankName,
+            bankAccountNumber: dto.bankAccountNumber,
+            bankSwiftCode: dto.bankSwiftCode,
+            taxId: dto.taxId,
+            creditLimit: dto.creditLimit || 0,
+            paymentTerms: dto.paymentTerms,
+            openingBalance: dto.openingBalance || 0,
+            isActive: dto.isActive !== undefined ? dto.isActive : true,
           },
         });
-      }
-    }
-
-    // 5. Create address
-    if (dto.address) {
-      await this.prisma.supplierAddress.create({
-        data: {
-          id: uuid(),
-          supplierId: supplier.id,
-          street: dto.address.street,
-          city: dto.address.city,
-          region: dto.address.region,
-          postalCode: dto.address.postalCode,
-          country: dto.address.country,
-        },
+        for (const [index, contact] of (dto.contacts || []).entries()) {
+          await tx.supplierContact.create({
+            data: {
+              id: uuid(),
+              supplierId: supplier.id,
+              firstName: contact.firstName,
+              lastName: contact.lastName,
+              email: contact.email,
+              phone: contact.phone,
+              position: contact.position,
+              isPrimary: index === 0,
+            },
+          });
+        }
+        if (dto.address) {
+          await tx.supplierAddress.create({
+            data: {
+              id: uuid(),
+              supplierId: supplier.id,
+              street: dto.address.street,
+              city: dto.address.city,
+              region: dto.address.region,
+              postalCode: dto.address.postalCode,
+              country: dto.address.country,
+            },
+          });
+        }
+        if (photo) {
+          await tx.supplierPhoto.create({
+            data: {
+              id: uuid(),
+              businessId,
+              supplierId: supplier.id,
+              data: photo,
+              contentType: 'image/webp',
+            },
+          });
+        }
+        await this._audit(tx, businessId, userId, supplier.id, 'CREATE', {
+          description: `Created supplier ${supplierCode} (${name})`,
+          after: {
+            name,
+            supplierCode,
+            paymentTerms: dto.paymentTerms,
+            openingBalance: dto.openingBalance || 0,
+          },
+        });
+        return supplier.id;
       });
+    } catch (error) {
+      // Two people saving at the same moment can still race for one code or name.
+      if ((error as Prisma.PrismaClientKnownRequestError)?.code === 'P2002')
+        throw new ConflictException(
+          'Another supplier was saved at the same time. Please try again.',
+        );
+      throw error;
     }
 
-    // 6. Create photo
-    const photo = this.decodeSupplierPhoto(dto.photo);
-    if (photo) {
-      await this.prisma.supplierPhoto.create({
-        data: {
-          id: uuid(),
-          businessId,
-          supplierId: supplier.id,
-          data: photo,
-          contentType: 'image/webp',
-        },
-      });
-    }
-
-    this.logger.log(`[SUPPLIERS] Supplier created: ${supplier.id} (Code: ${supplierCode})`);
-
-    return this.getSupplierById(businessId, supplier.id);
+    this.logger.log(`[SUPPLIERS] Supplier created: ${supplierId} (Code: ${supplierCode})`);
+    return this.getSupplierById(businessId, supplierId);
   }
 
   /**
@@ -374,10 +383,15 @@ export class SupplierService {
       'lastPurchaseDate',
       'createdAt',
     ];
+    // Dates in the business format; the other columns keep their import names and values,
+    // so an exported file can be edited and imported again.
+    const dates = await businessDateFormatter(this.prisma, businessId);
     const content = toCsv(
       headers,
       results.map((row) => ({
         ...row,
+        lastPurchaseDate: dates.day(row.lastPurchaseDate),
+        createdAt: dates.dateTime(row.createdAt),
         street: row.address?.street,
         city: row.address?.city,
         region: row.address?.region,
@@ -479,9 +493,24 @@ export class SupplierService {
       throw new NotFoundException('Supplier not found');
     }
 
+    if (dto.name !== undefined) await this._assertNameAvailable(businessId, dto.name, supplierId);
+
     // Supplier and child records must update atomically so a failed contact/address
     // write cannot leave the account half-saved.
     const photo = this.decodeSupplierPhoto(dto.photo);
+    const tracked = [
+      'name',
+      'email',
+      'phone',
+      'paymentTerms',
+      'creditLimit',
+      'isActive',
+      'taxId',
+    ] as const;
+    const changed = tracked.filter(
+      (field) =>
+        dto[field] !== undefined && dto[field] !== (supplier as Record<string, unknown>)[field],
+    );
     await this.prisma.$transaction(async (tx) => {
       await tx.supplier.update({
         where: { id: supplierId },
@@ -549,6 +578,14 @@ export class SupplierService {
         }
       }
 
+      await this._audit(tx, businessId, userId, supplierId, 'UPDATE', {
+        description: `Updated supplier ${supplier.supplierCode} (${dto.name?.trim() || supplier.name})`,
+        before: Object.fromEntries(
+          changed.map((field) => [field, (supplier as Record<string, unknown>)[field]]),
+        ),
+        after: Object.fromEntries(changed.map((field) => [field, dto[field]])),
+      });
+
       if (dto.photo === null) {
         await tx.supplierPhoto.deleteMany({ where: { businessId, supplierId } });
       } else if (photo) {
@@ -605,15 +642,9 @@ export class SupplierService {
       await tx.supplierContact.deleteMany({ where: { supplierId } });
       await tx.supplierAddress.deleteMany({ where: { supplierId } });
       await tx.supplier.delete({ where: { id: supplierId } });
-      await tx.auditLog.create({
-        data: {
-          businessId,
-          userId,
-          action: 'DELETE',
-          entityType: 'SUPPLIER',
-          entityId: supplierId,
-          description: `Deleted supplier ${supplierId}`,
-        },
+      await this._audit(tx, businessId, userId, supplierId, 'DELETE', {
+        description: `Deleted supplier ${supplier.supplierCode} (${supplier.name})`,
+        before: { name: supplier.name, supplierCode: supplier.supplierCode },
       });
     });
 
@@ -661,71 +692,58 @@ export class SupplierService {
       timeZone,
     ).start;
 
-    // Get purchase orders
-    const [purchaseOrders, payments, returns, priorPurchases, priorPayments, priorReturns] =
-      await Promise.all([
-        this.prisma.purchaseOrder.findMany({
-          where: {
-            businessId,
-            supplierId,
-            status: SUPPLIER_PO_STATUSES,
-            orderDate: {
-              gte: startDate,
-              lt: endDate,
-            },
-          },
-        }),
-        this.prisma.payment.findMany({
-          where: {
-            businessId,
-            supplierId,
-            status: { in: ACTIVE_PAYMENT_STATUSES },
-            paymentDate: { gte: startDate, lt: endDate },
-          },
-        }),
-        this.prisma.purchaseReturn.findMany({
-          where: {
-            businessId,
-            supplierId,
-            status: 'APPROVED',
-            approvedAt: { gte: startDate, lt: endDate },
-          },
-        }),
-        this.prisma.purchaseOrder.aggregate({
-          where: {
-            businessId,
-            supplierId,
-            status: SUPPLIER_PO_STATUSES,
-            orderDate: { lt: startDate },
-          },
-          _sum: { totalAmount: true },
-        }),
-        this.prisma.payment.aggregate({
-          where: {
-            businessId,
-            supplierId,
-            status: { in: ACTIVE_PAYMENT_STATUSES },
-            paymentDate: { lt: startDate },
-          },
-          _sum: { amount: true },
-        }),
-        this.prisma.purchaseReturn.aggregate({
-          where: {
-            businessId,
-            supplierId,
-            status: 'APPROVED',
-            approvedAt: { lt: startDate },
-          },
-          _sum: { totalReturnAmount: true },
-        }),
-      ]);
+    // Purchases are supplier bills: goods accepted on goods received notes (not orders placed).
+    const [bills, payments, returns, priorPayments, priorReturns] = await Promise.all([
+      acceptedSupplierBills(this.prisma, businessId, {
+        supplierId,
+        receivedUpTo: new Date(endDate.getTime() - 1),
+      }),
+      this.prisma.payment.findMany({
+        where: {
+          businessId,
+          supplierId,
+          status: { in: ACTIVE_PAYMENT_STATUSES },
+          paymentDate: { gte: startDate, lt: endDate },
+        },
+      }),
+      this.prisma.purchaseReturn.findMany({
+        where: {
+          businessId,
+          supplierId,
+          status: 'APPROVED',
+          approvedAt: { gte: startDate, lt: endDate },
+        },
+      }),
+      this.prisma.payment.aggregate({
+        where: {
+          businessId,
+          supplierId,
+          status: { in: ACTIVE_PAYMENT_STATUSES },
+          paymentDate: { lt: startDate },
+        },
+        _sum: { amount: true },
+      }),
+      this.prisma.purchaseReturn.aggregate({
+        where: {
+          businessId,
+          supplierId,
+          status: 'APPROVED',
+          approvedAt: { lt: startDate },
+        },
+        _sum: { totalReturnAmount: true },
+      }),
+    ]);
 
-    const purchases = roundMoney(purchaseOrders.reduce((sum, po) => sum + po.totalAmount, 0));
+    const periodBills = bills.filter((bill) => bill.date >= startDate);
+    const priorBilled = bills
+      .filter((bill) => bill.date < startDate)
+      .reduce((sum, bill) => sum + bill.amount, 0);
+    const purchases = roundMoney(periodBills.reduce((sum, bill) => sum + bill.amount, 0));
     const totalPayments = roundMoney(payments.reduce((sum, p) => sum + p.amount, 0));
     const totalReturns = roundMoney(returns.reduce((sum, ret) => sum + ret.totalReturnAmount, 0));
     const openingBalance = roundMoney(
       (supplier.openingBalance || 0) +
-        (priorPurchases._sum.totalAmount || 0) -
+        priorBilled -
         (priorPayments._sum.amount || 0) -
         (priorReturns._sum.totalReturnAmount || 0),
     );
@@ -738,11 +756,11 @@ export class SupplierService {
       type: 'PURCHASE' | 'PAYMENT' | 'RETURN';
     }[] = [];
 
-    purchaseOrders.forEach((po) => {
+    periodBills.forEach((bill) => {
       invoices.push({
-        date: po.orderDate,
-        invoiceNumber: (po as any).orderNumber || (po as any).poNumber || po.id,
-        amount: roundMoney(po.totalAmount),
+        date: bill.date,
+        invoiceNumber: `${bill.poNumber} · ${bill.grnNumber}`,
+        amount: bill.amount,
         type: 'PURCHASE',
       });
     });
@@ -813,28 +831,65 @@ export class SupplierService {
    * Generate supplier code
    */
   private async _generateSupplierCode(businessId: string): Promise<string> {
-    const count = await this.prisma.supplier.count({
-      where: { businessId },
+    const suppliers = await this.prisma.supplier.findMany({
+      where: { businessId, supplierCode: { startsWith: 'SUP-' } },
+      select: { supplierCode: true },
     });
-
-    return `SUP-${String(count + 1).padStart(5, '0')}`;
+    return nextSequentialCode(
+      suppliers.map(({ supplierCode }) => supplierCode),
+      'SUP',
+    );
   }
 
-  /**
-   * Calculate total purchases from supplier
-   */
+  /** One supplier per name in a business, ignoring case and surrounding spaces. */
+  private async _assertNameAvailable(businessId: string, name: string, exceptId?: string) {
+    const taken = await this.prisma.supplier.findFirst({
+      where: {
+        businessId,
+        name: { equals: name.trim(), mode: 'insensitive' },
+        ...(exceptId ? { NOT: { id: exceptId } } : {}),
+      },
+      select: { supplierCode: true },
+    });
+    if (taken)
+      throw new ConflictException(
+        `A supplier named "${name.trim()}" already exists (${taken.supplierCode})`,
+      );
+  }
+
+  private _audit(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    userId: string,
+    supplierId: string,
+    action: 'CREATE' | 'UPDATE' | 'DELETE',
+    details: {
+      description: string;
+      before?: Record<string, unknown>;
+      after?: Record<string, unknown>;
+    },
+  ) {
+    return tx.auditLog.create({
+      data: {
+        businessId,
+        userId,
+        action,
+        entityType: 'SUPPLIER',
+        entityId: supplierId,
+        description: details.description,
+        ...(details.before ? { beforeData: JSON.stringify(details.before) } : {}),
+        ...(details.after ? { afterData: JSON.stringify(details.after) } : {}),
+      },
+    });
+  }
+
+  /** Total billed by the supplier: the value of goods accepted on goods received notes. */
   private async _calculateSupplierPurchases(
     businessId: string,
     supplierId: string,
   ): Promise<number> {
-    const result = await this.prisma.purchaseOrder.aggregate({
-      where: { businessId, supplierId, status: SUPPLIER_PO_STATUSES },
-      _sum: {
-        totalAmount: true,
-      },
-    });
-
-    return roundMoney(result._sum.totalAmount || 0);
+    const bills = await acceptedSupplierBills(this.prisma, businessId, { supplierId });
+    return roundMoney(bills.reduce((sum, bill) => sum + bill.amount, 0));
   }
 
   /**
